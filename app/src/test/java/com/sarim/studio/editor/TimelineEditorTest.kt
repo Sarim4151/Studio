@@ -70,6 +70,17 @@ class TimelineEditorTest {
         assertEquals(true, original.layers.single().visible)
     }
 
+    @Test fun lockedTrackRejectsClipEdits() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val locked = TimelineEditor.setTrackLocked(original, "track-1", true)
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.moveClip(locked, "track-1", clip.id, 40)
+        }
+        val unlocked = TimelineEditor.setTrackLocked(locked, "track-1", false)
+        assertEquals(40, TimelineEditor.moveClip(unlocked, "track-1", clip.id, 40).tracks.single().clips.single().startFrame)
+    }
+
     @Test fun missingClipFailsClearly() {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineEditor.moveClip(scene(), "track-1", "missing", 0)
