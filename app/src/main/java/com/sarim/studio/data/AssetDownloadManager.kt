@@ -79,6 +79,7 @@ class AssetDownloadManager(context: Context) {
                         licenseUrl = metadata.licenseUrl,
                         attribution = metadata.attribution,
                         restrictions = metadata.restrictions,
+                        assetTypeHint = metadata.assetType,
                     ),
                 )
                 manager.remove(downloadId)
