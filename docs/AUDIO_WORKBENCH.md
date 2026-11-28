@@ -17,7 +17,7 @@
 
 ## Important current limits
 
-The audition dialog plays one selected source clip; it is not yet a synchronized multi-track timeline monitor. AacAudioExporter now encodes the file-backed master timeline in bounded PCM chunks to AAC-LC, and Mp4AudioMuxer combines that audio track with the stitched video without re-encoding. SegmentedRenderCoordinator invokes this after all video sections complete, preserving one continuous soundtrack across the master timeline.
+The audition dialog plays one selected source clip; it is not yet a synchronized multi-track timeline monitor. AacAudioExporter now encodes the file-backed master timeline in bounded PCM chunks to stereo AAC-LC (48 kHz, 192 kbps target), and Mp4AudioMuxer combines that audio track with the stitched video without re-encoding. SegmentedRenderCoordinator invokes this after all video sections complete, preserving one continuous soundtrack across the master timeline.
 
 This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet play all timeline audio tracks in sync during preview, perform stateful high-quality sample-rate conversion across decoder chunk boundaries, integrate EBU R128/ITU loudness measurement and normalization, or apply side-chain ducking automatically during export.
 
