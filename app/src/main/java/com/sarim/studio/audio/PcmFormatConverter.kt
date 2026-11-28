@@ -1,7 +1,5 @@
 package com.sarim.studio.audio
 
-import kotlin.math.sqrt
-
 /** PCM channel conversion helpers. Input is interleaved and already normalized to Float [-1, 1]. */
 object PcmFormatConverter {
     fun toStereo(interleaved: FloatArray, channels: Int): FloatArray {
