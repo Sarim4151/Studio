@@ -21,6 +21,7 @@ object AudioMixEngine {
         val trackMuted: Boolean = false,
         /** Global source sample-frame index represented by the first frame in this PCM block. */
         val sourceBufferStartSample: Int = 0,
+        val playbackRate: Float = 1f,
     ) {
         init {
             require(startFrame >= 0)
@@ -28,6 +29,7 @@ object AudioMixEngine {
             require(startFrame <= Int.MAX_VALUE - durationFrames)
             require(sourceStartSample >= 0)
             require(sourceBufferStartSample >= 0)
+            require(playbackRate.isFinite() && playbackRate in 0.1f..8f)
             require(interleavedStereo.size % 2 == 0)
             require(interleavedStereo.all(Float::isFinite))
         }
@@ -88,7 +90,8 @@ object AudioMixEngine {
             val (leftPan, rightPan) = equalPowerPan(clip.settings.pan)
             for (globalSample in overlapStart until overlapEnd) {
                 val localSample = globalSample - clipStart
-                val sourceSample = clip.sourceStartSample.toLong() + localSample
+                val sourceSample = clip.sourceStartSample.toLong() +
+                    (localSample.toDouble() * clip.playbackRate).toLong()
                 if (sourceSample < clip.sourceBufferStartSample) continue
                 val blockSample = sourceSample - clip.sourceBufferStartSample
                 if (blockSample > Int.MAX_VALUE / 2) break
