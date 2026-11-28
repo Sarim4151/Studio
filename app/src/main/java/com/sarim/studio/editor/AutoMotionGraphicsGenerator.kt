@@ -128,7 +128,7 @@ object AutoMotionGraphicsGenerator {
                         visualElements = listOf("Kinetic typography", "Procedural vector shapes", "Ambient particles"),
                         cameraDirection = "Slow push-in with gentle lateral drift",
                         durationSeconds = scene.durationFrames.toFloat() / fps,
-                        transitionToNext = "Cut",
+                        transitionToNext = if (scene == scenes.last()) "End" else "Fade through black",
                     ),
                 ),
             )
@@ -313,6 +313,22 @@ object AutoMotionGraphicsGenerator {
                 text("FOCUS", 0.63f, 0.68f, 0.016f, palette.foreground, 0.82f)
             }
         }
+        val fadeDuration = minOf(0.45f, durationSeconds * 0.12f).coerceAtLeast(0.12f)
+        elements += GraphicElement(
+            kind = GraphicElementKind.RECTANGLE,
+            x = 0f, y = 0f, width = 1f, height = 1f,
+            startX = 0f, startY = 0f, endX = 0f, endY = 0f,
+            startSeconds = 0f, durationSeconds = fadeDuration,
+            startAlpha = 1f, endAlpha = 0f, colorArgb = 0xFF000000.toInt(),
+        )
+        elements += GraphicElement(
+            kind = GraphicElementKind.RECTANGLE,
+            x = 0f, y = 0f, width = 1f, height = 1f,
+            startX = 0f, startY = 0f, endX = 0f, endY = 0f,
+            startSeconds = (durationSeconds - fadeDuration).coerceAtLeast(fadeDuration),
+            durationSeconds = fadeDuration,
+            startAlpha = 0f, endAlpha = 1f, colorArgb = 0xFF000000.toInt(),
+        )
         val layer = StudioLayer(name = "Auto Motion Graphics", kind = LayerKind.VECTOR)
         val track = TimelineTrack(
             name = "Graphics",
