@@ -1,0 +1,207 @@
+package com.sarim.studio.editor
+
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.StudioScene
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
+import kotlin.math.ceil
+
+enum class AutoMotionStyle { MIDNIGHT, NEON, EDITORIAL, SCIENCE }
+
+data class AutoMotionBrief(
+    val topic: String,
+    val keyPoints: List<String> = emptyList(),
+    val durationSeconds: Int = 60,
+    val style: AutoMotionStyle = AutoMotionStyle.MIDNIGHT,
+) {
+    init {
+        require(topic.isNotBlank()) { "Enter a topic" }
+        require(durationSeconds in 15..7200) { "Duration must be 15 seconds to 2 hours" }
+        require(keyPoints.size <= 24) { "Use no more than 24 key points" }
+        require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
+    }
+}
+
+/**
+ * Generates an editable, deterministic motion-graphics sequence from user-supplied text.
+ * It deliberately does not invent facts, narration, statistics, or research claims.
+ */
+object AutoMotionGraphicsGenerator {
+    private data class Palette(val background: Int, val foreground: Int, val muted: Int, val accent: Int, val accent2: Int)
+
+    fun generateInto(project: StudioProject, brief: AutoMotionBrief): StudioProject {
+        val palette = palette(brief.style)
+        val fps = project.framesPerSecond.coerceIn(1, 240)
+        val totalFrames = (brief.durationSeconds.toLong() * fps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val preferredSceneSeconds = when {
+            brief.durationSeconds <= 60 -> 8
+            brief.durationSeconds <= 300 -> 12
+            else -> 15
+        }
+        val sceneCount = ceil(brief.durationSeconds.toDouble() / preferredSceneSeconds)
+            .toInt().coerceIn(2, 120)
+        val baseFrames = totalFrames / sceneCount
+        val remainder = totalFrames % sceneCount
+        val points = brief.keyPoints.map(String::trim).filter(String::isNotEmpty)
+        val scenes = (0 until sceneCount).map { index ->
+            val frames = baseFrames + if (index < remainder) 1 else 0
+            val seconds = frames.toFloat() / fps
+            val isOpening = index == 0
+            val isClosing = index == sceneCount - 1
+            val point = when {
+                isOpening -> brief.topic.trim()
+                isClosing -> "The key idea"
+                points.isNotEmpty() -> points[(index - 1).coerceAtLeast(0) % points.size]
+                else -> listOf(
+                    "The central question",
+                    "The main idea",
+                    "How the pieces connect",
+                    "What to remember",
+                )[(index - 1).coerceAtLeast(0) % 4]
+            }
+            val sceneTitle = when {
+                isOpening -> "Opening"
+                isClosing -> "Takeaway"
+                else -> "Chapter ${index.toString().padStart(2, '0')}"
+            }
+            createScene(
+                index = index,
+                total = sceneCount,
+                title = sceneTitle,
+                headline = point,
+                topic = brief.topic.trim(),
+                durationSeconds = seconds,
+                style = brief.style,
+                palette = palette,
+                opening = isOpening,
+                closing = isClosing,
+                fps = fps,
+            ).copy(durationFrames = frames)
+        }
+        return project.copy(
+            title = brief.topic.trim().take(80),
+            durationFrames = totalFrames,
+            scenes = scenes,
+        )
+    }
+
+    private fun createScene(
+        index: Int,
+        total: Int,
+        title: String,
+        headline: String,
+        topic: String,
+        durationSeconds: Float,
+        style: AutoMotionStyle,
+        palette: Palette,
+        opening: Boolean,
+        closing: Boolean,
+        fps: Int,
+    ): StudioScene {
+        val elements = mutableListOf<GraphicElement>()
+        fun shape(kind: GraphicElementKind, x: Float, y: Float, w: Float, h: Float, color: Int,
+                  fromX: Float = x, fromY: Float = y, delay: Float = 0f, seconds: Float = 0.9f,
+                  filled: Boolean = true, radius: Float = 0.02f) {
+            elements += GraphicElement(
+                kind = kind, x = x, y = y, width = w, height = h,
+                startX = fromX, startY = fromY, endX = x, endY = y,
+                startSeconds = delay, durationSeconds = seconds,
+                startAlpha = 0f, endAlpha = 1f, colorArgb = color,
+                filled = filled, cornerRadius = radius, easing = "easeOut",
+            )
+        }
+        fun text(value: String, x: Float, y: Float, size: Float, color: Int, delay: Float = 0.25f) {
+            val lines = wrap(value, 26, 3)
+            lines.forEachIndexed { line, part ->
+                elements += GraphicElement(
+                    kind = GraphicElementKind.TEXT, x = x, y = y + line * size * 1.35f,
+                    startX = x, startY = y + line * size * 1.35f + 0.025f,
+                    endX = x, endY = y + line * size * 1.35f,
+                    startSeconds = delay + line * 0.12f, durationSeconds = 0.75f,
+                    startAlpha = 0f, endAlpha = 1f, colorArgb = color,
+                    text = part, textSize = size, easing = "easeOut",
+                )
+            }
+        }
+
+        shape(GraphicElementKind.RECTANGLE, 0f, 0f, 1f, 1f, palette.background, seconds = 0.01f)
+        shape(GraphicElementKind.RECTANGLE, 0.055f, 0.12f, 0.012f, 0.76f, palette.accent, fromX = 0.055f, fromY = 0.2f, delay = 0.05f, seconds = 0.8f)
+        shape(GraphicElementKind.ELLIPSE, 0.78f, 0.12f, 0.38f, 0.38f, palette.accent2, fromX = 0.9f, fromY = 0.2f, delay = 0.12f, seconds = 1.2f)
+        shape(GraphicElementKind.ELLIPSE, 0.86f, 0.22f, 0.22f, 0.22f, palette.background, fromX = 0.94f, fromY = 0.25f, delay = 0.2f, seconds = 1.0f)
+        text(if (opening) "MOTION STORY / INTRO" else if (closing) "END NOTE" else "IDEA ${(index).toString().padStart(2, '0')}  /  ${(total - 2).coerceAtLeast(1)}",
+            0.105f, 0.19f, 0.018f, palette.accent, 0.18f)
+        val headlineSize = if (opening) 0.052f else 0.044f
+        text(headline, 0.105f, 0.34f, headlineSize, palette.foreground, 0.35f)
+        text(if (opening) "A visual exploration" else if (closing) "Remember the question. Keep exploring." else topic,
+            0.105f, 0.70f, 0.021f, palette.muted, 0.8f)
+        shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, w = 0.34f, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
+        // A distinct layout rhythm keeps generated chapters from feeling like repeated title cards.
+        when (index % 4) {
+            1 -> {
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.58f, 0.43f, 0.25f, 0.18f, palette.accent2, delay = 0.45f, seconds = 0.8f)
+                shape(GraphicElementKind.LINE, 0.45f, 0.52f, 0.13f, 0f, palette.foreground, delay = 0.6f, seconds = 0.7f, filled = false)
+            }
+            2 -> {
+                for (dot in 0..4) {
+                    shape(GraphicElementKind.ELLIPSE, 0.58f + dot * 0.065f, 0.47f, 0.035f, 0.035f,
+                        if (dot % 2 == 0) palette.accent else palette.accent2, delay = 0.35f + dot * 0.09f)
+                }
+                shape(GraphicElementKind.LINE, 0.59f, 0.57f, 0.28f, 0f, palette.muted, delay = 0.65f, filled = false)
+            }
+            3 -> {
+                shape(GraphicElementKind.RECTANGLE, 0.61f, 0.40f, 0.20f, 0.24f, palette.accent2, delay = 0.4f)
+                shape(GraphicElementKind.RECTANGLE, 0.66f, 0.45f, 0.20f, 0.24f, palette.accent, delay = 0.6f)
+            }
+            else -> {
+                shape(GraphicElementKind.ELLIPSE, 0.65f, 0.40f, 0.20f, 0.20f, palette.accent, delay = 0.4f)
+                shape(GraphicElementKind.ELLIPSE, 0.70f, 0.45f, 0.10f, 0.10f, palette.background, delay = 0.55f)
+            }
+        }
+        val layer = StudioLayer(name = "Auto Motion Graphics", kind = LayerKind.VECTOR)
+        val track = TimelineTrack(
+            name = "Graphics",
+            kind = TimelineTrackKind.VECTOR,
+            clips = listOf(TimelineClip(layerId = layer.id, startFrame = 0,
+                durationFrames = (durationSeconds * fps).toInt().coerceAtLeast(1))),
+        )
+        return StudioScene(
+            title = title,
+            durationFrames = (durationSeconds * fps).toInt().coerceAtLeast(1),
+            layers = listOf(layer),
+            graphics = elements,
+            tracks = listOf(track),
+        )
+    }
+
+    private fun wrap(value: String, maxChars: Int, maxLines: Int): List<String> {
+        val words = value.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        if (words.isEmpty()) return listOf(" ")
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (candidate.length > maxChars && current.isNotEmpty()) {
+                lines += current
+                current = word
+            } else current = candidate
+            if (lines.size == maxLines) break
+        }
+        if (lines.size < maxLines && current.isNotEmpty()) lines += current
+        if (lines.size == maxLines && words.joinToString(" ").length > lines.joinToString(" ").length) {
+            lines[maxLines - 1] = lines.last().take((maxChars - 1).coerceAtLeast(1)) + "…"
+        }
+        return lines
+    }
+
+    private fun palette(style: AutoMotionStyle) = when (style) {
+        AutoMotionStyle.MIDNIGHT -> Palette(0xFF0B1020.toInt(), 0xFFF5F7FF.toInt(), 0xFF9BA8C7.toInt(), 0xFF8B7CFF.toInt(), 0xFF3ED6C6.toInt())
+        AutoMotionStyle.NEON -> Palette(0xFF09090F.toInt(), 0xFFFFFFFF.toInt(), 0xFFB4B4C8.toInt(), 0xFFFF4FD8.toInt(), 0xFF36E6FF.toInt())
+        AutoMotionStyle.EDITORIAL -> Palette(0xFFF3EFE7.toInt(), 0xFF202020.toInt(), 0xFF68645E.toInt(), 0xFFDE5A36.toInt(), 0xFF345B73.toInt())
+        AutoMotionStyle.SCIENCE -> Palette(0xFF071B2B.toInt(), 0xFFE9F7FF.toInt(), 0xFF9CC5D8.toInt(), 0xFF55D7FF.toInt(), 0xFF7D8BFF.toInt())
+    }
+}
