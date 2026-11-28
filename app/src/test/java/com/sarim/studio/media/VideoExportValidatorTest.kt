@@ -1,0 +1,44 @@
+package com.sarim.studio.media
+
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.StudioScene
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VideoExportValidatorTest {
+    @Test fun acceptsSupportedProceduralProject() {
+        val project = StudioProject(
+            title = "Procedural",
+            width = 1280,
+            height = 720,
+            framesPerSecond = 24,
+            durationFrames = 48,
+            scenes = listOf(StudioScene(title = "Scene", durationFrames = 48)),
+        )
+        assertTrue(VideoExportValidator.inspect(project).canExport)
+    }
+
+    @Test fun refusesUnsupportedAudioVideoAndImageClipsInsteadOfDroppingThem() {
+        val kinds = listOf(TimelineTrackKind.AUDIO, TimelineTrackKind.VIDEO, TimelineTrackKind.IMAGE)
+        kinds.forEach { kind ->
+            val scene = StudioScene(
+                title = "Scene",
+                tracks = listOf(TimelineTrack(
+                    name = kind.name, kind = kind,
+                    clips = listOf(TimelineClip(layerId = "layer", durationFrames = 24)),
+                )),
+            )
+            val project = StudioProject(title = "Unsupported", scenes = listOf(scene))
+            assertFalse(VideoExportValidator.inspect(project).canExport)
+        }
+    }
+
+    @Test fun rejectsOddAndOversizedDimensions() {
+        assertFalse(VideoExportValidator.inspect(StudioProject(title = "Odd", width = 1279, height = 720)).canExport)
+        assertFalse(VideoExportValidator.inspect(StudioProject(title = "4K", width = 3840, height = 2160)).canExport)
+    }
+}
