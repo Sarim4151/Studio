@@ -220,6 +220,31 @@ class StudioProjectTest {
     }
 
     @Test
+    fun audioClipMixSettingsPersistAndLegacyClipsUseDefaults() {
+        val clip = TimelineClip(
+            layerId = "audio-layer",
+            durationFrames = 240,
+            sourceUri = "content://media/external/audio/media/7",
+            sourceMimeType = "audio/mpeg",
+            audioMix = AudioClipMixSettings(volume = 0.75f, pan = -0.25f,
+                fadeInFrames = 24, fadeOutFrames = 48, muted = true),
+        )
+        val project = StudioProject(title = "Audio mix", scenes = listOf(
+            StudioScene(title = "Sound", tracks = listOf(
+                TimelineTrack(name = "Music", kind = TimelineTrackKind.AUDIO, clips = listOf(clip)),
+            )),
+        ))
+        val restored = Json.decodeFromString<StudioProject>(
+            Json.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(clip.audioMix, restored.scenes.single().tracks.single().clips.single().audioMix)
+        val legacy = Json.decodeFromString<TimelineClip>(
+            """{"layerId":"legacy-audio","durationFrames":24}""",
+        )
+        assertEquals(AudioClipMixSettings(), legacy.audioMix)
+    }
+
+    @Test
     fun legacyProjectDefaultsContinuityAndRenderPlanToNull() {
         val restored = Json.decodeFromString<StudioProject>("""{"title":"Legacy project"}""")
         assertEquals(null, restored.continuityProfile)
