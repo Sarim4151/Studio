@@ -26,7 +26,7 @@ class AudioMixEngineTest {
 
     @Test fun fadesStartAndEndAtZero() {
         val clip = AudioMixEngine.PcmClip(
-            0, 4, 0, FloatArray(64) { 0.5f },
+            0, 4, 0, FloatArray(8_000) { 0.5f },
             AudioClipMixSettings(fadeInFrames = 1, fadeOutFrames = 1),
         )
         val result = AudioMixEngine.mix(listOf(clip), 8_000, 8, 4)
