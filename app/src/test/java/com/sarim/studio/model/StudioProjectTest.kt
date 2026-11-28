@@ -52,6 +52,26 @@ class StudioProjectTest {
     }
 
     @Test
+    fun sceneImageLayersPersistWithProvenanceAndAnimation() {
+        val image = SceneImage(
+            assetId = "asset-123",
+            textureRelativePath = "originals/abc123.jpg",
+            x = 0.55f, y = 0.18f, width = 0.35f, height = 0.55f,
+            startFrame = 12, endFrameExclusive = 120,
+            startX = 0.62f, startY = 0.2f, endX = 0.55f, endY = 0.18f,
+            fit = SceneImageFit.COVER,
+        )
+        val project = StudioProject(title = "Image motion", scenes = listOf(
+            StudioScene(title = "Scene", images = listOf(image)),
+        ))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(image, restored.scenes.single().images.single())
+    }
+
+    @Test
     fun particleEmittersRoundTripInsideScene() {
         val emitter = ParticleEmitter(name = "Dust", x = 0.42f, y = 0.78f,
             emissionRate = 18f, lifetimeSeconds = 2.4f, seed = 99)
