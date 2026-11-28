@@ -19,6 +19,7 @@ class TimelineMediaResolverTest {
             durationFrames = 48,
             sourceInFrame = 24,
             playbackRate = 2f,
+            sourceUri = "content://video/1",
         )
         val scene = sceneWith(clip)
         val active = TimelineMediaResolver.activeVideoClips(scene, 30, 24).single()
@@ -27,13 +28,13 @@ class TimelineMediaResolverTest {
     }
 
     @Test fun excludesClipsOutsideTheirTimelineRange() {
-        val scene = sceneWith(TimelineClip(layerId = "layer", startFrame = 12, durationFrames = 10))
+        val scene = sceneWith(TimelineClip(layerId = "layer", startFrame = 12, durationFrames = 10, sourceUri = "content://video/1"))
         assertTrue(TimelineMediaResolver.activeVideoClips(scene, 11, 24).isEmpty())
         assertTrue(TimelineMediaResolver.activeVideoClips(scene, 22, 24).isEmpty())
     }
 
     @Test fun respectsClipVisibilityTrackMuteAndLayerVisibility() {
-        val clip = TimelineClip(layerId = "layer", durationFrames = 60)
+        val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = "content://video/1")
         val visible = sceneWith(clip)
         assertEquals(1, TimelineMediaResolver.activeVideoClips(visible, 1, 24).size)
         assertTrue(TimelineMediaResolver.activeVideoClips(
@@ -49,7 +50,7 @@ class TimelineMediaResolverTest {
     }
 
     @Test fun excludesFramesPastKnownSourceDuration() {
-        val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceDurationMs = 1_000L)
+        val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = "content://video/1", sourceDurationMs = 1_000L)
         assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 24, 24).isEmpty())
     }
 
