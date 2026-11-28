@@ -791,7 +791,7 @@ private fun ProjectEditor(
                 Text("Pan X · ${"%.2f".format(cameraOffsetXDraft)}")
                 Slider(value = cameraOffsetXDraft, onValueChange = { cameraOffsetXDraft = it }, valueRange = -2f..2f)
                 Text("Pan Y · ${"%.2f".format(cameraOffsetYDraft)}")
-                Slider(value = cameraOffsetYDraft, onValueChange = { cameraOffsetYDraft = it }, valueRange = -0.5f..0.5f)
+                Slider(value = cameraOffsetYDraft, onValueChange = { cameraOffsetYDraft = it }, valueRange = -2f..2f)
                 Text("Rotation · ${"%.1f".format(cameraRotationDraft)}°")
                 Slider(value = cameraRotationDraft, onValueChange = { cameraRotationDraft = it }, valueRange = -180f..180f)
                 OutlinedButton(onClick = {
