@@ -76,7 +76,6 @@ object AutoMotionGraphicsGenerator {
                 headline = point,
                 topic = brief.topic.trim(),
                 durationSeconds = seconds,
-                style = brief.style,
                 palette = palette,
                 opening = isOpening,
                 closing = isClosing,
@@ -97,7 +96,6 @@ object AutoMotionGraphicsGenerator {
         headline: String,
         topic: String,
         durationSeconds: Float,
-        style: AutoMotionStyle,
         palette: Palette,
         opening: Boolean,
         closing: Boolean,
@@ -139,7 +137,7 @@ object AutoMotionGraphicsGenerator {
         text(headline, 0.105f, 0.34f, headlineSize, palette.foreground, 0.35f)
         text(if (opening) "A visual exploration" else if (closing) "Remember the question. Keep exploring." else topic,
             0.105f, 0.70f, 0.021f, palette.muted, 0.8f)
-        shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, w = 0.34f, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
+        shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
         // A distinct layout rhythm keeps generated chapters from feeling like repeated title cards.
         when (index % 4) {
             1 -> {
