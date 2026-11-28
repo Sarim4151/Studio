@@ -45,6 +45,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         characterRigs: List<CharacterRig> = emptyList(),
         drawingTracks: List<FrameDrawingTrack> = emptyList(),
         camera: SceneCamera = SceneCamera(),
+        cameraOverride: CameraPose? = null,
         effects: List<SceneEffect> = emptyList(),
         frame: Float = timeSeconds * 24f,
         ikTargetOverride: Pair<Float, Float>? = null,
@@ -63,7 +64,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         val effectSaveCount = if (activeEffects.isNotEmpty())
             canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), effectPaint)
         else canvas.save()
-        val cameraPose = CameraSampler.sample(camera, frame)
+        val cameraPose = cameraOverride ?: CameraSampler.sample(camera, frame)
         val cameraSaveCount = canvas.save()
         canvas.translate(width * 0.5f, height * 0.5f)
         canvas.rotate(cameraPose.rotationDegrees)
