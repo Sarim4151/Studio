@@ -32,14 +32,24 @@ The online search and download components are an initial implementation. They st
 ## Provider integration
 
 Current adapters:
-- Wikimedia Commons API — image metadata, preview/download URL and available creator/licence/credit fields.
-- NASA Image and Video Library API — image metadata and media URL resolution. NASA items remain marked for terms review; do not assume every item is unrestricted.
+- Wikimedia Commons — file metadata, creator and licence fields.
+- Openverse — aggregated openly licensed images; retain item-specific licence and attribution.
+- NASA Image and Video Library — image metadata and original media URL resolution; retain NASA usage review notes.
+- Library of Congress — item-specific rights statements.
+- Art Institute of Chicago — public-domain artwork and IIIF images.
+- The Metropolitan Museum of Art — records filtered and rechecked for public-domain status.
+- Cleveland Museum of Art — CC0-designated image records.
+- Poly Haven — CC0 HDRIs, PBR texture archives and 3D models. The API requires a distinctive User-Agent and visible "Powered by Poly Haven" credit. The adapter prefers 2K/4K assets rather than enormous 16K+ downloads.
 
 Next providers to evaluate:
-- Openverse, Poly Haven, Kenney, Google Fonts and Freesound.
-Each provider must have its own adapter and terms/rate-limit notes; do not scrape sites or bypass access controls.
+- ambientCG v3 for PBR materials, HDRIs, 3D models and other textures.
+- Kenney for downloadable 2D/3D asset packs.
+- Google Fonts for font metadata and licensed font files.
+- Freesound for sound effects after the user supplies an API credential; API access requires a key and its API terms differ from the licences on individual sounds.
+- Smithsonian Open Access, Europeana, Rijksmuseum, National Gallery of Art, NOAA, USGS and GBIF.
+Each provider must use a documented API or permitted download mechanism, record provenance and rate limits, and expose rights/restrictions before acquisition.
 
-A search result is not automatically downloadable or cleared for every use. Preserve unknown licence status as unknown rather than silently treating it as free for commercial use.
+A search result is not automatically cleared for every use. Preserve unknown licence status as unknown rather than silently treating it as commercial-use safe.
 
 ## Asset lifecycle
 
