@@ -1,0 +1,44 @@
+package com.sarim.studio.media
+
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.TimelineTrackKind
+
+data class VideoExportPreflight(
+    val totalFrames: Int,
+    val errors: List<String>,
+    val warnings: List<String>,
+) {
+    val canExport: Boolean get() = errors.isEmpty()
+}
+
+/** Honest feature gate: never silently drop media types the current renderer cannot composite. */
+object VideoExportValidator {
+    fun inspect(project: StudioProject): VideoExportPreflight {
+        val errors = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
+        if (project.scenes.isEmpty()) errors += "The project has no scenes."
+        if (project.width !in 2..1920 || project.height !in 2..1080 ||
+            project.width % 2 != 0 || project.height % 2 != 0
+        ) errors += "Export requires even dimensions up to 1920×1080."
+        if (project.framesPerSecond !in 1..60) errors += "Frame rate must be between 1 and 60 fps."
+        val totalFramesLong = project.scenes.sumOf { it.durationFrames.toLong() }
+        if (totalFramesLong !in 1..(project.framesPerSecond.coerceAtLeast(1).toLong() * 60L * 60L * 2L)) {
+            errors += "Export duration must be between one frame and two hours."
+        }
+        project.scenes.forEachIndexed { index, scene ->
+            scene.tracks.forEach { track ->
+                if (track.clips.isNotEmpty() && track.kind in setOf(
+                        TimelineTrackKind.AUDIO, TimelineTrackKind.VIDEO, TimelineTrackKind.IMAGE,
+                    )
+                ) {
+                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} clips; audio/video/image track compositing is not yet part of this export path."
+                }
+            }
+        }
+        if (project.scenes.sumOf { it.durationFrames.toLong() } != project.durationFrames.toLong()) {
+            warnings += "Scene durations differ from the master project duration; export follows the sum of scene durations."
+        }
+        warnings += "This export includes procedural graphics, particles, rigged meshes, frame drawings, camera motion and supported color effects. Timeline audio/video/image clips are not included."
+        return VideoExportPreflight(totalFramesLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), errors, warnings)
+    }
+}
