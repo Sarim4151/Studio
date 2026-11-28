@@ -30,6 +30,11 @@ data class RigBone(
 }
 
 @Serializable
+data class CharacterIKConstraint(val id: String = UUID.randomUUID().toString(), val rootBoneId: String, val midBoneId: String, val targetX: Float, val targetY: Float, val bendDirection: Int = 1, val enabled: Boolean = true) {
+    init { require(rootBoneId.isNotBlank() && midBoneId.isNotBlank() && rootBoneId != midBoneId); require(targetX.isFinite() && targetX in -0.5f..1.5f); require(targetY.isFinite() && targetY in -0.5f..1.5f); require(bendDirection == -1 || bendDirection == 1) }
+}
+
+@Serializable
 data class CharacterRig(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Character Rig",
@@ -38,6 +43,7 @@ data class CharacterRig(
     val scale: Float = 1f,
     val visible: Boolean = true,
     val bones: List<RigBone>,
+    val ikConstraints: List<CharacterIKConstraint> = emptyList(),
 ) {
     init {
         require(name.isNotBlank())
@@ -50,6 +56,12 @@ data class CharacterRig(
             require(bone.parentId != bone.id) { "A bone cannot parent itself" }
             require(bone.parentId == null || bone.parentId in byId) { "Unknown parent bone: ${bone.parentId}" }
         }
+        ikConstraints.forEach { c ->
+            val root = byId[c.rootBoneId] ?: error("IK root bone not found")
+            val mid = byId[c.midBoneId] ?: error("IK mid bone not found")
+            require(mid.parentId == root.id) { "IK mid bone must be a direct child of its root bone" }
+        }
+        require(ikConstraints.map { it.id }.distinct().size == ikConstraints.size)
         bones.forEach { bone ->
             val seen = mutableSetOf<String>()
             var current: RigBone? = bone
