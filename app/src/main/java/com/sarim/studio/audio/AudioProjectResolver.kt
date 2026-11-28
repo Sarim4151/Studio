@@ -26,8 +26,10 @@ object AudioProjectResolver {
             val layerVisibility = scene.layers.associate { it.id to it.visible }
             scene.tracks.filter { it.kind == TimelineTrackKind.AUDIO }.forEach { track ->
                 track.clips.forEach { clip ->
+                    val audible = !track.muted && clip.visible && !clip.audioMix.muted &&
+                        layerVisibility[clip.layerId] != false
                     val sourceUri = clip.sourceUri?.takeIf { it.isNotBlank() }
-                    if (sourceUri != null) {
+                    if (audible && sourceUri != null) {
                         val source = sourceFiles[sourceUri] ?: run {
                             val key = MessageDigest.getInstance("SHA-256")
                                 .digest(sourceUri.toByteArray(Charsets.UTF_8))
