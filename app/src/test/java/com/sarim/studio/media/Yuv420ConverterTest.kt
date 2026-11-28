@@ -17,6 +17,14 @@ class Yuv420ConverterTest {
         assertTrue(yuv.take(4).all { (it.toInt() and 0xff) == 82 })
     }
 
+    @Test fun hdBt709LumaUsesTheSelectedMatrix() {
+        val pixels = IntArray(4) { 0xffff0000.toInt() }
+        val yuv = Yuv420Converter.convert(
+            pixels, 2, 2, Yuv420Converter.Layout.PLANAR, Yuv420Converter.Standard.BT709,
+        )
+        assertTrue(yuv.take(4).all { (it.toInt() and 0xff) == 63 })
+    }
+
     @Test fun rejectsOddDimensions() {
         val error = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             Yuv420Converter.convert(IntArray(6), 3, 2, Yuv420Converter.Layout.PLANAR)
