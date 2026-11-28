@@ -1,0 +1,32 @@
+# Audio Workbench
+
+## Implemented foundations
+
+- Import audio from Android document providers with a persistable read grant.
+- Read source duration with `MediaMetadataRetriever` on an IO dispatcher. If a provider cannot expose duration, import remains possible and uses the scene-duration fallback.
+- Audio clips are placed on their own timeline track and extend the scene/project duration when their known source duration is longer.
+- Per-clip mix settings are persisted in the project: linear volume (0–200%), constant-power stereo pan (-100% left to +100% right), mute, fade-in and fade-out frame counts.
+- Timeline controls edit volume, pan, mute and one-second fade presets. Edits participate in undo/redo and autosave.
+- `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling.
+- The PCM core is independent of Android decoding/encoding, making its behavior testable without media hardware.
+
+## Important current limits
+
+This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet decode imported URI sources into PCM for the mixer, play all timeline audio tracks in sync during preview, resample differing source rates, encode/mux the mixed result into exported video, or perform EBU R128/ITU loudness measurement and normalization.
+
+The `targetLufs` and `duckingGroup` model fields are metadata only at this stage; no loudness normalizer or side-chain compressor is claimed. The PCM mixer expects stereo buffers already decoded and resampled to the requested output sample rate. Its limiter is a safety ceiling, not a mastering limiter.
+
+## Next integration steps
+
+1. Add a bounded MediaExtractor/MediaCodec decoder adapter that streams audio from persistable content URIs into PCM without loading whole tracks into memory.
+2. Add sample-rate/channel conversion and timeline-synchronous multi-track preview.
+3. Implement loudness measurement/normalization and optional side-chain ducking with explicit attack/release settings.
+4. Feed mixed PCM into the segmented render/export pipeline and mux it with video while preserving a single global soundtrack timeline across segments.
+5. Validate A/V sync, peak levels, fades and segment seams on-device.
+
+## Resource safeguards
+
+- Keep decode and mix buffers bounded; use short chunks rather than whole-song arrays for long-form productions.
+- Run decoding/mixing off the main thread.
+- Respect Android document-provider permissions and release every extractor/codec on success, cancellation or failure.
+- Do not silently substitute missing or unsupported audio. Report the source and the fallback to the user.
