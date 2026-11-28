@@ -122,7 +122,7 @@ class AssetStore(context: Context) {
         mime.startsWith("image/") || extension == "svg" -> AssetType.IMAGE
         mime.startsWith("video/") -> AssetType.VIDEO
         mime.startsWith("audio/") -> AssetType.AUDIO
-        extension in setOf("glb", "gltf") -> AssetType.MODEL_3D
+        extension in setOf("glb", "gltf", "blend", "fbx", "obj") -> AssetType.MODEL_3D\n        extension in setOf("hdr", "exr") -> AssetType.HDRI\n        extension == "zip" -> AssetType.ARCHIVE
         extension in setOf("ttf", "otf", "woff", "woff2") -> AssetType.FONT
         else -> AssetType.OTHER
     }
