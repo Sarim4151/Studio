@@ -90,13 +90,18 @@ object AudioMixEngine {
             val (leftPan, rightPan) = equalPowerPan(clip.settings.pan)
             for (globalSample in overlapStart until overlapEnd) {
                 val localSample = globalSample - clipStart
-                val sourceSample = clip.sourceStartSample.toLong() +
-                    (localSample.toDouble() * clip.playbackRate).toLong()
-                if (sourceSample < clip.sourceBufferStartSample) continue
-                val blockSample = sourceSample - clip.sourceBufferStartSample
-                if (blockSample > Int.MAX_VALUE / 2) break
-                val sourceIndex = blockSample.toInt() * 2
-                if (sourceIndex + 1 >= clip.interleavedStereo.size) break
+                val sourcePosition = clip.sourceStartSample.toDouble() +
+                    localSample.toDouble() * clip.playbackRate
+                if (sourcePosition < clip.sourceBufferStartSample) continue
+                val blockPosition = sourcePosition - clip.sourceBufferStartSample
+                val firstSourceFrame = kotlin.math.floor(blockPosition).toInt()
+                if (firstSourceFrame < 0) continue
+                val sourceFrameCount = clip.interleavedStereo.size / 2
+                if (firstSourceFrame >= sourceFrameCount) break
+                val secondSourceFrame = (firstSourceFrame + 1).coerceAtMost(sourceFrameCount - 1)
+                val fraction = (blockPosition - firstSourceFrame).toFloat()
+                val firstIndex = firstSourceFrame * 2
+                val secondIndex = secondSourceFrame * 2
                 val clipLength = clipEnd - clipStart
                 var envelope = 1f
                 if (fadeInSamples > 0) {
@@ -112,8 +117,12 @@ object AudioMixEngine {
                 }
                 val gain = clip.settings.volume * envelope
                 val destinationIndex = (globalSample - startSample) * 2
-                output[destinationIndex] += clip.interleavedStereo[sourceIndex] * gain * leftPan
-                output[destinationIndex + 1] += clip.interleavedStereo[sourceIndex + 1] * gain * rightPan
+                val sourceLeft = clip.interleavedStereo[firstIndex] +
+                    (clip.interleavedStereo[secondIndex] - clip.interleavedStereo[firstIndex]) * fraction
+                val sourceRight = clip.interleavedStereo[firstIndex + 1] +
+                    (clip.interleavedStereo[secondIndex + 1] - clip.interleavedStereo[firstIndex + 1]) * fraction
+                output[destinationIndex] += sourceLeft * gain * leftPan
+                output[destinationIndex + 1] += sourceRight * gain * rightPan
             }
         }
 
