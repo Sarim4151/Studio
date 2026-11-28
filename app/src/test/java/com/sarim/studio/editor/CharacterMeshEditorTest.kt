@@ -5,6 +5,7 @@ import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.CharacterMeshVertex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CharacterMeshEditorTest {
@@ -37,6 +38,14 @@ class CharacterMeshEditorTest {
         ))
         assertEquals(2f / 3f, updated.vertices[0].influences[0].weight, 0.0001f)
         assertEquals(1f, updated.vertices[0].influences.sumOf { it.weight.toDouble() }.toFloat(), 0.0001f)
+    }
+
+    @Test fun weightBrushAppliesRadialFalloffAndPreservesDistantVertices() {
+        val updated = CharacterMeshEditor.paintWeights(mesh(), 0, "b", 0.8f, 0.8f)
+        assertEquals(0.4444f, updated.vertices[0].influences.first { it.boneId == "b" }.weight, 0.001f)
+        assertTrue(updated.vertices[1].influences.any { it.boneId == "b" })
+        assertTrue(updated.vertices[1].influences.first { it.boneId == "b" }.weight < updated.vertices[0].influences.first { it.boneId == "b" }.weight)
+        assertEquals(mesh().vertices[2].influences, updated.vertices[2].influences)
     }
 
     @Test fun addsAndRemovesTrianglesWithTopologyValidation() {
