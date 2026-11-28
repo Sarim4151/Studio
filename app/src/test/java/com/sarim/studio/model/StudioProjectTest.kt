@@ -79,4 +79,40 @@ class StudioProjectTest {
         val encoded = Json.encodeToString(RemoteAssetResult.serializer(), result)
         assertEquals(result, Json.decodeFromString(RemoteAssetResult.serializer(), encoded))
     }
+    @Test
+    fun projectPersistsContinuityProfileAndRenderPlan() {
+        val profile = VideoContinuityProfile(
+            narratorVoiceId = "narrator-main",
+            speechModelId = "local-voice-v1",
+            visualStyleId = "documentary-cinematic",
+            paletteId = "quantum-indigo",
+            typographyId = "studio-sans",
+            soundtrackId = "mwi-score",
+        )
+        val segments = com.sarim.studio.render.RenderSegmentPlanner.plan(21_600, 7_200)
+        val plan = MasterRenderPlan(
+            projectId = "project-1",
+            totalFrames = 21_600,
+            framesPerSecond = 24,
+            width = 1920,
+            height = 1080,
+            targetSegmentFrames = 7_200,
+            continuity = profile,
+            segments = segments,
+        )
+        val project = StudioProject(title = "Long documentary", continuityProfile = profile, renderPlan = plan)
+        val restored = Json.decodeFromString<StudioProject>(
+            Json.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(profile, restored.continuityProfile)
+        assertEquals(plan, restored.renderPlan)
+    }
+
+    @Test
+    fun legacyProjectDefaultsContinuityAndRenderPlanToNull() {
+        val restored = Json.decodeFromString<StudioProject>("""{"title":"Legacy project"}""")
+        assertEquals(null, restored.continuityProfile)
+        assertEquals(null, restored.renderPlan)
+    }
+
 }
