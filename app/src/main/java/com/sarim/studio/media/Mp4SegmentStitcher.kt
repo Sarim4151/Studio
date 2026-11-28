@@ -128,10 +128,22 @@ object Mp4SegmentStitcher {
             MediaFormat.KEY_LEVEL,
             MediaFormat.KEY_COLOR_FORMAT,
         )
-        return keys.map { key ->
+        val values = keys.map { key ->
             if (!format.containsKey(key)) "-"
             else if (key == MediaFormat.KEY_MIME) format.getString(key) ?: "?"
             else runCatching { format.getInteger(key).toString() }.getOrElse { "?" }
+        }.toMutableList()
+        listOf("csd-0", "csd-1", "csd-2").forEach { key ->
+            val data = if (format.containsKey(key)) runCatching {
+                val source = format.getByteBuffer(key)?.duplicate()
+                if (source == null) "" else {
+                    val bytes = ByteArray(source.remaining())
+                    source.get(bytes)
+                    bytes.joinToString("") { byte -> "%02x".format(byte) }
+                }
+            }.getOrElse { "?" } else "-"
+            values += data
         }
+        return values
     }
 }
