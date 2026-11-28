@@ -224,6 +224,7 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
+    var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
     var showBoneRoleMenu by remember(project.id) { mutableStateOf(false) }
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
@@ -417,12 +418,19 @@ private fun ProjectEditor(
     val firstScene = current.scenes.firstOrNull()
     val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
-    val activeRig = firstScene?.characterRigs?.firstOrNull()
+    val activeRig = firstScene?.characterRigs?.firstOrNull { it.id == selectedRigId }
+        ?: firstScene?.characterRigs?.firstOrNull()
     val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
         ?: activeRig?.bones?.firstOrNull()
     val armIk = activeRig?.ikConstraints?.firstOrNull()
     val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
     val editableVertex = sampleArmMesh?.vertices?.getOrNull(selectedMeshVertex)
+
+    LaunchedEffect(activeRig?.id) {
+        selectedBoneId = activeRig?.bones?.firstOrNull()?.id.orEmpty()
+        boneRotationDraft = activeRig?.bones?.firstOrNull()?.restRotationDegrees ?: 0f
+        showBoneRoleMenu = false
+    }
 
     fun applyLocomotion(preset: RigMotionPreset) {
         val rig = activeRig ?: return
@@ -688,20 +696,28 @@ private fun ProjectEditor(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                updateFirstScene { scene ->
-                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.humanoidPreset())
-                }
+                val rig = CharacterRig.humanoidPreset()
+                selectedRigId = rig.id
+                updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs + rig) }
             }) { Text("＋ Humanoid") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                updateFirstScene { scene ->
-                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.quadrupedPreset())
-                }
+                val rig = CharacterRig.quadrupedPreset()
+                selectedRigId = rig.id
+                updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs + rig) }
             }) { Text("＋ Quadruped") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                updateFirstScene { scene ->
-                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.birdPreset())
-                }
+                val rig = CharacterRig.birdPreset()
+                selectedRigId = rig.id
+                updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs + rig) }
             }) { Text("＋ Bird") }
+        }
+        if (!firstScene?.characterRigs.isNullOrEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(firstScene!!.characterRigs, key = { it.id }) { rig ->
+                    if (rig.id == activeRig?.id) Button(onClick = { selectedRigId = rig.id }) { Text(rig.name) }
+                    else OutlinedButton(onClick = { selectedRigId = rig.id }) { Text(rig.name) }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = {
