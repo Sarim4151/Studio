@@ -81,7 +81,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
     private fun drawDrawingStroke(canvas: Canvas, stroke: DrawingStroke, baseWidth: Float, width: Int, height: Int, trackOpacity: Float) {
         if (stroke.points.isEmpty() || trackOpacity <= 0f) return
         paint.color = stroke.colorArgb
-        paint.alpha = (stroke.opacity * trackOpacity * 255f).toInt().coerceIn(0, 255)
+        paint.alpha = (((stroke.colorArgb ushr 24) and 0xff) * stroke.opacity * trackOpacity).toInt().coerceIn(0, 255)
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
@@ -96,6 +96,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             }
             canvas.drawPath(normalizedPath, paint)
         }
+        paint.alpha = 255
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
