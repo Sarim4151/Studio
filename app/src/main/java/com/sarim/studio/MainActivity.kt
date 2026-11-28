@@ -59,6 +59,7 @@ import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.CharacterIKConstraint
 import com.sarim.studio.model.RigKeyframe
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
@@ -195,6 +196,8 @@ private fun ProjectEditor(
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
+    var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
+    var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -355,6 +358,7 @@ private fun ProjectEditor(
     val activeRig = firstScene?.characterRigs?.firstOrNull()
     val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
         ?: activeRig?.bones?.firstOrNull()
+    val armIk = activeRig?.ikConstraints?.firstOrNull()
 
     LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.keyframes, safeFrame) {
         boneRotationDraft = selectedBone?.let { CharacterRigSampler.rotationAt(it, safeFrame) } ?: 0f
@@ -562,6 +566,43 @@ private fun ProjectEditor(
             Text("Add a Humanoid Rig to edit bone poses.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            if (activeRig != null) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Text("TWO-BONE IK", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        if (armIk == null) {
+                            Text("Move a target point and let the connected arm bones solve their angles.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = {
+                                if (activeRig.bones.any { it.id == "upper_arm_r" } && activeRig.bones.any { it.id == "forearm_r" && it.parentId == "upper_arm_r" }) {
+                                    updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                        if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints + CharacterIKConstraint(
+                                            rootBoneId = "upper_arm_r", midBoneId = "forearm_r", targetX = 0.72f, targetY = 0.40f))
+                                        else rig
+                                    }) }
+                                } else Toast.makeText(context, "No connected two-bone arm chain found", Toast.LENGTH_SHORT).show()
+                            }) { Text("＋ Enable right-arm IK") }
+                        } else {
+                            LaunchedEffect(armIk.id, armIk.targetX, armIk.targetY) { ikTargetX = armIk.targetX; ikTargetY = armIk.targetY }
+                            Text("Target X · " + "%.2f".format(ikTargetX), style = MaterialTheme.typography.labelSmall)
+                            Slider(value = ikTargetX, onValueChange = { ikTargetX = it }, valueRange = 0f..1f)
+                            Text("Target Y · " + "%.2f".format(ikTargetY), style = MaterialTheme.typography.labelSmall)
+                            Slider(value = ikTargetY, onValueChange = { ikTargetY = it }, valueRange = 0f..1f)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                    if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints.map { if (it.id == armIk.id) it.copy(targetX=ikTargetX,targetY=ikTargetY) else it }) else rig
+                                }) } }) { Text("Apply target") }
+                                OutlinedButton(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                    if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints.map { if (it.id == armIk.id) it.copy(bendDirection = -it.bendDirection) else it }) else rig
+                                }) } }) { Text("Flip bend") }
+                                OutlinedButton(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                    if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints.filterNot { it.id == armIk.id }) else rig
+                                }) } }) { Text("Remove") }
+                            }
+                            Text("Unreachable targets are clamped to the chain's maximum reach.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
