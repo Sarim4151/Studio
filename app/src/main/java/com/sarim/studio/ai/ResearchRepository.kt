@@ -1,5 +1,6 @@
 package com.sarim.studio.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -24,12 +25,22 @@ object ResearchRepository {
                 .map(String::trim).filter(String::isNotBlank).distinct().take(3)
             val collected = linkedMapOf<String, ResearchSource>()
             queries.forEach { query ->
-                runCatching { wikipedia(query) }.getOrDefault(emptyList()).forEach {
-                    collected.putIfAbsent(it.sourceUrl, it)
+                val encyclopedia = try {
+                    wikipedia(query)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
                 }
-                runCatching { openAlex(query) }.getOrDefault(emptyList()).forEach {
-                    collected.putIfAbsent(it.sourceUrl, it)
+                encyclopedia.forEach { collected.putIfAbsent(it.sourceUrl, it) }
+                val papers = try {
+                    openAlex(query)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
                 }
+                papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
             }
             collected.values.take(12)
         }

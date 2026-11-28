@@ -1860,6 +1860,8 @@ private fun ProjectEditor(
                                         "Generated ${audioFiles.size} offline narration clips",
                                         Toast.LENGTH_LONG,
                                     ).show()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Throwable) {
                                     Toast.makeText(
                                         context,
@@ -1892,9 +1894,13 @@ private fun ProjectEditor(
                                 AutoMotionGraphicsGenerator.generateInto(current, brief)
                             }
                             autoGenerationStatus = "Finding relevant research sources…"
-                            val researchSources = runCatching {
+                            val researchSources = try {
                                 ResearchRepository.search(brief.topic, brief.keyPoints)
-                            }.getOrDefault(emptyList())
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                             val currentScript = generated.directorPlan?.script
                             if (currentScript != null) {
                                 val researchNotes = if (researchSources.isEmpty()) {
