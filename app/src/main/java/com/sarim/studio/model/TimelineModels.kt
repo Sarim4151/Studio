@@ -23,6 +23,10 @@ data class TimelineClip(
     val playbackRate: Float = 1f,
     val opacity: Float = 1f,
     val visible: Boolean = true,
+    /** Persistable content URI for imported media clips; null for procedural clips. */
+    val sourceUri: String? = null,
+    val sourceMimeType: String? = null,
+    val sourceDurationMs: Long? = null,
     val keyframes: List<TimelineKeyframe> = emptyList(),
 )
 
