@@ -2,6 +2,8 @@ package com.sarim.studio.editor
 
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.StoryboardScene
+import com.sarim.studio.ai.StoryboardShot
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.CameraKeyframe
@@ -93,8 +95,27 @@ object AutoMotionGraphicsGenerator {
             visualDirection = "${brief.style.name.lowercase()} motion graphics",
             factualResearchRequired = false,
         )
-        val savedPlan = project.directorPlan?.copy(brief = savedBrief)
-            ?: DirectorPlan(brief = savedBrief)
+        val storyboard = scenes.map { scene ->
+            StoryboardScene(
+                title = scene.title,
+                purpose = "Animated visual beat for ${brief.topic.trim()}",
+                shots = listOf(
+                    StoryboardShot(
+                        description = "Animated typography, vector composition and subtle motion accents",
+                        visualElements = listOf("Kinetic typography", "Procedural vector shapes", "Ambient particles"),
+                        cameraDirection = "Slow push-in with gentle lateral drift",
+                        durationSeconds = scene.durationFrames.toFloat() / fps,
+                        transitionToNext = "Cut",
+                    ),
+                ),
+            )
+        }
+        val savedPlan = (project.directorPlan ?: DirectorPlan(brief = savedBrief)).copy(
+            brief = savedBrief,
+            script = null,
+            storyboard = storyboard,
+            actions = emptyList(),
+        )
         return project.copy(
             title = brief.topic.trim().take(80),
             durationFrames = totalFrames,
