@@ -25,6 +25,7 @@ class ProceduralGraphicRenderer {
         particleEmitters: List<ParticleEmitter> = emptyList(),
         characterRigs: List<CharacterRig> = emptyList(),
         frame: Float = timeSeconds * 24f,
+        ikTargetOverride: Pair<Float, Float>? = null,
     ) {
         if (width <= 0 || height <= 0) return
         val saveCount = canvas.save()
@@ -32,7 +33,7 @@ class ProceduralGraphicRenderer {
         elements.forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
-        characterRigs.forEach { drawRig(canvas, it, width, height, frame) }
+        characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride) }
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
@@ -87,7 +88,7 @@ class ProceduralGraphicRenderer {
         }
     }
 
-    private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float) {
+    private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float, ikTargetOverride: Pair<Float, Float>?) {
         if (!rig.visible) return
         val children = rig.bones.groupBy { it.parentId }
         val rootX = rig.rootX * width
@@ -100,9 +101,11 @@ class ProceduralGraphicRenderer {
                 val midIk = rig.ikConstraints.firstOrNull { it.enabled && it.midBoneId == bone.id }
                 val pose = rootIk?.let { c ->
                     val mid = rig.bones.first { it.id == c.midBoneId }
-                    markers.add(c.targetX * width to c.targetY * height)
+                    val targetX = ikTargetOverride?.first ?: c.targetX
+                    val targetY = ikTargetOverride?.second ?: c.targetY
+                    markers.add(targetX * width to targetY * height)
                     TwoBoneIkSolver.solve(bone.length * rig.scale * height, mid.length * rig.scale * height,
-                        c.targetX * width - startX, c.targetY * height - startY, parentAngle, c.bendDirection)
+                        targetX * width - startX, targetY * height - startY, parentAngle, c.bendDirection)
                         .also { solved[c.id] = it }
                 }
                 val local = pose?.rootLocalRotationDegrees

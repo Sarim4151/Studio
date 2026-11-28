@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -198,6 +201,7 @@ private fun ProjectEditor(
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
+    var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -375,6 +379,19 @@ private fun ProjectEditor(
         }
     }
 
+    fun commitIkTarget(x: Float, y: Float) {
+        val rig = activeRig ?: return
+        val constraint = armIk ?: return
+        updateFirstScene { scene ->
+            scene.copy(characterRigs = scene.characterRigs.map { existing ->
+                if (existing.id != rig.id) existing
+                else existing.copy(ikConstraints = existing.ikConstraints.map {
+                    if (it.id == constraint.id) it.copy(targetX = x.coerceIn(0f, 1f), targetY = y.coerceIn(0f, 1f)) else it
+                })
+            })
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
@@ -416,7 +433,36 @@ private fun ProjectEditor(
                 Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(12.dp))
                 Canvas(
-                    modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .background(Color(0xFF09090D), RoundedCornerShape(8.dp))
+                        .pointerInput(armIk?.id, activeRig?.id) {
+                            var draggingTarget = false
+                            detectDragGestures(
+                                onDragStart = { start ->
+                                    val target = draggedIkTarget ?: armIk?.let { Offset(it.targetX, it.targetY) }
+                                    if (target != null) {
+                                        val dx = start.x - target.x * size.width
+                                        val dy = start.y - target.y * size.height
+                                        draggingTarget = dx * dx + dy * dy <= 48f * 48f
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggedIkTarget?.let { commitIkTarget(it.x, it.y) }
+                                    draggedIkTarget = null
+                                    draggingTarget = false
+                                },
+                                onDragCancel = { draggedIkTarget = null; draggingTarget = false },
+                                onDrag = { change, _ ->
+                                    if (draggingTarget) {
+                                        draggedIkTarget = Offset(
+                                            (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                            (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        )
+                                        change.consume()
+                                    }
+                                },
+                            )
+                        },
                 ) {
                     drawIntoCanvas { composeCanvas ->
                         renderer.render(
@@ -428,6 +474,7 @@ private fun ProjectEditor(
                             width = size.width.toInt(),
                             height = size.height.toInt(),
                             timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
+                            ikTargetOverride = draggedIkTarget?.let { it.x to it.y },
                         )
                     }
                 }
@@ -582,14 +629,13 @@ private fun ProjectEditor(
                             }) { Text("＋ Enable right-arm IK") }
                         } else {
                             LaunchedEffect(armIk.id, armIk.targetX, armIk.targetY) { ikTargetX = armIk.targetX; ikTargetY = armIk.targetY }
+                            Text("Drag the yellow target in the preview, or use these fine controls.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                             Text("Target X · " + "%.2f".format(ikTargetX), style = MaterialTheme.typography.labelSmall)
                             Slider(value = ikTargetX, onValueChange = { ikTargetX = it }, valueRange = 0f..1f)
                             Text("Target Y · " + "%.2f".format(ikTargetY), style = MaterialTheme.typography.labelSmall)
                             Slider(value = ikTargetY, onValueChange = { ikTargetY = it }, valueRange = 0f..1f)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Button(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
-                                    if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints.map { if (it.id == armIk.id) it.copy(targetX=ikTargetX,targetY=ikTargetY) else it }) else rig
-                                }) } }) { Text("Apply target") }
+                                Button(onClick = { commitIkTarget(ikTargetX, ikTargetY); draggedIkTarget = null }) { Text("Apply target") }
                                 OutlinedButton(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
                                     if (rig.id == activeRig.id) rig.copy(ikConstraints = rig.ikConstraints.map { if (it.id == armIk.id) it.copy(bendDirection = -it.bendDirection) else it }) else rig
                                 }) } }) { Text("Flip bend") }
