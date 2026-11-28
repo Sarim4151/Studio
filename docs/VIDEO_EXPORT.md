@@ -18,7 +18,9 @@ This is a first procedural-video export, not the final compositor/export engine.
 - Imported video clips, image timeline clips and audio clips are rejected by preflight. They are not silently omitted, but are not yet composited or muxed.
 - Timeline clip start/end, track ordering, track opacity/blend modes and layer visibility are not yet applied to the rendered procedural scene. Scene-level procedural elements, rigs, drawings, particles, camera and effects are rendered.
 - No audio track, subtitles, chapter metadata, custom bitrate/codec selector, HDR, 4K, or AV1 export is included.
-- This direct exporter writes one MP4. It does not yet use the five-minute segment plan, resumable per-segment checkpoints, stitching, output validation or seam inspection.
+- The editor now also offers Segmented render: choose a folder for intermediate sections and a final MP4 destination. SegmentedRenderCoordinator uses the existing scene-aware planner, saves an atomic manifest/checkpoint after each section, records SHA-256 checksums, verifies dimensions/duration, skips verified completed segments on resume, and stitches them with Mp4SegmentStitcher.
+- The stitcher stream-copies tracks only when segment formats and codec-specific data match, shifts timestamps by the master frame offsets, and checks that each segment contains its declared video frame count. Incompatible segments fail instead of being silently re-encoded.
+- The segmented path still lacks audio mixing, automatic seam visual inspection, final A/V sync validation, and a fallback re-encode path for incompatible segment formats.
 - The YUV converter supports planar and semi-planar 4:2:0 byte buffers and flexible YUV420 Image input. Devices exposing only surface-input encoders or other color formats are currently unsupported.
 - No claim is made about real-time rendering or sustained 1080p performance until tested on the CMF Phone 1.
 
