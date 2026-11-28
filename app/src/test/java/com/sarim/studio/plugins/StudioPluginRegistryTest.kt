@@ -14,6 +14,8 @@ class StudioPluginRegistryTest {
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.timeline")?.maturity)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.particle-lab")?.maturity)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.character-animation")?.maturity)
+        assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.audio-workbench")?.maturity)
+        assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.video-export")?.maturity)
     }
 
     @Test fun filtersByCategoryAndCapability() {
