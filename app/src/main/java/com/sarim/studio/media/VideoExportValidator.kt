@@ -28,7 +28,7 @@ object VideoExportValidator {
         project.scenes.forEachIndexed { index, scene ->
             scene.tracks.forEach { track ->
                 val unsupportedClips = track.clips.filter { clip ->
-                    !(allowAudioTracks && track.kind == com.sarim.studio.model.TimelineTrackKind.AUDIO && clip.sourceUri != null)
+                    !(allowAudioTracks && track.kind == com.sarim.studio.model.TimelineTrackKind.AUDIO && !clip.sourceUri.isNullOrBlank())
                 }
                 if (unsupportedClips.isNotEmpty()) {
                     errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path only supports separately mixed audio clips."
