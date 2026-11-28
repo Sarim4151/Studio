@@ -47,7 +47,7 @@ object PcmFormatConverter {
         require(sourceRate in 8_000..192_000 && targetRate in 8_000..192_000)
         if (sourceRate == targetRate || interleaved.isEmpty()) return interleaved.copyOf()
         val sourceFrames = interleaved.size / channels
-        val targetFrames = (sourceFrames.toDouble() * targetRate / sourceRate).toInt().coerceAtLeast(1)
+        val targetFrames = (sourceFrames.toDouble() * targetRate / sourceRate).roundToInt().coerceAtLeast(1)
         val output = FloatArray(targetFrames * channels)
         for (frame in 0 until targetFrames) {
             val position = frame.toDouble() * sourceRate / targetRate
