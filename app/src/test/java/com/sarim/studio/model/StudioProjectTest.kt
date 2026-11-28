@@ -110,6 +110,35 @@ class StudioProjectTest {
     }
 
     @Test
+    fun importedVideoClipSourcePersistsWithProject() {
+        val clip = TimelineClip(
+            layerId = "video-layer",
+            durationFrames = 240,
+            sourceUri = "content://media/external/video/media/42",
+            sourceMimeType = "video/mp4",
+            sourceDurationMs = 10_000L,
+        )
+        val track = TimelineTrack(name = "Video 1", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
+        val scene = StudioScene(title = "Opening", tracks = listOf(track))
+        val project = StudioProject(title = "Video edit", scenes = listOf(scene))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(clip, restored.scenes.single().tracks.single().clips.single())
+    }
+
+    @Test
+    fun legacyTimelineClipDefaultsMediaSourceToNull() {
+        val clip = Json.decodeFromString<TimelineClip>(
+            """{"layerId":"legacy-layer","durationFrames":48}""",
+        )
+        assertEquals(null, clip.sourceUri)
+        assertEquals(null, clip.sourceMimeType)
+        assertEquals(null, clip.sourceDurationMs)
+    }
+
+    @Test
     fun legacyProjectDefaultsContinuityAndRenderPlanToNull() {
         val restored = Json.decodeFromString<StudioProject>("""{"title":"Legacy project"}""")
         assertEquals(null, restored.continuityProfile)
