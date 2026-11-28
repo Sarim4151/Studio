@@ -69,6 +69,7 @@ import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
+import com.sarim.studio.plugins.PluginBrowserDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -190,6 +191,7 @@ private fun ProjectEditor(
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
+    var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
@@ -451,6 +453,9 @@ private fun ProjectEditor(
                 Text("Browse online")
             }
         }
+        OutlinedButton(onClick = { showPluginBrowser = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Plugin Library  ·  Tools and extensions")
+        }
         if (pendingCount > 0) {
             OutlinedButton(
                 onClick = {
@@ -558,6 +563,10 @@ private fun ProjectEditor(
             playbackRate = request.third,
             onDismiss = { previewVideoRequest = null },
         )
+    }
+
+    if (showPluginBrowser) {
+        PluginBrowserDialog(onDismiss = { showPluginBrowser = false })
     }
 
     if (showDirector) {
