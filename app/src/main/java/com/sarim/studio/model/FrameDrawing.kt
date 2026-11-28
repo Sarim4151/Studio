@@ -59,6 +59,7 @@ data class FrameDrawingTrack(
         require(opacity.isFinite() && opacity in 0f..1f)
         require(paletteArgb.size in 1..32)
         require(identityReferenceAssetIds.size <= 64 && identityReferenceAssetIds.all { it.isNotBlank() })
+        require(frames.size <= 10000)
         require(frames.map { it.frame }.distinct().size == frames.size)
         require(frames == frames.sortedBy { it.frame })
     }
