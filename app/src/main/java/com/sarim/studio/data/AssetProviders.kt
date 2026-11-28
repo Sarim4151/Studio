@@ -1,5 +1,6 @@
 package com.sarim.studio.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -329,7 +330,8 @@ class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
                     )
                 }.getOrNull()
             }
-        val videos = getJsonObject("https://api.pexels.com/videos/search?query=${encode(query)}&per_page=$count&size=medium", headers = headers)
+        val videos = try {
+            getJsonObject("https://api.pexels.com/videos/search?query=${encode(query)}&per_page=$count&size=medium", headers = headers)
             ["videos"]?.jsonArray.orEmpty().mapNotNull { raw ->
                 runCatching {
                     val item = raw.jsonObject
@@ -353,6 +355,11 @@ class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
                     )
                 }.getOrNull()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
         return photos + videos
     }
 }
@@ -382,7 +389,8 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
                 )
             }.getOrNull()
         }
-        val videos = getJsonObject("https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true")
+        val videos = try {
+            getJsonObject("https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true")
             ["hits"]?.jsonArray.orEmpty().mapNotNull { raw ->
                 runCatching {
                     val item = raw.jsonObject
@@ -402,6 +410,11 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
                     )
                 }.getOrNull()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
         return photos + videos
     }
 }
