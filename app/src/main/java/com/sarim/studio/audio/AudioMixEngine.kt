@@ -2,13 +2,14 @@ package com.sarim.studio.audio
 
 import com.sarim.studio.model.AudioClipMixSettings
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Deterministic stereo PCM mixer. Decoding, encoding and URI access are deliberately separate:
- * Android MediaCodec/MediaExtractor adapters can feed decoded interleaved PCM into this core.
+ * Deterministic stereo PCM mixer. Decode/resample adapters feed bounded PCM chunks;
+ * no master-length PCM buffer is required for long-form exports.
  */
 object AudioMixEngine {
     data class PcmClip(
@@ -34,6 +35,7 @@ object AudioMixEngine {
         val peakBeforeLimiter: Float,
     )
 
+    /** Convenience mixer for short previews only; long videos must use mixChunk repeatedly. */
     fun mix(
         clips: List<PcmClip>,
         sampleRate: Int,
@@ -41,51 +43,76 @@ object AudioMixEngine {
         totalFrames: Int,
         applyLimiter: Boolean = true,
     ): MixResult {
+        require(totalFrames in 1..(framesPerSecond * 30)) {
+            "Whole-buffer mixing is limited to 30 seconds; use mixChunk for long-form output"
+        }
+        return mixChunk(clips, sampleRate, framesPerSecond, 0, totalFrames, applyLimiter)
+    }
+
+    /**
+     * Mixes a half-open timeline frame range into one bounded PCM block.
+     * The caller writes each block to an encoder/muxer and releases it before requesting the next.
+     */
+    fun mixChunk(
+        clips: List<PcmClip>,
+        sampleRate: Int,
+        framesPerSecond: Int,
+        startFrame: Int,
+        frameCount: Int,
+        applyLimiter: Boolean = true,
+    ): MixResult {
         require(sampleRate in 8_000..192_000)
         require(framesPerSecond in 1..240)
-        require(totalFrames > 0)
-        val samplesPerFrame = sampleRate.toDouble() / framesPerSecond
-        val outputFrames = (totalFrames.toDouble() * samplesPerFrame).toInt()
-        require(outputFrames in 1..(sampleRate * 60 * 60 * 4)) { "Mix output exceeds four-hour safety limit" }
-        val output = FloatArray(outputFrames * 2)
+        require(startFrame >= 0 && frameCount in 1..(framesPerSecond * 10))
+        val startSample = sampleIndex(startFrame, sampleRate, framesPerSecond)
+        val endSample = sampleIndex(startFrame + frameCount, sampleRate, framesPerSecond)
+        val outputSampleFrames = endSample - startSample
+        require(outputSampleFrames > 0)
+        require(outputSampleFrames <= sampleRate * 10)
+        val output = FloatArray(outputSampleFrames * 2)
 
         clips.forEach { clip ->
             if (clip.trackMuted || clip.settings.muted) return@forEach
-            val start = (clip.startFrame * samplesPerFrame).toInt()
-            val end = min(outputFrames, ((clip.startFrame + clip.durationFrames) * samplesPerFrame).toInt())
-            val fadeInSamples = (clip.settings.fadeInFrames * samplesPerFrame).toInt()
-            val fadeOutSamples = (clip.settings.fadeOutFrames * samplesPerFrame).toInt()
-            val panAngle = (clip.settings.pan + 1f) * (PI / 4.0)
-            val leftPan = cos(panAngle).toFloat()
-            val rightPan = sin(panAngle).toFloat()
-            for (outFrame in start until end) {
-                val localFrame = outFrame - start
-                val sourceFrame = clip.sourceStartSample + localFrame
-                val sourceIndex = sourceFrame * 2
+            val clipStart = sampleIndex(clip.startFrame, sampleRate, framesPerSecond)
+            val clipEnd = sampleIndex(clip.startFrame + clip.durationFrames, sampleRate, framesPerSecond)
+            val overlapStart = maxOf(startSample, clipStart)
+            val overlapEnd = minOf(endSample, clipEnd)
+            if (overlapStart >= overlapEnd) return@forEach
+            val fadeInSamples = sampleIndex(clip.settings.fadeInFrames, sampleRate, framesPerSecond)
+            val fadeOutSamples = sampleIndex(clip.settings.fadeOutFrames, sampleRate, framesPerSecond)
+            val (leftPan, rightPan) = equalPowerPan(clip.settings.pan)
+            for (globalSample in overlapStart until overlapEnd) {
+                val localSample = globalSample - clipStart
+                val sourceSample = clip.sourceStartSample + localSample
+                val sourceIndex = sourceSample * 2
                 if (sourceIndex + 1 >= clip.interleavedStereo.size) break
-                val clipLength = end - start
+                val clipLength = clipEnd - clipStart
                 var envelope = 1f
-                if (fadeInSamples > 0) envelope = min(envelope, (localFrame.toFloat() / fadeInSamples).coerceIn(0f, 1f))
+                if (fadeInSamples > 0) {
+                    val fadeInGain = if (fadeInSamples <= 1) 1f
+                        else (localSample.toFloat() / (fadeInSamples - 1)).coerceIn(0f, 1f)
+                    envelope = min(envelope, fadeInGain)
+                }
                 if (fadeOutSamples > 0) {
-                    val remaining = clipLength - localFrame
+                    val remaining = clipLength - localSample
                     val fadeOutGain = if (fadeOutSamples <= 1) 0f
                         else ((remaining - 1).toFloat() / (fadeOutSamples - 1)).coerceIn(0f, 1f)
                     envelope = min(envelope, fadeOutGain)
                 }
                 val gain = clip.settings.volume * envelope
-                output[outFrame * 2] += clip.interleavedStereo[sourceIndex] * gain * leftPan
-                output[outFrame * 2 + 1] += clip.interleavedStereo[sourceIndex + 1] * gain * rightPan
+                val destinationIndex = (globalSample - startSample) * 2
+                output[destinationIndex] += clip.interleavedStereo[sourceIndex] * gain * leftPan
+                output[destinationIndex + 1] += clip.interleavedStereo[sourceIndex + 1] * gain * rightPan
             }
         }
 
         var peak = 0f
         var clipped = 0
-        output.forEach { if (kotlin.math.abs(it) > peak) peak = kotlin.math.abs(it) }
+        output.forEach { if (abs(it) > peak) peak = abs(it) }
         if (applyLimiter) {
             output.indices.forEach { i ->
                 val sample = output[i]
                 if (sample > 1f || sample < -1f) clipped++
-                // A bounded, transparent hard ceiling. Loudness normalization is a separate pass.
                 output[i] = sample.coerceIn(-1f, 1f)
             }
         } else {
@@ -94,9 +121,12 @@ object AudioMixEngine {
         return MixResult(output, clipped, peak)
     }
 
+    private fun sampleIndex(frame: Int, sampleRate: Int, framesPerSecond: Int): Int =
+        (frame.toLong() * sampleRate / framesPerSecond).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
     fun equalPowerPan(pan: Float): Pair<Float, Float> {
         require(pan.isFinite() && pan in -1f..1f)
         val angle = (pan + 1f) * (PI / 4.0)
-        return cos(angle).toFloat() * 1.41421356f to sin(angle).toFloat() * 1.41421356f
+        return cos(angle).toFloat() to sin(angle).toFloat()
     }
 }
