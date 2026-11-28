@@ -3,7 +3,6 @@ package com.sarim.studio.editor
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
-import com.sarim.studio.model.TimelineKeyframe
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import org.junit.Assert.assertEquals
@@ -13,10 +12,9 @@ import org.junit.Test
 class TimelineEditorTest {
     private fun scene(): StudioScene {
         val clip = TimelineClip(layerId = "layer-1", startFrame = 10, durationFrames = 60)
-        return StudioScene(
-            title = "Scene",
-            tracks = listOf(TimelineTrack(id = "track-1", name = "Video", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))),
-        )
+        return StudioScene(title = "Scene", tracks = listOf(
+            TimelineTrack(id = "track-1", name = "Video", kind = TimelineTrackKind.VIDEO, clips = listOf(clip)),
+        ))
     }
 
     @Test fun moveAndTrimClipRespectFrameBounds() {
@@ -53,9 +51,9 @@ class TimelineEditorTest {
         val muted = TimelineEditor.setTrackMuted(original, "track-1", true)
         val hidden = TimelineEditor.setClipVisible(muted, "track-1", clip.id, false)
         val locked = TimelineEditor.setTrackLocked(hidden, "track-1", true)
-        assertEquals(true, hidden.tracks.single().muted)
-        assertEquals(true, hidden.tracks.single().locked)
-        assertEquals(false, hidden.tracks.single().clips.single().visible)
+        assertEquals(true, muted.tracks.single().muted)
+        assertEquals(true, locked.tracks.single().locked)
+        assertEquals(false, locked.tracks.single().clips.single().visible)
         assertEquals(false, original.tracks.single().muted)
         assertEquals(true, original.tracks.single().clips.single().visible)
     }
