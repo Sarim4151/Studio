@@ -815,6 +815,7 @@ private fun ProjectEditor(
                         renderer.render(
                             canvas = composeCanvas.nativeCanvas,
                             elements = firstScene?.graphics.orEmpty(),
+                            images = firstScene?.images.orEmpty(),
                             particleEmitters = firstScene?.particleEmitters.orEmpty(),
                             characterRigs = firstScene?.characterRigs.orEmpty(),
                             drawingTracks = firstScene?.drawingTracks.orEmpty(),
