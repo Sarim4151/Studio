@@ -241,8 +241,14 @@ object AutoMotionGraphicsGenerator {
     }
 
     private fun wrap(value: String, maxChars: Int, maxLines: Int): List<String> {
-        val words = value.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-        if (words.isEmpty()) return listOf(" ")
+        val rawWords = value.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
+        if (rawWords.isEmpty()) return listOf(" ")
+        val words = rawWords.flatMap { word ->
+            if (word.length <= maxChars) listOf(word)
+            else word.chunked((maxChars - 1).coerceAtLeast(1)).mapIndexed { index, part ->
+                if (index < word.length / (maxChars - 1)) "$part-" else part
+            }
+        }
         val lines = mutableListOf<String>()
         var current = ""
         for (word in words) {
