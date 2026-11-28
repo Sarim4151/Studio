@@ -597,8 +597,20 @@ private fun ProjectEditor(
     }
 
     val firstScene = current.scenes.firstOrNull()
-    val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1) - 1
+    val maxFrame = (current.scenes.sumOf { it.durationFrames.toLong() }
+        .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
+    var previewSceneStartFrame = 0
+    var previewScene = firstScene
+    for (scene in current.scenes) {
+        if (safeFrame < previewSceneStartFrame + scene.durationFrames) {
+            previewScene = scene
+            break
+        }
+        previewSceneStartFrame += scene.durationFrames
+    }
+    val previewFrame = (safeFrame - previewSceneStartFrame)
+        .coerceIn(0f, ((previewScene?.durationFrames ?: 1) - 1).coerceAtLeast(0).toFloat())
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
         ?: firstScene?.drawingTracks?.firstOrNull()
     val sceneCamera = firstScene?.camera ?: SceneCamera()
@@ -816,22 +828,25 @@ private fun ProjectEditor(
                     drawIntoCanvas { composeCanvas ->
                         renderer.render(
                             canvas = composeCanvas.nativeCanvas,
-                            elements = firstScene?.graphics.orEmpty(),
-                            images = firstScene?.images.orEmpty(),
-                            particleEmitters = firstScene?.particleEmitters.orEmpty(),
-                            characterRigs = firstScene?.characterRigs.orEmpty(),
-                            drawingTracks = firstScene?.drawingTracks.orEmpty(),
-                            camera = sceneCamera,
-                            cameraOverride = CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft),
-                            effects = firstScene?.effects.orEmpty(),
-                            frame = safeFrame,
+                            elements = previewScene?.graphics.orEmpty(),
+                            images = previewScene?.images.orEmpty(),
+                            particleEmitters = previewScene?.particleEmitters.orEmpty(),
+                            characterRigs = previewScene?.characterRigs.orEmpty(),
+                            drawingTracks = previewScene?.drawingTracks.orEmpty(),
+                            camera = previewScene?.camera ?: SceneCamera(),
+                            cameraOverride = if (previewScene?.id == firstScene?.id)
+                                CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft) else null,
+                            effects = previewScene?.effects.orEmpty(),
+                            frame = previewFrame,
                             width = size.width.toInt(),
                             height = size.height.toInt(),
-                            timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
-                            ikTargetOverride = draggedIkTarget?.let { it.x to it.y },
-                            meshEditMeshId = sampleArmMesh?.id,
+                            timeSeconds = previewFrame / current.framesPerSecond.coerceAtLeast(1),
+                            ikTargetOverride = if (previewScene?.id == firstScene?.id) draggedIkTarget?.let { it.x to it.y } else null,
+                            meshEditMeshId = if (previewScene?.id == firstScene?.id) sampleArmMesh?.id else null,
                             meshEditSelectedVertex = selectedMeshVertex,
-                            meshVertexOverride = draggedMeshVertex?.let { index -> draggedMeshVertexPosition?.let { index to (it.x to it.y) } },
+                            meshVertexOverride = if (previewScene?.id == firstScene?.id) draggedMeshVertex?.let { index ->
+                                draggedMeshVertexPosition?.let { index to (it.x to it.y) }
+                            } else null,
                         )
                     }
                 }
