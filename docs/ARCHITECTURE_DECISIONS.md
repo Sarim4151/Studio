@@ -11,14 +11,21 @@ The application is intended to be a universal, editable, Android motion-graphics
 The end-to-end assisted workflow should eventually cover:
 1. Topic research and fact-checking.
 2. Script, storyboard, scene breakdown, and shot planning.
-3. Search, preview, download, verification, caching, and reuse of media assets.
-4. Original artwork creation, including genuine frame-by-frame drawings where needed.
-5. Skeletal/mesh-based animation as well as frame-by-frame animation.
-6. Timeline editing, typography, keyframes, easing, camera moves, particles, compositing, effects, and transitions.
-7. Narration, subtitles, music/SFX, audio mixing, and video export.
-8. Editable project saving, recovery, checkpoints, and repeatable rendering.
+3. Search, preview, download, verification, caching, provenance tracking and reuse of media assets.
+4. Procedural artwork creation using editable vector primitives, diagrams, charts, typography, particles and animation templates.
+5. Downloaded/imported raster, vector, video, audio, font and 3D assets.
+6. Skeletal/mesh-based animation as well as genuine frame-by-frame drawing.
+7. Timeline editing, typography, keyframes, easing, camera moves, particles, compositing, effects, and transitions.
+8. Narration, subtitles, properly licensed/original music and sound effects, audio mixing, and video export.
+9. Editable project saving, recovery, checkpoints, and repeatable rendering.
 
 These are product goals, not claims that the current repository already implements them.
+
+## Visual generation policy
+
+**Studio must not depend on AI image generation or AI video generation.** Do not add Stable Diffusion, image-diffusion or video-diffusion as required app components. All visual material comes from online assets acquired through permitted provider mechanisms, user imports, or Studio's own deterministic procedural graphics/animation engine. This is a permanent architecture constraint.
+
+Procedural assets should be stored as editable instructions and rendered at preview/export time. Do not rasterize everything into full-resolution images during authoring.
 
 ## Reuse-first strategy
 
@@ -40,23 +47,24 @@ Engineering requirements:
 - Release GPU/native resources deterministically.
 - Avoid holding full-resolution intermediate frames for long sequences.
 - Stream frames through export where possible.
-- Sequentially load/unload AI models; quantize and cap context where supported.
+- Sequentially load/unload optional text/speech AI models; quantize and cap context where supported.
 - Progressive low-resolution preview and adaptive render quality.
 - Checkpoint/resume long renders and asset downloads.
 - Thermal-aware throttling and graceful cancellation.
 - Benchmark on-device before claiming a target resolution, frame rate, or render duration.
+- Keep originals on disk; decode only the assets needed for the current preview/export.
 
 Initial targets: 720p editing preview, 1080p final export, 24 fps baseline, with 30 fps as an optional tested mode. These are targets to validate, not guarantees.
 
 ## Asset and sound policy
 
-Support discovery and caching of suitable raster/vector images, transparent images, textures, diagrams, maps, fonts, icons, 3D assets, video, and audio from legitimate providers. Track source URL, creator/provider, licence, acquisition date, attribution requirements, and known restrictions. Respect provider APIs, terms, and rate limits. Do not claim commercial clearance without evidence.
+Support discovery and caching of suitable raster/vector images, transparent images, textures, diagrams, maps, fonts, icons, 3D assets, video, and audio from legitimate providers. Track source URL, creator/provider, licence, acquisition date, attribution requirements, and known restrictions. Respect provider APIs, terms, and rate limits. Do not claim commercial clearance without evidence. Unknown licence status must remain explicitly unknown.
 
 Do not use copyrighted sounds. Prefer original, public-domain, or appropriately licensed audio and preserve provenance.
 
 ## AI execution model
 
-The core editor must remain useful offline. Online services may supplement research or generation but must not be required for essential editing/export or require paid keys for the basic workflow. Verify that AI components are connected to production workflows, not only tests or demos.
+The core editor, asset library, procedural graphics, preview and export must remain useful offline. Local AI is optional assistance for text planning, script/storyboard drafting, classification and speech; it is not used to generate images or videos. Optional online services must not be required for essential editing/export or require paid API keys for the basic workflow. Verify AI components are connected to production workflows, not only tests or demos.
 
 ## Quality gates
 
