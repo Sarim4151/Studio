@@ -1676,6 +1676,7 @@ private fun ProjectEditor(
                                 val assets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
                                 if (assets.isNotEmpty()) {
                                     generated = AutoMotionGraphicsGenerator.attachAssets(generated, assets)
+                                    assetCount = assetStore.list().size
                                     autoGenerationStatus = "Added ${assets.size} attributed image assets"
                                 } else {
                                     autoGenerationStatus = "No relevant CC0 images found · using procedural visuals"
