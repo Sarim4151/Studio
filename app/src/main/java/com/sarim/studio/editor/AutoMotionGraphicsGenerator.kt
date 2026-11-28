@@ -191,7 +191,7 @@ object AutoMotionGraphicsGenerator {
                 keyframes = listOf(
                     CameraKeyframe(frame = 0, zoom = 1f, offsetX = 0f, offsetY = 0f),
                     CameraKeyframe(
-                        frame = durationFrames,
+                        frame = (durationFrames - 1).coerceAtLeast(0),
                         zoom = 1.055f,
                         offsetX = if (index % 2 == 0) -0.012f else 0.012f,
                         offsetY = 0.006f,
