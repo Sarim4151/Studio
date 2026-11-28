@@ -113,7 +113,7 @@ object AutoMotionGraphicsGenerator {
                 kind = kind, x = x, y = y, width = w, height = h,
                 startX = fromX, startY = fromY, endX = x, endY = y,
                 startSeconds = delay, durationSeconds = seconds,
-                startAlpha = 0f, endAlpha = 1f, colorArgb = color,
+                startAlpha = if (seconds <= 0.01f) 1f else 0f, endAlpha = 1f, colorArgb = color,
                 filled = filled, cornerRadius = radius, easing = "easeOut",
             )
         }
@@ -147,6 +147,7 @@ object AutoMotionGraphicsGenerator {
             1 -> {
                 shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.58f, 0.43f, 0.25f, 0.18f, palette.accent2, delay = 0.45f, seconds = 0.8f)
                 shape(GraphicElementKind.LINE, 0.45f, 0.52f, 0.13f, 0f, palette.foreground, delay = 0.6f, seconds = 0.7f, filled = false)
+                text("CORE IDEA", 0.61f, 0.52f, 0.016f, palette.background, 0.72f)
             }
             2 -> {
                 for (dot in 0..4) {
@@ -154,14 +155,19 @@ object AutoMotionGraphicsGenerator {
                         if (dot % 2 == 0) palette.accent else palette.accent2, delay = 0.35f + dot * 0.09f)
                 }
                 shape(GraphicElementKind.LINE, 0.59f, 0.57f, 0.28f, 0f, palette.muted, delay = 0.65f, filled = false)
+                text("A", 0.585f, 0.53f, 0.014f, palette.foreground, 0.82f)
+                text("B", 0.715f, 0.53f, 0.014f, palette.foreground, 0.9f)
+                text("C", 0.845f, 0.53f, 0.014f, palette.foreground, 0.98f)
             }
             3 -> {
                 shape(GraphicElementKind.RECTANGLE, 0.61f, 0.40f, 0.20f, 0.24f, palette.accent2, delay = 0.4f)
                 shape(GraphicElementKind.RECTANGLE, 0.66f, 0.45f, 0.20f, 0.24f, palette.accent, delay = 0.6f)
+                text("LAYER", 0.68f, 0.57f, 0.017f, palette.background, 0.78f)
             }
             else -> {
                 shape(GraphicElementKind.ELLIPSE, 0.65f, 0.40f, 0.20f, 0.20f, palette.accent, delay = 0.4f)
                 shape(GraphicElementKind.ELLIPSE, 0.70f, 0.45f, 0.10f, 0.10f, palette.background, delay = 0.55f)
+                text("FOCUS", 0.63f, 0.68f, 0.016f, palette.foreground, 0.82f)
             }
         }
         val layer = StudioLayer(name = "Auto Motion Graphics", kind = LayerKind.VECTOR)
