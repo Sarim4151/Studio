@@ -62,6 +62,7 @@ import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.BoneInfluence
 import com.sarim.studio.model.CharacterIKConstraint
 import com.sarim.studio.render.CharacterMeshFactory
 import com.sarim.studio.model.RigKeyframe
@@ -75,6 +76,7 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.CharacterRigSampler
+import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.readVideoSourceMetadata
@@ -203,6 +205,11 @@ private fun ProjectEditor(
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
+    var selectedMeshVertex by remember(project.id) { mutableIntStateOf(0) }
+    var meshVertexX by remember(project.id) { mutableFloatStateOf(0.5f) }
+    var meshVertexY by remember(project.id) { mutableFloatStateOf(0.5f) }
+    var meshWeightBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
+    var meshWeight by remember(project.id) { mutableFloatStateOf(1f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -365,6 +372,15 @@ private fun ProjectEditor(
         ?: activeRig?.bones?.firstOrNull()
     val armIk = activeRig?.ikConstraints?.firstOrNull()
     val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
+    val editableVertex = sampleArmMesh?.vertices?.getOrNull(selectedMeshVertex)
+
+    LaunchedEffect(sampleArmMesh?.id, selectedMeshVertex, editableVertex?.x, editableVertex?.y) {
+        editableVertex?.let { meshVertexX = it.x; meshVertexY = it.y }
+        if (editableVertex != null && editableVertex.influences.none { it.boneId == meshWeightBoneId }) {
+            meshWeightBoneId = editableVertex.influences.first().boneId
+        }
+        meshWeight = editableVertex?.influences?.firstOrNull { it.boneId == meshWeightBoneId }?.weight ?: 0f
+    }
 
     LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.keyframes, safeFrame) {
         boneRotationDraft = selectedBone?.let { CharacterRigSampler.rotationAt(it, safeFrame) } ?: 0f
@@ -379,6 +395,16 @@ private fun ProjectEditor(
                 else existing.copy(bones = existing.bones.map { if (it.id == bone.id) update(it) else it })
             })
         }
+    }
+
+    fun editActiveMesh(update: (com.sarim.studio.model.CharacterMesh) -> com.sarim.studio.model.CharacterMesh) {
+        val rig = activeRig ?: return
+        val mesh = sampleArmMesh ?: return
+        runCatching { update(mesh) }.onSuccess { updated ->
+            updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { existing ->
+                if (existing.id == rig.id) existing.copy(meshes = existing.meshes.map { if (it.id == mesh.id) updated else it }) else existing
+            }) }
+        }.onFailure { Toast.makeText(context, it.message ?: "Invalid mesh edit", Toast.LENGTH_SHORT).show() }
     }
 
     fun commitIkTarget(x: Float, y: Float) {
@@ -664,8 +690,51 @@ private fun ProjectEditor(
                             }) } else Toast.makeText(context, "Right-arm chain not found", Toast.LENGTH_SHORT).show()
                         }) { Text("＋ Add right-arm skin") }
                     } else {
-                        Text("${sampleArmMesh.vertices.size} vertices · ${sampleArmMesh.triangleIndices.size / 3} triangles · 2-bone blended weights",
+                        Text("${sampleArmMesh.vertices.size} vertices · ${sampleArmMesh.triangleIndices.size / 3} triangles · select and edit bind-pose vertices",
                             color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(sampleArmMesh.vertices.indices.toList()) { index ->
+                                if (index == selectedMeshVertex) Button(onClick = { selectedMeshVertex = index }) { Text("V$index") }
+                                else OutlinedButton(onClick = { selectedMeshVertex = index }) { Text("V$index") }
+                            }
+                        }
+                        if (editableVertex != null) {
+                            Text("Vertex $selectedMeshVertex · X ${"%.3f".format(meshVertexX)} · Y ${"%.3f".format(meshVertexY)}",
+                                style = MaterialTheme.typography.labelSmall)
+                            Text("Horizontal position", style = MaterialTheme.typography.labelSmall)
+                            Slider(value = meshVertexX.coerceIn(-2f, 3f), onValueChange = { meshVertexX = it }, valueRange = -2f..3f)
+                            Text("Vertical position", style = MaterialTheme.typography.labelSmall)
+                            Slider(value = meshVertexY.coerceIn(-2f, 3f), onValueChange = { meshVertexY = it }, valueRange = -2f..3f)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(onClick = { editActiveMesh { CharacterMeshEditor.moveVertex(it, selectedMeshVertex, meshVertexX, meshVertexY) } }) { Text("Apply vertex") }
+                                OutlinedButton(onClick = {
+                                    editActiveMesh { CharacterMeshEditor.removeVertex(it, selectedMeshVertex) }
+                                    selectedMeshVertex = (selectedMeshVertex - 1).coerceAtLeast(0)
+                                }, enabled = sampleArmMesh.vertices.size > 3) { Text("Delete vertex") }
+                                OutlinedButton(onClick = {
+                                    val source = sampleArmMesh.vertices.last()
+                                    editActiveMesh { CharacterMeshEditor.addVertex(it, source.x, source.y,
+                                        listOf(BoneInfluence(meshWeightBoneId, 1f))) }
+                                    selectedMeshVertex = sampleArmMesh.vertices.size
+                                }, enabled = sampleArmMesh.vertices.size < 10_000) { Text("＋ Vertex") }
+                            }
+                            Text("Weight bone · $meshWeightBoneId", style = MaterialTheme.typography.labelSmall)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                items(activeRig.bones, key = { it.id }) { bone ->
+                                    if (bone.id == meshWeightBoneId) Button(onClick = { meshWeightBoneId = bone.id }) { Text(bone.name) }
+                                    else OutlinedButton(onClick = { meshWeightBoneId = bone.id }) { Text(bone.name) }
+                                }
+                            }
+                            Text("Influence weight · ${"%.2f".format(meshWeight)}", style = MaterialTheme.typography.labelSmall)
+                            Slider(value = meshWeight.coerceIn(0f, 1f), onValueChange = { meshWeight = it }, valueRange = 0f..1f)
+                            OutlinedButton(onClick = {
+                                runCatching { CharacterMeshEditor.setBoneWeight(sampleArmMesh, selectedMeshVertex, meshWeightBoneId, meshWeight) }
+                                    .onSuccess { updated -> updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                        if (rig.id == activeRig.id) rig.copy(meshes = rig.meshes.map { if (it.id == sampleArmMesh.id) updated else it }) else rig
+                                    }) } }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Invalid weight", Toast.LENGTH_SHORT).show() }
+                            }) { Text("Apply bone weight") }
+                        }
                         OutlinedButton(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
                             if (rig.id == activeRig.id) rig.copy(meshes = rig.meshes.filterNot { it.id == sampleArmMesh.id }) else rig
                         }) } }) { Text("Remove sample skin") }
