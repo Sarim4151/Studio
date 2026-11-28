@@ -60,6 +60,26 @@ class AudioMixEngineTest {
         assertTrue(result.interleavedStereo.all { it in -1f..1f })
     }
 
+    @Test fun consecutiveChunksMatchSinglePreviewMix() {
+        val pcm = FloatArray(8_000) { if (it % 2 == 0) 0.2f else -0.2f }
+        val clip = AudioMixEngine.PcmClip(
+            startFrame = 0, durationFrames = 4, sourceStartSample = 0,
+            interleavedStereo = pcm,
+            settings = AudioClipMixSettings(fadeInFrames = 1, fadeOutFrames = 1),
+        )
+        val whole = AudioMixEngine.mix(listOf(clip), 8_000, 8, 4).interleavedStereo
+        val first = AudioMixEngine.mixChunk(listOf(clip), 8_000, 8, 0, 2).interleavedStereo
+        val second = AudioMixEngine.mixChunk(listOf(clip), 8_000, 8, 2, 2).interleavedStereo
+        assertTrue(whole.contentEquals(first + second))
+    }
+
+    @Test fun wholeBufferHelperRejectsLongFormAllocation() {
+        val exception = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            AudioMixEngine.mix(emptyList(), 48_000, 24, 24 * 60)
+        }
+        assertTrue(exception.message!!.contains("mixChunk"))
+    }
+
     @Test fun equalPowerPanIsSymmetricAtCenter() {
         val (left, right) = AudioMixEngine.equalPowerPan(0f)
         assertEquals(left, right, 0.00001f)
