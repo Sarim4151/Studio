@@ -44,6 +44,7 @@ object AudioPcmFileStore {
                 }
                 output.setLength(frameCount * 4L)
             }
+            require(frameCount > 0L) { "Audio source produced no decodable PCM samples" }
             if (outputFile.exists()) require(outputFile.delete()) { "Could not replace previous PCM cache file" }
             require(partial.renameTo(outputFile)) { "Could not finalize decoded PCM cache file" }
             Pcm16AudioFile(outputFile, targetSampleRate, frameCount)
