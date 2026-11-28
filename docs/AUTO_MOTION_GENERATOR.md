@@ -7,7 +7,8 @@ The editor's **Auto-generate Motion Graphics Video** action creates an editable 
 - Generates a title/opening scene, paced chapter scenes, and a closing takeaway scene.
 - Converts each supplied key point into an animated typography-led visual card.
 - Uses four palettes: Midnight, Neon, Editorial, and Science.
-- Varies decorative compositions between chapter cards with shapes, connected lines, node sequences, and accent blocks.
+- Varies six composition patterns: focal rings, idea cards, node sequences, layered blocks, side-by-side comparisons and timelines.
+- Adds animated chapter progress indicators, shapes, connected lines, and accent blocks.
 - Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
 - Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
