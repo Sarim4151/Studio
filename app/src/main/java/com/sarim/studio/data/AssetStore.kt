@@ -140,5 +140,6 @@ class AssetStore(context: Context) {
         val licenseUrl: String = "",
         val attribution: String = "",
         val restrictions: String = "",
+        val assetTypeHint: String = "",
     )
 }
