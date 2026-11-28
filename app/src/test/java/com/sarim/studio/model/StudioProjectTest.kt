@@ -117,6 +117,9 @@ class StudioProjectTest {
             sourceUri = "content://media/external/video/media/42",
             sourceMimeType = "video/mp4",
             sourceDurationMs = 10_000L,
+            sourceWidth = 3840,
+            sourceHeight = 2160,
+            sourceRotationDegrees = 90,
         )
         val track = TimelineTrack(name = "Video 1", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
         val scene = StudioScene(title = "Opening", tracks = listOf(track))
@@ -136,6 +139,9 @@ class StudioProjectTest {
         assertEquals(null, clip.sourceUri)
         assertEquals(null, clip.sourceMimeType)
         assertEquals(null, clip.sourceDurationMs)
+        assertEquals(null, clip.sourceWidth)
+        assertEquals(null, clip.sourceHeight)
+        assertEquals(null, clip.sourceRotationDegrees)
     }
 
     @Test
