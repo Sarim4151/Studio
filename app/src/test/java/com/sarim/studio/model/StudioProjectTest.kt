@@ -116,4 +116,22 @@ class StudioProjectTest {
         assertEquals(null, restored.renderPlan)
     }
 
+
+    @Test
+    fun directorBriefPersistsInsideProject() {
+        val brief = com.sarim.studio.ai.ProductionBrief(
+            topic = "Many-Worlds Interpretation",
+            audience = "Curious beginners",
+            targetDurationSeconds = 900,
+            visualDirection = "Layered cinematic diagrams",
+        )
+        val plan = com.sarim.studio.ai.DirectorPlan(brief = brief)
+        val format = Json { encodeDefaults = true }
+        val project = StudioProject(title = "Quantum documentary", directorPlan = plan)
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(plan, restored.directorPlan)
+    }
+
 }
