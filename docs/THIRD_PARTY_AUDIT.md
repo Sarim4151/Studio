@@ -88,3 +88,51 @@ This remains a recommendation, not a final foundation selection. A build and dev
 ## Import policy
 
 Before importing any file, record the upstream repository, commit SHA, source path, licence, and whether the file was modified. Retain required notices and add a `THIRD_PARTY_NOTICES.md` when source is adopted. Do not claim that upstream assets or external media are commercially cleared unless their individual terms support that claim.
+
+
+## Deeper source trace — 2026-11-28
+
+### KinetiFrame project model and export
+
+Inspected:
+- `modules/core/.../document/ProjectDocument.kt`
+- `modules/studio/.../render/ProjectFrameCompositor.kt`
+- `modules/studio/.../export/data/ProjectExporter.kt`
+
+Confirmed in source:
+- The document includes project stage/FPS, raster drawing layers, editable nodes, project assets, puppet definitions/instances, actor placements, camera shots, audio clips and video clip placements.
+- Audio is modeled as up to six independently configurable lanes with clip timing, trim windows, fades, volume, waveform peaks and voice-effect metadata.
+- Video is intentionally constrained to one non-overlapping video lane. The source comment explicitly ties this to low-end Android hardware decoder concurrency.
+- The headless compositor reuses its destination and raster-scratch bitmaps across frames. It also owns video decoding and actor-renderer cleanup; callers must not retain its returned bitmap after the next frame.
+- The exporter describes bounded-window audio mixing, AAC spooling, a reused compositor, one-time background decoding and a mobile-first goal of avoiding multiple full-frame copies.
+- This is a substantial existing base for drawing/animation/character performance and basic media composition. However, the current document defaults to 12 fps and does not yet prove it has the general nested composition/effect graph, vector shape, masking and rich typography model required for a professional motion-graphics editor.
+
+### OpenCut timeline and export
+
+Inspected:
+- `app/src/main/java/com/zaitxcode/opencut/core/model/Project.kt`
+- `app/src/main/java/com/zaitxcode/opencut/core/render/FrameComposer.kt`
+- `app/src/main/java/com/zaitxcode/opencut/core/export/ExportEngine.kt`
+
+Confirmed in source:
+- Its timeline uses explicit tracks and segments with independent source and target time ranges, speed, visibility, transform, alpha, transition references, keyframe references, and material references.
+- Its exporter renders each frame through the same OpenGL composition concepts as preview and feeds a MediaCodec surface; AAC is encoded separately and muxed into MP4.
+- Video decoders are retained by material ID during a render and LUT textures are cached by look in the export GL context.
+- Export is documented as a blocking background-thread operation. The inspected path needs a closer audit for cancellation, exception-safe cleanup of codec/EGL/GL resources, texture lifetime, and memory behavior before reuse. Do not copy it as-is without hardening and tests.
+
+### MotionForge exporter
+
+Inspected `Mp4Exporter.kt`:
+- It renders one bitmap per frame, submits it to an EGL encoder surface, then recycles that bitmap in a `finally` block.
+- It supports cancellation checks each frame and releases EGL, encoder, muxer, and video frame sources in a `finally` block.
+- The no-audio limitation is explicit. The frame-at-a-time allocation/recycle pattern is a useful reference but needs real-device profiling.
+
+## Updated preliminary decision
+
+KinetiFrame is now the strongest candidate host foundation, subject to build-toolchain and device verification. Its existing document model already brings together drawings, editable nodes, reusable puppets/actors, camera shots, audio lanes, video clips, and an export compositor designed around reused frame buffers. This reduces the amount of foundational animation and project infrastructure that Studio would otherwise need to recreate.
+
+OpenCut remains a candidate source for selected timeline/compositing/audio ideas, but its export implementation must be audited and hardened before reuse. Its source/target time-range model is useful; its renderer/exporter should not be imported wholesale without resource-lifecycle and cancellation tests.
+
+MotionForge remains a reference for animation property/easing and frame-by-frame export mechanics, not the host base.
+
+**No third-party code has been imported yet.** The next gate is a reproducible baseline build of KinetiFrame and a module-by-module dependency/minSdk/SDK audit. Only then should the host code be brought into Studio with upstream attribution and licence notices.
