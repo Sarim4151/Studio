@@ -72,7 +72,7 @@ class AssetStore(context: Context) {
                     val record = AssetRecord(
                         id = UUID.randomUUID().toString(),
                         title = displayName,
-                        type = inferType(mimeType, extension),
+                        type = inferType(mimeType, extension, provenance.assetTypeHint),
                         mimeType = mimeType,
                         relativePath = "originals/$destinationName",
                         byteSize = byteCount,
@@ -118,7 +118,7 @@ class AssetStore(context: Context) {
         return fromName ?: fromMime ?: "bin"
     }
 
-    private fun inferType(mime: String, extension: String): AssetType = when {
+    private fun inferType(mime: String, extension: String, hint: String): AssetType = when {\n        hint.contains("texture", ignoreCase = true) -> AssetType.TEXTURE\n        hint.contains("hdri", ignoreCase = true) -> AssetType.HDRI\n        hint.contains("3d model", ignoreCase = true) -> AssetType.MODEL_3D
         mime.startsWith("image/") || extension == "svg" -> AssetType.IMAGE
         mime.startsWith("video/") -> AssetType.VIDEO
         mime.startsWith("audio/") -> AssetType.AUDIO
