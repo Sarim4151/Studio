@@ -1,6 +1,7 @@
 package com.sarim.studio.model
 
 import kotlinx.serialization.Serializable
+import com.sarim.studio.ai.DirectorPlan
 import java.util.UUID
 
 @Serializable
@@ -16,6 +17,7 @@ data class StudioProject(
     // Optional, defaulted fields keep older .studio project files readable.
     val continuityProfile: VideoContinuityProfile? = null,
     val renderPlan: MasterRenderPlan? = null,
+    val directorPlan: DirectorPlan? = null,
 )
 
 @Serializable
