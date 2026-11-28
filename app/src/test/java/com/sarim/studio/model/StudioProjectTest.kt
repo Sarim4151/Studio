@@ -26,8 +26,9 @@ class StudioProjectTest {
                 ),
             ),
         )
-        val encoded = Json.encodeToString(StudioProject.serializer(), project)
-        val restored = Json.decodeFromString(StudioProject.serializer(), encoded)
+        val format = Json { encodeDefaults = true }
+        val encoded = format.encodeToString(StudioProject.serializer(), project)
+        val restored = format.decodeFromString(StudioProject.serializer(), encoded)
         assertEquals(project, restored)
     }
 
