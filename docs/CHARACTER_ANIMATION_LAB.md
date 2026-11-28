@@ -13,3 +13,14 @@
 
 ## Remaining
 The mesh system is an initial skinning foundation, not yet a complete character-art import workflow. Arbitrary mesh authoring, an interactive vertex/weight painter, image-to-mesh decomposition, sprite-part attachment, retargeting, walk/run cycles, arbitrary creature templates, onion-skinning and export integration remain future work.
+
+
+## Mesh & Weight Editor foundation
+
+The first editable-mesh operations are implemented as immutable, testable transformations:
+- move a bind-pose vertex within normalized composition bounds;
+- add vertices with one to four unique bone influences;
+- remove vertices while dropping affected triangles and remapping surviving indices;
+- replace or adjust a vertex's influences with normalized weights.
+
+Every resulting mesh is revalidated by the serializable model. The editor operations do not yet provide a canvas UI, weight painting, automatic mesh generation, or arbitrary image decomposition; those are separate implementation steps in this phase.

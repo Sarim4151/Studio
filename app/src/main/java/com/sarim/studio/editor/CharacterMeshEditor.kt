@@ -1,0 +1,61 @@
+package com.sarim.studio.editor
+
+import com.sarim.studio.model.BoneInfluence
+import com.sarim.studio.model.CharacterMesh
+import com.sarim.studio.model.CharacterMeshVertex
+
+/** Immutable topology and skin-weight editing operations for character meshes. */
+object CharacterMeshEditor {
+    fun moveVertex(mesh: CharacterMesh, index: Int, x: Float, y: Float): CharacterMesh {
+        require(index in mesh.vertices.indices)
+        require(x.isFinite() && y.isFinite() && x in -2f..3f && y in -2f..3f)
+        return mesh.copy(vertices = mesh.vertices.mapIndexed { i, vertex ->
+            if (i == index) vertex.copy(x = x, y = y) else vertex
+        })
+    }
+
+    fun addVertex(mesh: CharacterMesh, x: Float, y: Float, influences: List<BoneInfluence>): CharacterMesh {
+        require(mesh.vertices.size < 10_000)
+        val normalized = normalizeInfluences(influences)
+        return mesh.copy(vertices = mesh.vertices + CharacterMeshVertex(x, y, normalized))
+    }
+
+    fun removeVertex(mesh: CharacterMesh, index: Int): CharacterMesh {
+        require(index in mesh.vertices.indices)
+        require(mesh.vertices.size > 3) { "A mesh must retain at least three vertices" }
+        val vertices = mesh.vertices.filterIndexed { i, _ -> i != index }
+        val triangles = mesh.triangleIndices.chunked(3).filter { index !in it }
+            .flatMap { triangle -> triangle.map { if (it > index) it - 1 else it } }
+        require(triangles.isNotEmpty()) { "Removing this vertex would remove every triangle" }
+        return mesh.copy(vertices = vertices, triangleIndices = triangles)
+    }
+
+    fun setInfluences(mesh: CharacterMesh, vertexIndex: Int, influences: List<BoneInfluence>): CharacterMesh {
+        require(vertexIndex in mesh.vertices.indices)
+        val normalized = normalizeInfluences(influences)
+        return mesh.copy(vertices = mesh.vertices.mapIndexed { index, vertex ->
+            if (index == vertexIndex) vertex.copy(influences = normalized) else vertex
+        })
+    }
+
+    fun setBoneWeight(mesh: CharacterMesh, vertexIndex: Int, boneId: String, weight: Float): CharacterMesh {
+        require(boneId.isNotBlank())
+        require(weight.isFinite() && weight in 0f..1f)
+        val current = mesh.vertices.getOrNull(vertexIndex) ?: throw IllegalArgumentException("Unknown vertex")
+        val next = current.influences.filterNot { it.boneId == boneId }.toMutableList()
+        if (weight > 0f) {
+            require(next.size < 4 || current.influences.any { it.boneId == boneId }) { "A vertex supports at most four bone influences" }
+            next += BoneInfluence(boneId, weight)
+        }
+        require(next.isNotEmpty()) { "A vertex must retain at least one bone influence" }
+        return setInfluences(mesh, vertexIndex, next)
+    }
+
+    private fun normalizeInfluences(influences: List<BoneInfluence>): List<BoneInfluence> {
+        require(influences.isNotEmpty() && influences.size <= 4)
+        require(influences.map { it.boneId }.distinct().size == influences.size)
+        val total = influences.sumOf { it.weight.toDouble() }.toFloat()
+        require(total.isFinite() && total > 0f)
+        return influences.map { it.copy(weight = it.weight / total) }
+    }
+}

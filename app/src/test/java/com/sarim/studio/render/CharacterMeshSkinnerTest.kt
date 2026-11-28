@@ -31,7 +31,7 @@ class CharacterMeshSkinnerTest {
     }
 
     @Test fun influenceWeightsAreNormalizedDuringBlending() {
-        val rig = CharacterRig(bones = listOf(
+        val rig = CharacterRig(rootY = 0.5f, bones = listOf(
             RigBone(id = "a", name = "A", length = 0.2f, restRotationDegrees = 0f,
                 keyframes = listOf(RigKeyframe(0, 90f))),
             RigBone(id = "b", name = "B", length = 0.2f, restRotationDegrees = 0f),
