@@ -43,3 +43,21 @@ Explain superposition, the measurement problem, Everett's no-collapse proposal, 
 ## Status
 
 Repository initialized. The Android application implementation and build verification are not yet complete.
+
+
+## Build and install using only your Android phone
+
+You do not need Android Studio, a laptop, or Codex.
+
+Every push to this branch triggers the GitHub Actions workflow at `.github/workflows/android.yml`. The workflow builds the debug APK in a GitHub-hosted runner and uploads it as an artifact.
+
+1. Open the repository in GitHub while signed in.
+2. Open **Actions** → **Android APK**.
+3. Select the newest run for `codex/android-studio-bootstrap`.
+4. Wait for the build and tests to finish successfully.
+5. Under **Artifacts**, tap **Studio-debug-apk** to download the ZIP.
+6. Open the ZIP on your phone and install `app-debug.apk`. Android may ask you to allow installs from your browser or file manager.
+
+Artifacts are temporary and currently retained for 14 days. If a build fails, open the run and inspect its logs; do not install an artifact from a failed run.
+
+The app is currently an early foundation with local project creation and persistence. It is not yet the complete animation/video studio.
