@@ -37,6 +37,11 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(720, result.height)
         assertTrue(result.scenes.size >= 2)
         assertEquals(result.durationFrames, result.scenes.sumOf { it.durationFrames })
+        val openingFades = result.scenes.first().graphics.takeLast(2)
+        assertEquals(1f, openingFades.first().startAlpha, 0f)
+        assertEquals(0f, openingFades.first().endAlpha, 0f)
+        assertEquals(0f, openingFades.last().startAlpha, 0f)
+        assertEquals(1f, openingFades.last().endAlpha, 0f)
         assertTrue(result.scenes.all { scene ->
             scene.graphics.isNotEmpty() &&
                 scene.layers.isNotEmpty() &&
