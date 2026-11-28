@@ -1,0 +1,51 @@
+package com.sarim.studio.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+data class TimelineTrack(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val kind: TimelineTrackKind,
+    val muted: Boolean = false,
+    val locked: Boolean = false,
+    val clips: List<TimelineClip> = emptyList(),
+)
+
+@Serializable
+data class TimelineClip(
+    val id: String = UUID.randomUUID().toString(),
+    val layerId: String,
+    val startFrame: Int = 0,
+    val durationFrames: Int = 24,
+    val sourceInFrame: Int = 0,
+    val playbackRate: Float = 1f,
+    val opacity: Float = 1f,
+    val visible: Boolean = true,
+    val keyframes: List<TimelineKeyframe> = emptyList(),
+)
+
+@Serializable
+data class TimelineKeyframe(
+    val id: String = UUID.randomUUID().toString(),
+    val frame: Int,
+    val property: AnimatedProperty,
+    val value: Float,
+    val easingToNext: KeyframeEasing = KeyframeEasing.LINEAR,
+)
+
+@Serializable
+enum class TimelineTrackKind {
+    VIDEO, IMAGE, TEXT, VECTOR, DRAWING, CHARACTER, AUDIO, EFFECT
+}
+
+@Serializable
+enum class AnimatedProperty {
+    POSITION_X, POSITION_Y, SCALE_X, SCALE_Y, ROTATION_DEGREES, OPACITY
+}
+
+@Serializable
+enum class KeyframeEasing {
+    LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT
+}
