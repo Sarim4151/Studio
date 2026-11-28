@@ -18,6 +18,10 @@ class VideoTimingTest {
         assertEquals(120, VideoTiming.framesForDuration(0L, 24, 120))
     }
 
+    @Test fun clampsUnrepresentablyLongSources() {
+        assertEquals(Int.MAX_VALUE, VideoTiming.framesForDuration(Long.MAX_VALUE, 120, 120))
+    }
+
     @Test fun rejectsInvalidFrameRatesAndFallbacks() {
         assertThrows(IllegalArgumentException::class.java) {
             VideoTiming.framesForDuration(1_000L, 0, 120)
