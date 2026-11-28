@@ -23,6 +23,13 @@ object TimelineEditor {
     fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(visible = visible) }
 
+    fun setAudioMix(
+        scene: StudioScene,
+        trackId: String,
+        clipId: String,
+        settings: com.sarim.studio.model.AudioClipMixSettings,
+    ): StudioScene = updateClip(scene, trackId, clipId) { it.copy(audioMix = settings) }
+
     fun setTrackMuted(scene: StudioScene, trackId: String, muted: Boolean): StudioScene =
         updateTrack(scene, trackId) { it.copy(muted = muted) }
 
