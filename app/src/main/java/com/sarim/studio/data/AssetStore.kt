@@ -118,11 +118,16 @@ class AssetStore(context: Context) {
         return fromName ?: fromMime ?: "bin"
     }
 
-    private fun inferType(mime: String, extension: String, hint: String): AssetType = when {\n        hint.contains("texture", ignoreCase = true) -> AssetType.TEXTURE\n        hint.contains("hdri", ignoreCase = true) -> AssetType.HDRI\n        hint.contains("3d model", ignoreCase = true) -> AssetType.MODEL_3D
+    private fun inferType(mime: String, extension: String, hint: String): AssetType = when {
+        hint.contains("texture", ignoreCase = true) -> AssetType.TEXTURE
+        hint.contains("hdri", ignoreCase = true) -> AssetType.HDRI
+        hint.contains("3d model", ignoreCase = true) -> AssetType.MODEL_3D
         mime.startsWith("image/") || extension == "svg" -> AssetType.IMAGE
         mime.startsWith("video/") -> AssetType.VIDEO
         mime.startsWith("audio/") -> AssetType.AUDIO
-        extension in setOf("glb", "gltf", "blend", "fbx", "obj") -> AssetType.MODEL_3D\n        extension in setOf("hdr", "exr") -> AssetType.HDRI\n        extension == "zip" -> AssetType.ARCHIVE
+        extension in setOf("glb", "gltf", "blend", "fbx", "obj") -> AssetType.MODEL_3D
+        extension in setOf("hdr", "exr") -> AssetType.HDRI
+        extension == "zip" -> AssetType.ARCHIVE
         extension in setOf("ttf", "otf", "woff", "woff2") -> AssetType.FONT
         else -> AssetType.OTHER
     }
