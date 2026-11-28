@@ -3,6 +3,7 @@ package com.sarim.studio.editor
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.TimelineTrackKind
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,6 +55,18 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(generatedText.contains("Many-Worlds Interpretation"))
         assertTrue(generatedText.contains("The central question") || generatedText.contains("The main idea"))
         assertFalse(generatedText.contains("confirmed separate universes"))
+    }
+
+    @Test fun generatedProjectAndStoryboardSurviveProjectSerialization() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Orbital motion", listOf("Gravity changes trajectories"), 45, AutoMotionStyle.NEON),
+        )
+        val json = Json { encodeDefaults = true }
+        val restored = json.decodeFromString<StudioProject>(
+            json.encodeToString(StudioProject.serializer(), generated),
+        )
+        assertEquals(generated, restored)
     }
 
     @Test fun rejectsInvalidBriefs() {
