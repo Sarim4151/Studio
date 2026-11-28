@@ -40,13 +40,41 @@ object Mp4VideoExporter {
         project: StudioProject,
         outputUri: Uri,
         onProgress: (completedFrames: Int, totalFrames: Int) -> Unit = { _, _ -> },
+    ): VideoExportResult {
+        val preflight = VideoExportValidator.inspect(project)
+        require(preflight.canExport) { preflight.errors.joinToString("\n") }
+        return exportRange(context, project, outputUri, 0, preflight.totalFrames, onProgress)
+    }
+
+    /** Encodes a half-open master-timeline frame range as an independently playable MP4 segment. */
+    suspend fun exportSegment(
+        context: Context,
+        project: StudioProject,
+        startFrame: Int,
+        endFrameExclusive: Int,
+        outputUri: Uri,
+        onProgress: (completedFrames: Int, totalFrames: Int) -> Unit = { _, _ -> },
+    ): VideoExportResult {
+        val preflight = VideoExportValidator.inspect(project)
+        require(preflight.canExport) { preflight.errors.joinToString("\n") }
+        require(startFrame >= 0 && endFrameExclusive > startFrame && endFrameExclusive <= preflight.totalFrames)
+        return exportRange(context, project, outputUri, startFrame, endFrameExclusive, onProgress)
+    }
+
+    private suspend fun exportRange(
+        context: Context,
+        project: StudioProject,
+        outputUri: Uri,
+        startFrame: Int,
+        endFrameExclusive: Int,
+        onProgress: (completedFrames: Int, totalFrames: Int) -> Unit,
     ): VideoExportResult = withContext(Dispatchers.IO) {
         val preflight = VideoExportValidator.inspect(project)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         val width = project.width
         val height = project.height
         val fps = project.framesPerSecond
-        val totalFrames = preflight.totalFrames
+        val totalFrames = endFrameExclusive - startFrame
         val choice = findEncoder()
         val codecInfo = choice.info
         val colorFormat = choice.colorFormat
@@ -130,7 +158,7 @@ object Mp4VideoExporter {
             var sceneIndex = 0
             var sceneStart = 0
             var scene = project.scenes.first()
-            for (frameIndex in 0 until totalFrames) {
+            for (frameIndex in startFrame until endFrameExclusive) {
                 currentCoroutineContext().ensureActive()
                 while (sceneIndex < project.scenes.lastIndex &&
                     frameIndex >= sceneStart + scene.durationFrames
@@ -163,7 +191,7 @@ object Mp4VideoExporter {
                     currentCoroutineContext().ensureActive()
                     inputIndex = activeEncoder.dequeueInputBuffer(10_000)
                 }
-                val presentationTimeUs = frameIndex.toLong() * 1_000_000L / fps
+                val presentationTimeUs = (frameIndex - startFrame).toLong() * 1_000_000L / fps
                 if (choice.flexibleImageInput) {
                     val inputImage = activeEncoder.getInputImage(inputIndex)
                         ?: error("Flexible YUV420 encoder did not expose an input Image")
@@ -183,8 +211,9 @@ object Mp4VideoExporter {
                 }
                 drain(false)
 
-                if (frameIndex % fps.coerceAtLeast(1) == 0 || frameIndex == totalFrames - 1) {
-                    withContext(Dispatchers.Main) { onProgress(frameIndex + 1, totalFrames) }
+                val completedFrames = frameIndex - startFrame + 1
+                if (completedFrames % fps.coerceAtLeast(1) == 0 || completedFrames == totalFrames) {
+                    withContext(Dispatchers.Main) { onProgress(completedFrames, totalFrames) }
                 }
             }
 
