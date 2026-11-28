@@ -207,7 +207,7 @@ private fun ProjectEditor(
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
     var selectedMeshVertex by remember(project.id) { mutableStateOf(0) }
     var meshVertexX by remember(project.id) { mutableStateOf(0.5f) }
-    var meshVertexY by remember(project.id) { mutableFloatStateOf(0.5f) }
+    var meshVertexY by remember(project.id) { mutableStateOf(0.5f) }
     var meshWeightBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var meshWeight by remember(project.id) { mutableStateOf(1f) }
     var assetCount by remember { mutableStateOf(0) }
