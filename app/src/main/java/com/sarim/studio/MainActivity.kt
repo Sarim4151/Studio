@@ -1424,7 +1424,9 @@ private fun ProjectEditor(
                                                             .firstOrNull { it.clip.id == clip.id }
                                                         val sourcePosition = resolved?.sourcePositionMs
                                                             ?: (clip.sourceInFrame.toLong() * 1000L / current.framesPerSecond.coerceAtLeast(1))
-                                                        previewAudioRequest = AudioPreviewRequest(clip.sourceUri, sourcePosition, clip.playbackRate, resolved?.effectiveVolume ?: clip.audioMix.volume)
+                                                        val previewVolume = if (clip.audioMix.muted || track.muted) 0f
+                                                            else resolved?.effectiveVolume ?: clip.audioMix.volume
+                                                        previewAudioRequest = AudioPreviewRequest(clip.sourceUri, sourcePosition, clip.playbackRate, previewVolume)
                                                     }) { Text("Preview") }
                                                     OutlinedButton(onClick = {
                                                         editClip(scene.id, track.id, clip.id) { target ->
