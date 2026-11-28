@@ -29,6 +29,24 @@ class AudioTimelineMixerTest {
         }
     }
 
+    @Test fun supportsAcceleratedSourcePlaybackRate() {
+        val bytes = ByteArrayOutputStream()
+        Pcm16FileIO.writeFloatChunk(bytes, FloatArray(16_000) { 0.25f })
+        val file = File.createTempFile("studio-rate-", ".pcm")
+        try {
+            file.writeBytes(bytes.toByteArray())
+            val source = Pcm16AudioFile(file, 8_000, 8_000)
+            val clip = FileBackedAudioClip(
+                startFrame = 0, durationFrames = 4, sourceStartSample = 0,
+                source = source, playbackRate = 2f,
+            )
+            val result = AudioTimelineMixer.mixChunk(listOf(clip), 8_000, 8, 1, 1)
+            assertTrue(result.interleavedStereo.first() > 0.1f)
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun mutedFileClipProducesSilence() {
         val bytes = ByteArrayOutputStream()
         Pcm16FileIO.writeFloatChunk(bytes, FloatArray(2_000) { 0.5f })
