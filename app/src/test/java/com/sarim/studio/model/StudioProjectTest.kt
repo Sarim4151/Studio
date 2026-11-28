@@ -44,6 +44,7 @@ class StudioProjectTest {
     fun olderSceneDocumentsCanOmitGraphicsAndParticles() {
         val scene = Json.decodeFromString<StudioScene>("""{"title":"Legacy scene"}""")
         assertTrue(scene.graphics.isEmpty())
+        assertTrue(scene.images.isEmpty())
         assertTrue(scene.particleEmitters.isEmpty())
         assertTrue(scene.characterRigs.isEmpty())
         assertTrue(scene.drawingTracks.isEmpty())
