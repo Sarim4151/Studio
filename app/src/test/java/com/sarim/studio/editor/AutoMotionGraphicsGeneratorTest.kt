@@ -197,5 +197,9 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(runCatching { AutoMotionBrief(" ", durationSeconds = 20) }.isFailure)
         assertTrue(runCatching { AutoMotionBrief("Topic", durationSeconds = 10) }.isFailure)
         assertTrue(runCatching { AutoMotionBrief("Topic", keyPoints = listOf("x".repeat(181))) }.isFailure)
+        assertTrue(runCatching { AutoMotionDataPoint("Invalid", -1f) }.isFailure)
+        assertTrue(runCatching {
+            AutoMotionBrief("Topic", dataPoints = (1..9).map { AutoMotionDataPoint("P$it", it.toFloat()) })
+        }.isFailure)
     }
 }
