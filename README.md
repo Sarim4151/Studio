@@ -12,7 +12,7 @@ The first production target is a science documentary, but the application itself
 
 ## Visual production decision
 
-**Studio does not depend on AI image or video generation.** Visual assets are found through a modular catalogue of free online providers or imported by the user, then cached for offline reuse. The current all-source search covers Wikimedia Commons, Openverse, NASA, Library of Congress, Art Institute of Chicago, The Met and Cleveland Museum of Art. More public-domain, CC0, texture, 3D, font and sound libraries can be added through provider adapters. Android's system DownloadManager handles queued downloads. Additional artwork—scientific diagrams, graphs, waveforms, typography, shapes, particles, backgrounds and transitions—is created by Studio's procedural animation engine.
+**Studio does not depend on AI image or video generation.** Visual assets are found through a modular catalogue of free online providers or imported by the user, then cached for offline reuse. The current all-source search covers Wikimedia Commons, Openverse, NASA, Library of Congress, Art Institute of Chicago, The Met, Cleveland Museum of Art and Poly Haven. More public-domain, CC0, texture, 3D, font and sound libraries can be added through provider adapters. Android's system DownloadManager handles queued downloads. Additional artwork—scientific diagrams, graphs, waveforms, typography, shapes, particles, backgrounds and transitions—is created by Studio's procedural animation engine.
 
 No diffusion model is required or planned as a core dependency. The phone should spend its resources on editing, decoding only the assets in use, and rendering frames—not generating large images.
 
