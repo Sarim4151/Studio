@@ -28,6 +28,9 @@ class ProceduralGraphicRenderer {
         characterRigs: List<CharacterRig> = emptyList(),
         frame: Float = timeSeconds * 24f,
         ikTargetOverride: Pair<Float, Float>? = null,
+        meshEditMeshId: String? = null,
+        meshEditSelectedVertex: Int? = null,
+        meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
     ) {
         if (width <= 0 || height <= 0) return
         val saveCount = canvas.save()
@@ -35,7 +38,7 @@ class ProceduralGraphicRenderer {
         elements.forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
-        characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride) }
+        characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
@@ -90,10 +93,10 @@ class ProceduralGraphicRenderer {
         }
     }
 
-    private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float, ikTargetOverride: Pair<Float, Float>?) {
+    private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float, ikTargetOverride: Pair<Float, Float>?, meshEditMeshId: String?, meshEditSelectedVertex: Int?, meshVertexOverride: Pair<Int, Pair<Float, Float>>?) {
         if (!rig.visible) return
         rig.meshes.filter { it.visible && it.opacity > 0f }.forEach { mesh ->
-            drawMesh(canvas, mesh, rig, frame, width, height, ikTargetOverride)
+            drawMesh(canvas, mesh, rig, frame, width, height, ikTargetOverride, mesh.id == meshEditMeshId, meshEditSelectedVertex, meshVertexOverride)
         }
         val children = rig.bones.groupBy { it.parentId }
         val rootX = rig.rootX * width
@@ -144,8 +147,14 @@ class ProceduralGraphicRenderer {
     }
 
     private fun drawMesh(canvas: Canvas, mesh: CharacterMesh, rig: CharacterRig, frame: Float,
-                         width: Int, height: Int, ikTargetOverride: Pair<Float, Float>?) {
-        val points = CharacterMeshSkinner.skin(mesh, rig, frame, width, height, ikTargetOverride)
+                         width: Int, height: Int, ikTargetOverride: Pair<Float, Float>?, editMode: Boolean,
+                         selectedVertex: Int?, vertexOverride: Pair<Int, Pair<Float, Float>>?) {
+        val previewMesh = vertexOverride?.takeIf { editMode }?.let { (index, position) ->
+            if (index in mesh.vertices.indices) mesh.copy(vertices = mesh.vertices.mapIndexed { vertexIndex, vertex ->
+                if (vertexIndex == index) vertex.copy(x = position.first, y = position.second) else vertex
+            }) else mesh
+        } ?: mesh
+        val points = CharacterMeshSkinner.skin(previewMesh, rig, frame, width, height, ikTargetOverride)
         if (points.isEmpty()) return
         val path = Path()
         mesh.triangleIndices.chunked(3).forEach { triangle ->
@@ -161,6 +170,21 @@ class ProceduralGraphicRenderer {
         paint.alpha = (mesh.opacity * 255f).toInt().coerceIn(0, 255)
         paint.style = Paint.Style.FILL
         canvas.drawPath(path, paint)
+        if (editMode) {
+            mesh.vertices.forEachIndexed { index, vertex ->
+                val position = vertexOverride?.takeIf { it.first == index }?.second
+                val vx = (position?.first ?: vertex.x) * width
+                val vy = (position?.second ?: vertex.y) * height
+                paint.style = Paint.Style.FILL
+                paint.color = if (index == selectedVertex) 0xFFFFC857.toInt() else 0xFFE8E8F0.toInt()
+                paint.alpha = 255
+                canvas.drawCircle(vx, vy, if (index == selectedVertex) 9f else 6f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = 0xFF101018.toInt()
+                paint.strokeWidth = 2f
+                canvas.drawCircle(vx, vy, if (index == selectedVertex) 9f else 6f, paint)
+            }
+        }
     }
 
     private fun random01(seed: Int, index: Int, channel: Int): Float {

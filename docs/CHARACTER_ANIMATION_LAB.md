@@ -29,3 +29,8 @@ Every resulting mesh is revalidated by the serializable model. The editor operat
 ### Mesh editing controls (first UI pass)
 
 The editor now exposes vertex selection, bind-pose X/Y adjustment, vertex addition/removal, bone selection and per-vertex influence-weight adjustment. All edits pass through the project's immutable edit/update path, so they participate in undo/redo and autosave. Weight edits retain the model's maximum-four-influences and normalized-weight rules. This is a functional control panel; direct canvas vertex dragging, triangle creation/re-topology tools, brush-based weight painting and arbitrary imported-art mesh generation remain outstanding.
+
+
+### Mesh editing controls
+
+The Character Animation Lab includes bind-pose vertex selection and direct canvas dragging, numeric position controls, vertex add/remove, triangle creation/removal, per-vertex influence adjustment, and a radial weight-paint operation with distance falloff. Topology and weight edits are immutable project edits and therefore participate in undo/redo and autosave. The current editor exposes the starter right-arm mesh as the first editable mesh; generalized mesh selection and full artwork decomposition remain later work.

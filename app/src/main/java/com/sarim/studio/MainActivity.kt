@@ -205,6 +205,8 @@ private fun ProjectEditor(
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
+    var draggedMeshVertex by remember(project.id) { mutableStateOf<Int?>(null) }
+    var draggedMeshVertexPosition by remember(project.id) { mutableStateOf<Offset?>(null) }
     var selectedMeshVertex by remember(project.id) { mutableStateOf(0) }
     var triangleA by remember(project.id) { mutableStateOf(0) }
     var triangleB by remember(project.id) { mutableStateOf(1) }
@@ -214,6 +216,7 @@ private fun ProjectEditor(
     var meshVertexY by remember(project.id) { mutableStateOf(0.5f) }
     var meshWeightBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var meshWeight by remember(project.id) { mutableStateOf(1f) }
+    var meshBrushRadius by remember(project.id) { mutableStateOf(0.35f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -378,6 +381,17 @@ private fun ProjectEditor(
     val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
     val editableVertex = sampleArmMesh?.vertices?.getOrNull(selectedMeshVertex)
 
+    LaunchedEffect(sampleArmMesh?.vertices?.size, sampleArmMesh?.triangleIndices?.size) {
+        val vertexCount = sampleArmMesh?.vertices?.size ?: 0
+        if (vertexCount > 0) {
+            triangleA = triangleA.coerceIn(0, vertexCount - 1)
+            triangleB = triangleB.coerceIn(0, vertexCount - 1)
+            triangleC = triangleC.coerceIn(0, vertexCount - 1)
+        }
+        val triangleCount = (sampleArmMesh?.triangleIndices?.size ?: 0) / 3
+        if (triangleCount > 0) selectedMeshTriangle = selectedMeshTriangle.coerceIn(0, triangleCount - 1)
+    }
+
     LaunchedEffect(sampleArmMesh?.id, selectedMeshVertex, editableVertex?.x, editableVertex?.y) {
         editableVertex?.let { meshVertexX = it.x; meshVertexY = it.y }
         if (editableVertex != null && editableVertex.influences.none { it.boneId == meshWeightBoneId }) {
@@ -467,8 +481,9 @@ private fun ProjectEditor(
                 Canvas(
                     modifier = Modifier.fillMaxWidth().weight(1f)
                         .background(Color(0xFF09090D), RoundedCornerShape(8.dp))
-                        .pointerInput(armIk?.id, activeRig?.id) {
+                        .pointerInput(armIk?.id, activeRig?.id, sampleArmMesh?.id, selectedMeshVertex) {
                             var draggingTarget = false
+                            var draggingVertex = false
                             detectDragGestures(
                                 onDragStart = { start ->
                                     val target = draggedIkTarget ?: armIk?.let { Offset(it.targetX, it.targetY) }
@@ -477,18 +492,59 @@ private fun ProjectEditor(
                                         val dy = start.y - target.y * size.height
                                         draggingTarget = dx * dx + dy * dy <= 48f * 48f
                                     }
+                                    if (!draggingTarget && sampleArmMesh != null) {
+                                        val nearest = sampleArmMesh.vertices.indices.minByOrNull { index ->
+                                            val vertex = sampleArmMesh.vertices[index]
+                                            val dx = start.x - vertex.x * size.width
+                                            val dy = start.y - vertex.y * size.height
+                                            dx * dx + dy * dy
+                                        }
+                                        if (nearest != null) {
+                                            val vertex = sampleArmMesh.vertices[nearest]
+                                            val dx = start.x - vertex.x * size.width
+                                            val dy = start.y - vertex.y * size.height
+                                            if (dx * dx + dy * dy <= 34f * 34f) {
+                                                draggingVertex = true
+                                                draggedMeshVertex = nearest
+                                                draggedMeshVertexPosition = Offset(vertex.x, vertex.y)
+                                                selectedMeshVertex = nearest
+                                            }
+                                        }
+                                    }
                                 },
                                 onDragEnd = {
-                                    draggedIkTarget?.let { commitIkTarget(it.x, it.y) }
+                                    if (draggingTarget) draggedIkTarget?.let { commitIkTarget(it.x, it.y) }
+                                    if (draggingVertex) {
+                                        val index = draggedMeshVertex
+                                        val position = draggedMeshVertexPosition
+                                        if (index != null && position != null) {
+                                            editActiveMesh { CharacterMeshEditor.moveVertex(it, index, position.x, position.y) }
+                                        }
+                                    }
                                     draggedIkTarget = null
+                                    draggedMeshVertex = null
+                                    draggedMeshVertexPosition = null
                                     draggingTarget = false
+                                    draggingVertex = false
                                 },
-                                onDragCancel = { draggedIkTarget = null; draggingTarget = false },
+                                onDragCancel = {
+                                    draggedIkTarget = null
+                                    draggedMeshVertex = null
+                                    draggedMeshVertexPosition = null
+                                    draggingTarget = false
+                                    draggingVertex = false
+                                },
                                 onDrag = { change, _ ->
                                     if (draggingTarget) {
                                         draggedIkTarget = Offset(
                                             (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
                                             (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        )
+                                        change.consume()
+                                    } else if (draggingVertex) {
+                                        draggedMeshVertexPosition = Offset(
+                                            (change.position.x / size.width.coerceAtLeast(1)).coerceIn(-2f, 3f),
+                                            (change.position.y / size.height.coerceAtLeast(1)).coerceIn(-2f, 3f),
                                         )
                                         change.consume()
                                     }
@@ -507,6 +563,9 @@ private fun ProjectEditor(
                             height = size.height.toInt(),
                             timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
                             ikTargetOverride = draggedIkTarget?.let { it.x to it.y },
+                            meshEditMeshId = sampleArmMesh?.id,
+                            meshEditSelectedVertex = selectedMeshVertex,
+                            meshVertexOverride = draggedMeshVertex?.let { index -> draggedMeshVertexPosition?.let { index to (it.x to it.y) } },
                         )
                     }
                 }
@@ -703,14 +762,16 @@ private fun ProjectEditor(
                             }
                         }
                         if (editableVertex != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                OutlinedButton(onClick = { triangleA = (triangleA + 1) % sampleArmMesh.vertices.size }) { Text("A · V$triangleA") }
-                                OutlinedButton(onClick = { triangleB = (triangleB + 1) % sampleArmMesh.vertices.size }) { Text("B · V$triangleB") }
-                                OutlinedButton(onClick = { triangleC = (triangleC + 1) % sampleArmMesh.vertices.size }) { Text("C · V$triangleC") }
-                                Button(onClick = {
-                                    editActiveMesh { CharacterMeshEditor.addTriangle(it, triangleA, triangleB, triangleC) }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                item { OutlinedButton(onClick = { triangleA = (triangleA + 1) % sampleArmMesh.vertices.size }) { Text("A · V$triangleA") } }
+                                item { OutlinedButton(onClick = { triangleB = (triangleB + 1) % sampleArmMesh.vertices.size }) { Text("B · V$triangleB") } }
+                                item { OutlinedButton(onClick = { triangleC = (triangleC + 1) % sampleArmMesh.vertices.size }) { Text("C · V$triangleC") } }
+                                item { Button(onClick = {
+                                    runCatching { CharacterMeshEditor.addTriangle(sampleArmMesh, triangleA, triangleB, triangleC) }
+                                        .onSuccess { updated -> editActiveMesh { updated } }
+                                        .onFailure { Toast.makeText(context, it.message ?: "Invalid triangle", Toast.LENGTH_SHORT).show() }
                                     selectedMeshTriangle = sampleArmMesh.triangleIndices.size / 3
-                                }) { Text("＋ Triangle") }
+                                }) { Text("＋ Triangle") } }
                             }
                             Text("Triangle topology · ${sampleArmMesh.triangleIndices.size / 3} faces", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -754,6 +815,15 @@ private fun ProjectEditor(
                             }
                             Text("Influence weight · ${"%.2f".format(meshWeight)}", style = MaterialTheme.typography.labelSmall)
                             Slider(value = meshWeight.coerceIn(0f, 1f), onValueChange = { meshWeight = it }, valueRange = 0f..1f)
+                            Text("Brush radius · ${"%.2f".format(meshBrushRadius)}", style = MaterialTheme.typography.labelSmall)
+                            Slider(value = meshBrushRadius, onValueChange = { meshBrushRadius = it }, valueRange = 0.05f..1.0f)
+                            OutlinedButton(onClick = {
+                                runCatching { CharacterMeshEditor.paintWeights(sampleArmMesh, selectedMeshVertex, meshWeightBoneId, meshWeight.coerceAtLeast(0.01f), meshBrushRadius) }
+                                    .onSuccess { updated -> updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                        if (rig.id == activeRig.id) rig.copy(meshes = rig.meshes.map { if (it.id == sampleArmMesh.id) updated else it }) else rig
+                                    }) } }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Weight brush failed", Toast.LENGTH_SHORT).show() }
+                            }) { Text("Paint nearby weights") }
                             OutlinedButton(onClick = {
                                 runCatching { CharacterMeshEditor.setBoneWeight(sampleArmMesh, selectedMeshVertex, meshWeightBoneId, meshWeight) }
                                     .onSuccess { updated -> updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->

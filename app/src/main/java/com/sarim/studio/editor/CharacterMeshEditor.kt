@@ -46,6 +46,32 @@ object CharacterMeshEditor {
         return mesh.copy(triangleIndices = triangles.filterIndexed { index, _ -> index != triangleIndex }.flatten())
     }
 
+    /** Paints a soft radial influence around a selected vertex in bind-pose coordinates. */
+    fun paintWeights(mesh: CharacterMesh, centerVertexIndex: Int, boneId: String, strength: Float, radius: Float): CharacterMesh {
+        require(centerVertexIndex in mesh.vertices.indices)
+        require(boneId.isNotBlank())
+        require(strength.isFinite() && strength in 0.01f..1f)
+        require(radius.isFinite() && radius in 0.001f..2f)
+        val center = mesh.vertices[centerVertexIndex]
+        return mesh.copy(vertices = mesh.vertices.map { vertex ->
+            val dx = vertex.x - center.x
+            val dy = vertex.y - center.y
+            val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+            if (distance > radius) vertex
+            else {
+                val falloff = (1f - distance / radius).coerceAtLeast(0.01f)
+                val painted = (strength * falloff).coerceIn(0.01f, 1f)
+                val existing = vertex.influences.any { it.boneId == boneId }
+                if (!existing && vertex.influences.size == 4) vertex
+                else {
+                    val influences = vertex.influences.filterNot { it.boneId == boneId } +
+                        BoneInfluence(boneId, painted)
+                    vertex.copy(influences = normalizeInfluences(influences))
+                }
+            }
+        })
+    }
+
     fun setInfluences(mesh: CharacterMesh, vertexIndex: Int, influences: List<BoneInfluence>): CharacterMesh {
         require(vertexIndex in mesh.vertices.indices)
         val normalized = normalizeInfluences(influences)
