@@ -6,6 +6,7 @@
 - Read source duration with `MediaMetadataRetriever` on an IO dispatcher. If a provider cannot expose duration, import remains possible and uses the scene-duration fallback.
 - Audio clips are placed on their own timeline track and extend the scene/project duration when their known source duration is longer.
 - Per-clip mix settings are persisted in the project: linear volume (0–200%), constant-power stereo pan (-100% left to +100% right), mute, fade-in and fade-out frame counts.
+- Each imported audio clip can be auditioned in an ExoPlayer dialog, seeking to the clip's resolved source position at the current timeline playhead and respecting its playback-rate setting.
 - Timeline controls edit volume, pan, mute and one-second fade presets. Edits participate in undo/redo and autosave.
 - `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling. Long-form work uses `mixChunk` in bounded blocks of at most ten seconds; the convenience whole-buffer helper is capped at 30 seconds to prevent accidental master-length allocations.
 - `AudioPcmDecoder` streams document-provider audio through Android `MediaExtractor` + `MediaCodec`, releases native resources in `finally`, checks cancellation, and delivers bounded Float PCM chunks instead of allocating a whole-track buffer.
@@ -16,7 +17,7 @@
 
 ## Important current limits
 
-This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet decode imported URI sources into PCM for the mixer, play all timeline audio tracks in sync during preview, resample differing source rates, encode/mux the mixed result into exported video, or perform EBU R128/ITU loudness measurement and normalization.
+The audition dialog plays one selected source clip; it is not yet a synchronized multi-track timeline monitor. This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet decode imported URI sources into PCM for the mixer, play all timeline audio tracks in sync during preview, resample differing source rates, encode/mux the mixed result into exported video, or perform EBU R128/ITU loudness measurement and normalization.
 
 The `targetLufs` and `duckingGroup` model fields are metadata only at this stage; no loudness normalizer or side-chain compressor is claimed. The PCM mixer expects stereo buffers already decoded and resampled to the requested output sample rate. Its limiter is a safety ceiling, not a mastering limiter.
 
