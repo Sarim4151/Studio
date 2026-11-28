@@ -1352,7 +1352,7 @@ private fun ProjectEditor(
             ) { Text(if (exportProgress == null) "Export MP4" else "Exporting…") }
             OutlinedButton(
                 onClick = {
-                    val preflight = VideoExportValidator.inspect(current)
+                    val preflight = VideoExportValidator.inspect(current, allowAudioTracks = true)
                     if (preflight.canExport) {
                         pendingSegmentProject = current
                         segmentFolderPicker.launch(null)
