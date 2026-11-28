@@ -1,16 +1,21 @@
 package com.sarim.studio
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +68,11 @@ import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.model.AssetRecord
+import com.sarim.studio.model.AssetType
+import com.sarim.studio.model.ArtworkMaskPoint
+import com.sarim.studio.model.ArtworkPartDefinition
+import com.sarim.studio.editor.ArtworkDecomposer
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
@@ -84,6 +99,8 @@ import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.plugins.PluginBrowserDialog
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -223,8 +240,9 @@ private fun ProjectEditor(
     var showDirector by remember { mutableStateOf(false) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
-    val renderer = remember { ProceduralGraphicRenderer() }
+    var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
+    val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
     val downloadManager = remember(context) { AssetDownloadManager(context) }
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -284,6 +302,24 @@ private fun ProjectEditor(
 
     fun addGraphic(element: GraphicElement) {
         updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
+    }
+
+    val artworkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                    assetStore.importUri(uri)
+                }.onSuccess { record ->
+                    if (record.type == AssetType.IMAGE) pendingArtworkAsset = record
+                    else Toast.makeText(context, "Choose an image asset", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Artwork import failed: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -839,6 +875,11 @@ private fun ProjectEditor(
                 }
             }
         }
+        if (activeRig != null) {
+            OutlinedButton(onClick = { artworkPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Text("＋ Decompose artwork · trace a part and bind it to a bone")
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
@@ -961,6 +1002,40 @@ private fun ProjectEditor(
         )
     }
 
+    pendingArtworkAsset?.let { artworkAsset ->
+        activeRig?.let { rig ->
+            ArtworkPartMaskDialog(
+                asset = artworkAsset,
+                rig = rig,
+                onDismiss = { pendingArtworkAsset = null },
+                onCreate = { partName, boneId, polygon ->
+                    runCatching {
+                        val part = ArtworkPartDefinition(
+                            name = partName,
+                            sourceAssetId = artworkAsset.id,
+                            textureRelativePath = artworkAsset.relativePath,
+                            assignedBoneId = boneId,
+                            zOrder = (rig.meshes.maxOfOrNull { it.zOrder } ?: -1) + 1,
+                            polygon = polygon,
+                        )
+                        val mesh = ArtworkDecomposer.createMesh(part)
+                        updateFirstScene { scene ->
+                            scene.copy(characterRigs = scene.characterRigs.map { existing ->
+                                if (existing.id == rig.id) existing.copy(
+                                    meshes = existing.meshes + mesh,
+                                    artworkParts = existing.artworkParts + part,
+                                ) else existing
+                            })
+                        }
+                        pendingArtworkAsset = null
+                    }.onFailure {
+                        Toast.makeText(context, it.message ?: "Could not create artwork part", Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+        }
+    }
+
     if (showPluginBrowser) {
         PluginBrowserDialog(onDismiss = { showPluginBrowser = false })
     }
@@ -1041,6 +1116,114 @@ private fun DirectorBriefDialog(
                     factualResearchRequired = research,
                 ))
             }) { Text("Save brief") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ArtworkPartMaskDialog(
+    asset: AssetRecord,
+    rig: CharacterRig,
+    onDismiss: () -> Unit,
+    onCreate: (String, String, List<ArtworkMaskPoint>) -> Unit,
+) {
+    val context = LocalContext.current
+    var bitmap by remember(asset.id) { mutableStateOf<Bitmap?>(null) }
+    var points by remember(asset.id) { mutableStateOf<List<ArtworkMaskPoint>>(emptyList()) }
+    var partName by remember(asset.id) { mutableStateOf("Artwork part") }
+    var boneId by remember(rig.id) { mutableStateOf(rig.bones.firstOrNull()?.id.orEmpty()) }
+    var loadError by remember(asset.id) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(bitmap) {
+        onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() }
+    }
+
+    LaunchedEffect(asset.id) {
+        val file = java.io.File(context.filesDir, "assets/${asset.relativePath}")
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1200) sample *= 2
+                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }) ?: error("Could not decode image")
+            }
+        }
+        loaded.onSuccess { bitmap = it }.onFailure { loadError = it.message ?: "Image could not be opened" }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Decompose artwork · ${asset.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tap around one visible part to trace its boundary. The polygon becomes a textured, bone-bound mesh. Repeat for other parts.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                val image = bitmap
+                if (image != null) {
+                    Box(
+                        Modifier.fillMaxWidth().background(Color(0xFF09090D), RoundedCornerShape(8.dp))
+                            .aspectRatio(image.width.toFloat() / image.height.toFloat()),
+                    ) {
+                        Image(
+                            bitmap = image.asImageBitmap(),
+                            contentDescription = "Source artwork",
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Canvas(
+                            Modifier.fillMaxSize().pointerInput(image, points) {
+                                detectTapGestures { tap ->
+                                    if (points.size < 500) points = points + ArtworkMaskPoint(
+                                        (tap.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        (tap.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                    )
+                                }
+                            },
+                        ) {
+                            if (points.size >= 2) {
+                                val path = Path().apply {
+                                    moveTo(points.first().x * size.width, points.first().y * size.height)
+                                    points.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                                    if (points.size >= 3) close()
+                                }
+                                drawPath(path, Color(0xFFFFC857), style = Stroke(width = 3f))
+                            }
+                            points.forEach { point ->
+                                drawCircle(Color(0xFFFFC857), radius = 5f,
+                                    center = Offset(point.x * size.width, point.y * size.height))
+                            }
+                        }
+                    }
+                } else {
+                    Text(loadError ?: "Loading artwork…", color = if (loadError != null) Color(0xFFFF8A80) else Color.Gray)
+                }
+                OutlinedTextField(value = partName, onValueChange = { partName = it },
+                    label = { Text("Part name") }, singleLine = true)
+                Text("Attach to bone", style = MaterialTheme.typography.labelSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(rig.bones, key = { it.id }) { bone ->
+                        if (bone.id == boneId) Button(onClick = { boneId = bone.id }) { Text(bone.name) }
+                        else OutlinedButton(onClick = { boneId = bone.id }) { Text(bone.name) }
+                    }
+                }
+                Text("${points.size} polygon points · 3 minimum", color = Color.Gray,
+                    style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { points = points.dropLast(1) }, enabled = points.isNotEmpty()) { Text("Undo point") }
+                    OutlinedButton(onClick = { points = emptyList() }, enabled = points.isNotEmpty()) { Text("Clear") }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(partName.trim(), boneId, points) },
+                enabled = bitmap != null && partName.isNotBlank() && boneId.isNotBlank() && points.size >= 3,
+            ) { Text("Create mesh part") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
     )

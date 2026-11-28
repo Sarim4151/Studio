@@ -21,6 +21,8 @@ class StudioPluginRegistryTest {
         assertNotNull(registry.inCategory(PluginCategory.AUDIO).singleOrNull())
         assertEquals("studio.character-animation",
             registry.supporting(PluginCapability.INVERSE_KINEMATICS).single().id)
+        assertEquals("studio.character-animation",
+            registry.supporting(PluginCapability.ARTWORK_DECOMPOSITION).single().id)
     }
 
     @Test fun missingPluginReturnsNull() {

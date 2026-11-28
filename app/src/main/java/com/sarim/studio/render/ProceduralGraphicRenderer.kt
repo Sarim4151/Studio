@@ -1,9 +1,14 @@
 package com.sarim.studio.render
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.util.LruCache
+import java.io.File
 import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
@@ -14,7 +19,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Deterministic Canvas renderer for graphics, particles and hierarchical 2D rigs. */
-class ProceduralGraphicRenderer {
+class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
+    private val textureCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         textAlign = Paint.Align.LEFT
@@ -95,7 +103,7 @@ class ProceduralGraphicRenderer {
 
     private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float, ikTargetOverride: Pair<Float, Float>?, meshEditMeshId: String?, meshEditSelectedVertex: Int?, meshVertexOverride: Pair<Int, Pair<Float, Float>>?) {
         if (!rig.visible) return
-        rig.meshes.filter { it.visible && it.opacity > 0f }.forEach { mesh ->
+        rig.meshes.sortedBy { it.zOrder }.filter { it.visible && it.opacity > 0f }.forEach { mesh ->
             drawMesh(canvas, mesh, rig, frame, width, height, ikTargetOverride, mesh.id == meshEditMeshId, meshEditSelectedVertex, meshVertexOverride)
         }
         val children = rig.bones.groupBy { it.parentId }
@@ -156,20 +164,57 @@ class ProceduralGraphicRenderer {
         } ?: mesh
         val points = CharacterMeshSkinner.skin(previewMesh, rig, frame, width, height, ikTargetOverride)
         if (points.isEmpty()) return
-        val path = Path()
-        mesh.triangleIndices.chunked(3).forEach { triangle ->
-            val a = points[triangle[0]]
-            val b = points[triangle[1]]
-            val c = points[triangle[2]]
-            path.moveTo(a.x * width, a.y * height)
-            path.lineTo(b.x * width, b.y * height)
-            path.lineTo(c.x * width, c.y * height)
-            path.close()
-        }
-        paint.color = mesh.colorArgb
-        paint.alpha = (mesh.opacity * 255f).toInt().coerceIn(0, 255)
+        val texture = mesh.textureRelativePath?.let(::loadTexture)
         paint.style = Paint.Style.FILL
-        canvas.drawPath(path, paint)
+        paint.isFilterBitmap = true
+        if (texture != null) {
+            paint.color = android.graphics.Color.WHITE
+            paint.alpha = (mesh.opacity * 255f).toInt().coerceIn(0, 255)
+            mesh.triangleIndices.chunked(3).forEach { triangle ->
+                val indices = triangle
+                val vertices = indices.map(mesh.vertices::get)
+                val a = points[indices[0]]
+                val b = points[indices[1]]
+                val c = points[indices[2]]
+                val source = floatArrayOf(
+                    vertices[0].textureU * texture.width, vertices[0].textureV * texture.height,
+                    vertices[1].textureU * texture.width, vertices[1].textureV * texture.height,
+                    vertices[2].textureU * texture.width, vertices[2].textureV * texture.height,
+                )
+                val destination = floatArrayOf(
+                    a.x * width, a.y * height,
+                    b.x * width, b.y * height,
+                    c.x * width, c.y * height,
+                )
+                val matrix = Matrix()
+                if (matrix.setPolyToPoly(source, 0, destination, 0, 3)) {
+                    val clip = Path().apply {
+                        moveTo(destination[0], destination[1])
+                        lineTo(destination[2], destination[3])
+                        lineTo(destination[4], destination[5])
+                        close()
+                    }
+                    val save = canvas.save()
+                    canvas.clipPath(clip)
+                    canvas.drawBitmap(texture, matrix, paint)
+                    canvas.restoreToCount(save)
+                }
+            }
+        } else {
+            val path = Path()
+            mesh.triangleIndices.chunked(3).forEach { triangle ->
+                val a = points[triangle[0]]
+                val b = points[triangle[1]]
+                val c = points[triangle[2]]
+                path.moveTo(a.x * width, a.y * height)
+                path.lineTo(b.x * width, b.y * height)
+                path.lineTo(c.x * width, c.y * height)
+                path.close()
+            }
+            paint.color = mesh.colorArgb
+            paint.alpha = (mesh.opacity * 255f).toInt().coerceIn(0, 255)
+            canvas.drawPath(path, paint)
+        }
         if (editMode) {
             mesh.vertices.forEachIndexed { index, vertex ->
                 val position = vertexOverride?.takeIf { it.first == index }?.second
@@ -185,6 +230,26 @@ class ProceduralGraphicRenderer {
                 canvas.drawCircle(vx, vy, if (index == selectedVertex) 9f else 6f, paint)
             }
         }
+    }
+
+    private fun loadTexture(relativePath: String): Bitmap? {
+        textureCache.get(relativePath)?.let { return it }
+        val root = assetRoot ?: return null
+        return runCatching {
+            val base = root.canonicalFile
+            val file = File(base, relativePath).canonicalFile
+            require(file.path.startsWith(base.path + File.separator) && file.isFile)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }) ?: return null
+            textureCache.put(relativePath, bitmap)
+            bitmap
+        }.getOrNull()
     }
 
     private fun random01(seed: Int, index: Int, channel: Int): Float {

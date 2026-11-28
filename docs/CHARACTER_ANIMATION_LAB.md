@@ -34,3 +34,7 @@ The editor now exposes vertex selection, bind-pose X/Y adjustment, vertex additi
 ### Mesh editing controls
 
 The Character Animation Lab includes bind-pose vertex selection and direct canvas dragging, numeric position controls, vertex add/remove, triangle creation/removal, per-vertex influence adjustment, and a radial weight-paint operation with distance falloff. Topology and weight edits are immutable project edits and therefore participate in undo/redo and autosave. The current editor exposes the starter right-arm mesh as the first editable mesh; generalized mesh selection and full artwork decomposition remain later work.
+
+### Artwork decomposition and textured meshes
+
+The editor now supports manual polygon tracing from imported images. Each traced part stores its source asset ID, normalized polygon, assigned bone, z-order, and linked mesh ID. Concave polygons are triangulated using ear clipping. The renderer maps source-image UVs onto the skinned triangle mesh and uses a bounded app-private texture cache. See `docs/ARTWORK_DECOMPOSITION.md` for the workflow and limitations.

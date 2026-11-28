@@ -45,6 +45,7 @@ data class CharacterRig(
     val bones: List<RigBone>,
     val ikConstraints: List<CharacterIKConstraint> = emptyList(),
     val meshes: List<CharacterMesh> = emptyList(),
+    val artworkParts: List<ArtworkPartDefinition> = emptyList(),
 ) {
     init {
         require(name.isNotBlank())
@@ -64,6 +65,17 @@ data class CharacterRig(
         }
         require(ikConstraints.map { it.id }.distinct().size == ikConstraints.size)
         require(meshes.map { it.id }.distinct().size == meshes.size) { "Mesh IDs must be unique" }
+        require(artworkParts.map { it.id }.distinct().size == artworkParts.size) { "Artwork part IDs must be unique" }
+        require(artworkParts.map { it.meshId }.distinct().size == artworkParts.size) { "Artwork part mesh IDs must be unique" }
+        artworkParts.forEach { part ->
+            require(part.assignedBoneId in byId) { "Artwork part references unknown bone: ${part.assignedBoneId}" }
+            val linkedMesh = meshes.firstOrNull { it.id == part.meshId }
+                ?: error("Artwork part mesh is missing: ${part.meshId}")
+            require(linkedMesh.textureRelativePath == part.textureRelativePath) {
+                "Artwork part texture path does not match its mesh"
+            }
+            require(linkedMesh.zOrder == part.zOrder) { "Artwork part z-order does not match its mesh" }
+        }
         meshes.forEach { mesh ->
             mesh.vertices.flatMap { it.influences }.forEach { influence ->
                 require(influence.boneId in byId) { "Mesh references unknown bone: ${influence.boneId}" }

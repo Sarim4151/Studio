@@ -24,7 +24,7 @@ enum class PluginCapability {
     PROCEDURAL_GRAPHICS, VECTOR_ARTWORK, PARTICLE_EFFECTS, TYPOGRAPHY,
     SKELETAL_ANIMATION, INVERSE_KINEMATICS, CAMERA_ANIMATION, THREE_D_SCENES,
     AUDIO_MIXING, AUDIO_PROCESSING, ASSET_DISCOVERY, AI_ASSISTANCE,
-    TIMELINE_EDITING, VIDEO_EXPORT,
+    TIMELINE_EDITING, VIDEO_EXPORT, ARTWORK_DECOMPOSITION, TEXTURED_MESHES,
 }
 
 enum class PluginMaturity { INTEGRATED, PLANNED }
@@ -75,9 +75,10 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                     PluginCategory.VISUALS, capabilities = setOf(PluginCapability.PARTICLE_EFFECTS,
                         PluginCapability.PROCEDURAL_GRAPHICS), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.character-animation", "Character Animation",
-                    "2D rigs, skeletal animation, inverse kinematics and reusable motion.",
+                    "2D rigs, skeletal animation, inverse kinematics, polygon artwork decomposition and textured meshes.",
                     PluginCategory.ANIMATION, capabilities = setOf(PluginCapability.SKELETAL_ANIMATION,
-                        PluginCapability.INVERSE_KINEMATICS), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
+                        PluginCapability.INVERSE_KINEMATICS, PluginCapability.ARTWORK_DECOMPOSITION,
+                        PluginCapability.TEXTURED_MESHES), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.camera-motion", "Camera Motion",
                     "Animated 2D/3D cameras, parallax, pans, zooms and shot presets.",
                     PluginCategory.ANIMATION, capabilities = setOf(PluginCapability.CAMERA_ANIMATION),
