@@ -37,7 +37,7 @@ object AutoMotionAssetPlanner {
                     asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                     isExplicitCc0(asset.licenseId)
             }
-            .distinctBy(RemoteAssetIdentity::key)
+            .distinctBy { it.downloadUrl }
             .map { asset -> asset to relevance(asset.title, brief) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
@@ -64,7 +64,4 @@ object AutoMotionAssetPlanner {
     private fun tokens(value: String): List<String> =
         value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
 
-    private object RemoteAssetIdentity {
-        fun key(asset: com.sarim.studio.data.RemoteAssetResult): String = asset.downloadUrl
-    }
 }
