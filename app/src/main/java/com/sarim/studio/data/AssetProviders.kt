@@ -452,7 +452,7 @@ class FreesoundProvider(private val apiKey: () -> String?) : AssetProvider {
                     provider = providerName,
                     previewUrl = preview,
                     downloadUrl = download,
-                    sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://freesound.org/",
+                    sourcePageUrl = "https://freesound.org/people/${encode(creator)}/sounds/$id/",
                     mimeType = "audio/mpeg",
                     creator = creator,
                     licenseId = "CC0-1.0",
