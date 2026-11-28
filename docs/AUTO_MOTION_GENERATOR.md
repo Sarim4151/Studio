@@ -19,7 +19,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - First reuses relevant explicitly CC0-licensed images already in the local asset library; optionally searches Openverse, Art Institute of Chicago, The Met and Cleveland Museum of Art for additional CC0 images, imports selected results with provenance, and places them as animated image layers.
 - Varies six composition patterns: focal rings, idea cards, node sequences, layered blocks, side-by-side comparisons and timelines.
 - Adds animated chapter progress indicators, shapes, connected lines, accent blocks and fade-through-black transitions.
-- Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
+- Adds deterministic ambient particle accents, subtle camera push/pan keyframes, and staggered moving accent elements distributed across the full scene duration so longer scenes do not become static after their opening animation.
 - Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
 - Saves a structured storyboard for each generated scene in the project’s Director Plan so later script/research automation can build on it.
@@ -32,7 +32,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 
 The template generator only uses the topic and key points supplied by the user. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". Online image search is optional and accepts only explicit CC0 results; if no relevant result is found, procedural graphics remain as the fallback. It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
 
-This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Research-backed script generation, citation review, TTS narration, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
+This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Its motion choreography currently uses staggered procedural accent elements rather than a full beat-synchronized motion-design engine. Research-backed script generation, citation review, TTS narration, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
 
 ## Device strategy
 

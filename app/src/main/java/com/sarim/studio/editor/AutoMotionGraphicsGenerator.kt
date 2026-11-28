@@ -348,6 +348,13 @@ object AutoMotionGraphicsGenerator {
                 }
             }
         }
+        // Keep visual movement alive throughout each scene instead of front-loading every entrance.
+        elements += AutoMotionChoreography.ambientAccents(
+            durationSeconds = durationSeconds,
+            primaryColor = palette.accent,
+            secondaryColor = palette.accent2,
+            phase = index,
+        )
         val fadeDuration = minOf(0.45f, durationSeconds * 0.12f).coerceAtLeast(0.12f)
         elements += GraphicElement(
             kind = GraphicElementKind.RECTANGLE,

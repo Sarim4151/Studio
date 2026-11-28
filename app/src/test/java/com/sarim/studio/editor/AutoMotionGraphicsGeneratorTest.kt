@@ -193,6 +193,30 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(generated, restored)
     }
 
+    @Test fun ambientChoreographySpreadsMotionAcrossTheWholeScene() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Orbital motion", durationSeconds = 90),
+        )
+        val scene = generated.scenes.first()
+        val accents = scene.graphics.filter {
+            it.kind == GraphicElementKind.ELLIPSE &&
+                it.width == 0.016f &&
+                it.height == 0.016f &&
+                it.text.isEmpty() &&
+                it.startSeconds >= 1.25f
+        }
+        assertTrue(accents.size >= 3)
+        assertTrue(accents.last().startSeconds > scene.durationFrames / 24f * 0.5f)
+        assertTrue(accents.all {
+            it.durationSeconds > 0f &&
+                it.startSeconds + it.durationSeconds <= scene.durationFrames / 24f + 0.001f &&
+                it.startX != it.endX &&
+                it.startAlpha == 0f &&
+                it.endAlpha > 0f
+        })
+    }
+
     @Test fun rejectsInvalidBriefs() {
         assertTrue(runCatching { AutoMotionBrief(" ", durationSeconds = 20) }.isFailure)
         assertTrue(runCatching { AutoMotionBrief("Topic", durationSeconds = 10) }.isFailure)
