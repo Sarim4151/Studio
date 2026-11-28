@@ -6,6 +6,19 @@ Studio does not depend on AI image generation. There is no Stable Diffusion, ima
 
 This is a product architecture decision, not merely a temporary optimization.
 
+## Current implementation
+
+- App-private asset catalogue and original-file storage.
+- SHA-256 checksum calculation and duplicate detection.
+- Creator, provider, source page, licence, attribution and restriction metadata.
+- Android system DownloadManager queue; downloads continue outside the editor process.
+- Completion recovery/import when the editor is reopened or the user checks downloads.
+- Online search UI for Wikimedia Commons and NASA's Image and Video Library.
+- Local file import using Android's document picker.
+- Procedural Canvas preview with editable circle and text elements.
+
+The online search and download components are an initial implementation. They still need cloud-build verification, real-provider tests, richer thumbnail previews, failure/retry UI, and a complete asset-library browser.
+
 ## Asset categories
 
 - Raster: JPEG, PNG, WebP, AVIF where supported.
@@ -18,15 +31,21 @@ This is a product architecture decision, not merely a temporary optimization.
 
 ## Provider integration
 
-Use provider APIs or explicitly permitted download mechanisms. Initial provider adapters to evaluate include NASA APIs, Wikimedia Commons, Openverse, Poly Haven, Kenney, Google Fonts and Freesound. Each provider must have its own adapter and terms/rate-limit notes; do not scrape sites or bypass access controls.
+Current adapters:
+- Wikimedia Commons API — image metadata, preview/download URL and available creator/licence/credit fields.
+- NASA Image and Video Library API — image metadata and media URL resolution. NASA items remain marked for terms review; do not assume every item is unrestricted.
 
-A search result is not automatically downloadable or cleared for every use. Before an asset is offered for production, capture the provider's available attribution/licence/creator/source information. Preserve unknown licence status as unknown rather than silently treating it as free for commercial use.
+Next providers to evaluate:
+- Openverse, Poly Haven, Kenney, Google Fonts and Freesound.
+Each provider must have its own adapter and terms/rate-limit notes; do not scrape sites or bypass access controls.
+
+A search result is not automatically downloadable or cleared for every use. Preserve unknown licence status as unknown rather than silently treating it as free for commercial use.
 
 ## Asset lifecycle
 
 1. Search provider catalogues and normalize result metadata.
-2. Show thumbnail/metadata and source link before acquisition.
-3. Queue downloads with pause/resume/retry where the provider and transport support it.
+2. Show metadata and source link before acquisition.
+3. Queue HTTPS downloads through Android DownloadManager.
 4. Verify completion, MIME type, file size and checksum.
 5. Store the original file in app-managed storage; do not load full assets into RAM just to catalogue them.
 6. Generate small thumbnails asynchronously.
@@ -51,7 +70,7 @@ Every imported/downloaded asset should retain:
 
 Procedural assets are editable instructions, not pre-rendered full-resolution bitmaps. Store primitive parameters, vector paths, text, colors, timing and animation curves in the project. Render at preview or export resolution only when needed.
 
-Initial primitives: rectangle, rounded rectangle, ellipse, line, path, text and image/video placement. Later additions: SVG paths, charts, scientific plots, particle emitters, masks, blend modes, gradients, shaders and 3D objects.
+Implemented primitives: rectangle, rounded rectangle, ellipse, line and text. The current editor exposes circle and text creation. Next additions: SVG paths, charts, scientific plots, particle emitters, masks, blend modes, gradients, shaders and 3D objects.
 
 Animation must be deterministic: a scene rendered at time t must produce the same output regardless of which frame was rendered before it. Use bounded caches and frame-at-a-time export.
 
