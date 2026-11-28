@@ -156,7 +156,7 @@ object SegmentedRenderCoordinator {
                     outputFile = audioFile,
                 )
                 val finalUri = Mp4AudioMuxer.mux(
-                    context, video.uri, Uri.fromFile(audioFile), finalOutputUri,
+                    context, videoFile, audioFile, finalOutputUri,
                 )
                 Mp4StitchResult(finalUri, video.totalFrames, video.framesPerSecond)
             } finally {
