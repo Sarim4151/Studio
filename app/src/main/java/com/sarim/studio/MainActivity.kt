@@ -94,6 +94,8 @@ import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.CharacterRigSampler
 import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
+import com.sarim.studio.editor.LocomotionAnimationGenerator
+import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
@@ -418,6 +420,21 @@ private fun ProjectEditor(
     val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
     val editableVertex = sampleArmMesh?.vertices?.getOrNull(selectedMeshVertex)
 
+    fun applyLocomotion(preset: RigMotionPreset) {
+        val rig = activeRig ?: return
+        runCatching {
+            LocomotionAnimationGenerator.applyCycle(
+                rig, startFrame = safeFrame.toInt(), cycleFrames = 24, repetitions = 2, preset = preset,
+            )
+        }.onSuccess { updated ->
+            updateFirstScene { scene ->
+                scene.copy(characterRigs = scene.characterRigs.map { if (it.id == rig.id) updated else it })
+            }
+        }.onFailure {
+            Toast.makeText(context, it.message ?: "Could not generate motion", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(sampleArmMesh?.vertices?.size, sampleArmMesh?.triangleIndices?.size) {
         val vertexCount = sampleArmMesh?.vertices?.size ?: 0
         if (vertexCount > 0) {
@@ -670,7 +687,19 @@ private fun ProjectEditor(
                 updateFirstScene { scene ->
                     scene.copy(characterRigs = scene.characterRigs + CharacterRig.humanoidPreset())
                 }
-            }) { Text("＋ Humanoid Rig") }
+            }) { Text("＋ Humanoid") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                updateFirstScene { scene ->
+                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.quadrupedPreset())
+                }
+            }) { Text("＋ Quadruped") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                updateFirstScene { scene ->
+                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.birdPreset())
+                }
+            }) { Text("＋ Bird") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                 updateFirstScene { scene ->
                     val rig = scene.characterRigs.firstOrNull() ?: CharacterRig.humanoidPreset()
@@ -687,6 +716,25 @@ private fun ProjectEditor(
                     scene.copy(characterRigs = rigs)
                 }
             }) { Text("Keyframe Wave") }
+            Text("Role-tagged rig presets", modifier = Modifier.align(Alignment.CenterVertically),
+                color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        }
+        if (activeRig != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                    Text("LOCOMOTION PRESETS", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    Text("Adds editable two-cycle keyframes at the current playhead. Uses semantic bone roles; untagged bones are left untouched.",
+                        color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.WALK) }) { Text("Walk") }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.RUN) }) { Text("Run") }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.FLIGHT) }) { Text("Flap") }
+                    }
+                }
+            }
         }
         if (activeRig != null && selectedBone != null) {
             Card(
@@ -738,7 +786,7 @@ private fun ProjectEditor(
                 }
             }
         } else {
-            Text("Add a Humanoid Rig to edit bone poses.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            Text("Add a rig preset to edit bone poses.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         }
         if (activeRig != null) {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
