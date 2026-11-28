@@ -1,0 +1,55 @@
+package com.sarim.studio.editor
+
+import com.sarim.studio.model.AnimatedProperty
+import com.sarim.studio.model.StudioScene
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineKeyframe
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class TimelineEditorTest {
+    private fun scene(): StudioScene {
+        val clip = TimelineClip(layerId = "layer-1", startFrame = 10, durationFrames = 60)
+        return StudioScene(
+            title = "Scene",
+            tracks = listOf(TimelineTrack(id = "track-1", name = "Video", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))),
+        )
+    }
+
+    @Test fun moveAndTrimClipRespectFrameBounds() {
+        val original = scene()
+        val clip = original.tracks.first().clips.first()
+        val moved = TimelineEditor.moveClip(original, "track-1", clip.id, -5)
+        val trimmed = TimelineEditor.trimClip(moved, "track-1", clip.id, 0)
+        assertEquals(0, trimmed.tracks.first().clips.first().startFrame)
+        assertEquals(1, trimmed.tracks.first().clips.first().durationFrames)
+        assertEquals(10, original.tracks.first().clips.first().startFrame)
+    }
+
+    @Test fun settingKeyframeReplacesSamePropertyAtFrame() {
+        val original = scene()
+        val clip = original.tracks.first().clips.first()
+        val withFirst = TimelineEditor.setKeyframe(original, "track-1", clip.id, 12, AnimatedProperty.OPACITY, 0.5f)
+        val updated = TimelineEditor.setKeyframe(withFirst, "track-1", clip.id, 12, AnimatedProperty.OPACITY, 1f)
+        val frames = updated.tracks.first().clips.first().keyframes
+        assertEquals(1, frames.size)
+        assertEquals(1f, frames.single().value)
+    }
+
+    @Test fun keyframeRejectsNonFiniteValues() {
+        val original = scene()
+        val clip = original.tracks.first().clips.first()
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.setKeyframe(original, "track-1", clip.id, 1, AnimatedProperty.OPACITY, Float.NaN)
+        }
+    }
+
+    @Test fun missingClipFailsClearly() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.moveClip(scene(), "track-1", "missing", 0)
+        }
+    }
+}
