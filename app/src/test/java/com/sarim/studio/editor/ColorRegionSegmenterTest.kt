@@ -30,8 +30,14 @@ class ColorRegionSegmenterTest {
         for (x in 1..4) pixels[4 * width + x] = foreground
 
         val result = ColorRegionSegmenter.selectRegion(width, height, pixels, 1, 1, tolerance = 0)
-        assertEquals(12, result.selectedPixelCount)
+        assertEquals(10, result.selectedPixelCount)
         assertTrue(result.polygon.size >= 5)
+        val area = result.polygon.indices.sumOf { index ->
+            val a = result.polygon[index]
+            val b = result.polygon[(index + 1) % result.polygon.size]
+            a.x.toDouble() * b.y - b.x.toDouble() * a.y
+        } * 0.5
+        assertEquals(10.0 / 36.0, kotlin.math.abs(area), 0.0001)
         ArtworkDecomposer.validatePolygon(result.polygon)
     }
 
