@@ -22,7 +22,7 @@ object LocomotionAnimationGenerator {
         require(startFrame >= 0)
         require(cycleFrames >= 8 && cycleFrames % 8 == 0)
         require(repetitions in 1..20)
-        val endFrame = startFrame + cycleFrames * repetitions
+        require(startFrame <= Int.MAX_VALUE - cycleFrames * repetitions)\n        val endFrame = startFrame + cycleFrames * repetitions
         val animated = rig.bones.map { bone ->
             if (bone.role == RigBoneRole.OTHER) bone
             else {
@@ -83,11 +83,11 @@ object LocomotionAnimationGenerator {
             RigBoneRole.LEFT_LEG_UPPER, RigBoneRole.LEFT_LEG_LOWER,
             RigBoneRole.LEFT_FRONT_UPPER, RigBoneRole.LEFT_FRONT_LOWER,
             RigBoneRole.RIGHT_HIND_UPPER, RigBoneRole.RIGHT_HIND_LOWER,
-            RigBoneRole.LEFT_ARM_UPPER, RigBoneRole.LEFT_ARM_LOWER -> 0.0
+            RigBoneRole.RIGHT_ARM_UPPER, RigBoneRole.RIGHT_ARM_LOWER -> 0.0
             RigBoneRole.RIGHT_LEG_UPPER, RigBoneRole.RIGHT_LEG_LOWER,
             RigBoneRole.RIGHT_FRONT_UPPER, RigBoneRole.RIGHT_FRONT_LOWER,
             RigBoneRole.LEFT_HIND_UPPER, RigBoneRole.LEFT_HIND_LOWER,
-            RigBoneRole.RIGHT_ARM_UPPER, RigBoneRole.RIGHT_ARM_LOWER -> PI
+            RigBoneRole.LEFT_ARM_UPPER, RigBoneRole.LEFT_ARM_LOWER -> PI
             else -> 0.0
         }
         val angle = phase + side
