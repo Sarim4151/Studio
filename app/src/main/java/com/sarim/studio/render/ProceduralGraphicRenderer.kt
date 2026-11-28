@@ -14,6 +14,10 @@ import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
+import com.sarim.studio.model.FrameDrawingTrack
+import com.sarim.studio.model.DrawingFrame
+import com.sarim.studio.model.DrawingStroke
+import com.sarim.studio.editor.FrameDrawingEditor
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -34,6 +38,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas: Canvas, elements: List<GraphicElement>, width: Int, height: Int, timeSeconds: Float,
         particleEmitters: List<ParticleEmitter> = emptyList(),
         characterRigs: List<CharacterRig> = emptyList(),
+        drawingTracks: List<FrameDrawingTrack> = emptyList(),
         frame: Float = timeSeconds * 24f,
         ikTargetOverride: Pair<Float, Float>? = null,
         meshEditMeshId: String? = null,
@@ -46,7 +51,54 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         elements.forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
+        drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
         characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
+    }
+
+    private fun drawFrameDrawings(
+        canvas: Canvas,
+        track: FrameDrawingTrack,
+        frame: Int,
+        width: Int,
+        height: Int,
+    ) {
+        if (!track.visible || track.opacity <= 0f) return
+        val sample = FrameDrawingEditor.sample(track, frame)
+        val baseWidth = minOf(width, height).toFloat()
+        fun drawFrame(drawing: DrawingFrame?, alphaScale: Float) {
+            drawing ?: return
+            drawing.strokes.forEach { stroke ->
+                drawDrawingStroke(canvas, stroke, baseWidth, track.opacity * alphaScale)
+            }
+        }
+        if (track.onionSkinEnabled) {
+            drawFrame(sample.previous, 0.16f)
+            drawFrame(sample.next, 0.22f)
+        }
+        drawFrame(sample.current, 1f)
+    }
+
+    private fun drawDrawingStroke(canvas: Canvas, stroke: DrawingStroke, baseWidth: Float, trackOpacity: Float) {
+        if (stroke.points.isEmpty() || trackOpacity <= 0f) return
+        paint.color = stroke.colorArgb
+        paint.alpha = (stroke.opacity * trackOpacity * 255f).toInt().coerceIn(0, 255)
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeWidth = (stroke.width * baseWidth).coerceAtLeast(1f)
+        val path = Path()
+        val first = stroke.points.first()
+        path.moveTo(first.x, first.y)
+        stroke.points.drop(1).forEach { path.lineTo(it.x, it.y) }
+        if (stroke.points.size == 1) {
+            canvas.drawCircle(first.x * canvas.width, first.y * canvas.height, paint.strokeWidth * 0.5f, paint)
+        } else {
+            val normalizedPath = Path().apply {
+                moveTo(first.x * canvas.width, first.y * canvas.height)
+                stroke.points.drop(1).forEach { lineTo(it.x * canvas.width, it.y * canvas.height) }
+            }
+            canvas.drawPath(normalizedPath, paint)
+        }
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
