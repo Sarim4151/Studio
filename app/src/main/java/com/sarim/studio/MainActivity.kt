@@ -565,8 +565,7 @@ private fun ProjectEditor(
         } else {
             Text("Add a Humanoid Rig to edit bone poses.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            if (activeRig != null) {
+        if (activeRig != null) {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
                         Text("TWO-BONE IK", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
@@ -602,7 +601,8 @@ private fun ProjectEditor(
                         }
                     }
                 }
-            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
