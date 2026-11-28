@@ -83,6 +83,7 @@ object TimelineEditor {
         val trackIndex = scene.tracks.indexOfFirst { it.id == trackId }
         require(trackIndex >= 0) { "Track not found" }
         val track = scene.tracks[trackIndex]
+        require(!track.locked) { "Track is locked" }
         require(track.clips.any { it.id == clipId }) { "Clip not found" }
         val updatedTrack = track.copy(clips = track.clips.map { if (it.id == clipId) update(it) else it })
         return scene.copy(tracks = scene.tracks.toMutableList().also { it[trackIndex] = updatedTrack })
