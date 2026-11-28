@@ -92,7 +92,7 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                     PluginCategory.AUDIO, capabilities = setOf(PluginCapability.AUDIO_MIXING,
                         PluginCapability.AUDIO_PROCESSING), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.video-export", "Video Export",
-                    "Render procedural scenes to H.264 MP4 and produce resumable scene-aware segments with verified stream-copy stitching; timeline clip compositing and audio muxing are still in progress.",
+                    "Render procedural scenes to H.264 MP4, produce resumable scene-aware segments, and mux a continuous AAC soundtrack from audio clips; full timeline clip compositing and seam inspection are still in progress.",
                     PluginCategory.WORKFLOW, capabilities = setOf(PluginCapability.VIDEO_EXPORT),
                     maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.ai-assistant", "AI Production Assistant",
