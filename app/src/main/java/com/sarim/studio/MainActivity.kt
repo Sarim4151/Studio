@@ -1469,6 +1469,17 @@ private fun ProjectEditor(
                                                     valueRange = -1f..1f,
                                                     enabled = !track.locked,
                                                 )
+                                                Text("Playback speed · ${"%.2f".format(clip.playbackRate)}×", style = MaterialTheme.typography.labelSmall)
+                                                Slider(
+                                                    value = clip.playbackRate,
+                                                    onValueChange = { rate ->
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setPlaybackRate(target, track.id, clip.id, rate)
+                                                        }
+                                                    },
+                                                    valueRange = 0.5f..2f,
+                                                    enabled = !track.locked,
+                                                )
                                                 Text("Fade in · ${clip.audioMix.fadeInFrames} frames", style = MaterialTheme.typography.labelSmall)
                                                 Slider(
                                                     value = clip.audioMix.fadeInFrames.toFloat(),
