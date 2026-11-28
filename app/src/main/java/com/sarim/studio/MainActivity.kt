@@ -110,6 +110,7 @@ import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.CharacterRigSampler
 import com.sarim.studio.render.CameraSampler
+import com.sarim.studio.render.CameraPose
 import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
@@ -673,6 +674,7 @@ private fun ProjectEditor(
                             characterRigs = firstScene?.characterRigs.orEmpty(),
                             drawingTracks = firstScene?.drawingTracks.orEmpty(),
                             camera = sceneCamera,
+                            cameraOverride = CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft),
                             effects = firstScene?.effects.orEmpty(),
                             frame = safeFrame,
                             width = size.width.toInt(),
