@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.AtomicFile
 import com.sarim.studio.model.RenderCheckpoint
+import com.sarim.studio.audio.AudioProjectResolver
+import com.sarim.studio.audio.AacAudioExporter
 import com.sarim.studio.model.RenderSegment
 import com.sarim.studio.model.RenderSegmentStatus
 import com.sarim.studio.model.SegmentedRenderManifest
@@ -45,7 +47,7 @@ object SegmentedRenderCoordinator {
         targetSegmentFrames: Int = 5 * 60 * project.framesPerSecond,
         onProgress: (completedSegments: Int, totalSegments: Int, segmentFrame: Int, segmentFrames: Int) -> Unit = { _, _, _, _ -> },
     ): SegmentedRenderResult = withContext(Dispatchers.IO) {
-        val preflight = VideoExportValidator.inspect(project)
+        val preflight = VideoExportValidator.inspect(project, allowAudioTracks = true)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         require(targetSegmentFrames > 0)
         val fingerprint = fingerprint(project)
@@ -101,6 +103,7 @@ object SegmentedRenderCoordinator {
             try {
                 Mp4VideoExporter.exportSegment(
                     context, project, segment.startFrame, segment.endFrameExclusive, outputUri,
+                    allowAudioTracks = true,
                 ) { completed, total ->
                     onProgress(index, manifest.segments.size, completed, total)
                 }
@@ -131,7 +134,39 @@ object SegmentedRenderCoordinator {
         val inputs = manifest.segments.map { segment ->
             Mp4SegmentInput(Uri.parse(segment.outputUri), segment.frameCount, project.framesPerSecond)
         }
-        val stitched = Mp4SegmentStitcher.stitch(context, inputs, finalOutputUri)
+        val hasAudibleAudio = project.scenes.any { scene ->
+            scene.tracks.any { track ->
+                track.kind == com.sarim.studio.model.TimelineTrackKind.AUDIO && !track.muted &&
+                    track.clips.any { clip -> !clip.sourceUri.isNullOrBlank() && clip.visible && !clip.audioMix.muted &&
+                        scene.layers.none { it.id == clip.layerId && !it.visible } }
+            }
+        }
+        val stitched = if (hasAudibleAudio) {
+            val videoFile = File(context.cacheDir, "studio-video-${manifest.planId}.mp4")
+            val audioFile = File(context.cacheDir, "studio-audio-${manifest.planId}.m4a")
+            runCatching { videoFile.delete() }
+            runCatching { audioFile.delete() }
+            try {
+                val video = Mp4SegmentStitcher.stitch(context, inputs, Uri.fromFile(videoFile))
+                val audioClips = AudioProjectResolver.prepare(context, project, sampleRate = 48_000)
+                AacAudioExporter.export(
+                    context, audioClips, sampleRate = 48_000,
+                    framesPerSecond = project.framesPerSecond,
+                    totalFrames = preflight.totalFrames,
+                    outputFile = audioFile,
+                )
+                val finalUri = Mp4AudioMuxer.mux(
+                    context, video.uri, Uri.fromFile(audioFile), finalOutputUri,
+                )
+                Mp4StitchResult(finalUri, video.totalFrames, video.framesPerSecond)
+            } finally {
+                runCatching { videoFile.delete() }
+                runCatching { audioFile.delete() }
+                AudioProjectResolver.clearCache(context)
+            }
+        } else {
+            Mp4SegmentStitcher.stitch(context, inputs, finalOutputUri)
+        }
         require(validateVideo(context, stitched.uri, project.width, project.height,
             stitched.totalFrames, stitched.framesPerSecond)) {
             "Final stitched MP4 failed validation"
