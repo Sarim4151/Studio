@@ -187,6 +187,7 @@ object Mp4VideoExporter {
                 renderer.render(
                     canvas = canvas,
                     elements = scene.graphics,
+                    images = scene.images,
                     width = width,
                     height = height,
                     timeSeconds = localFrame.toFloat() / fps,
