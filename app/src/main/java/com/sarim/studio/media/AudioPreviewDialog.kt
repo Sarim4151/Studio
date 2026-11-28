@@ -29,7 +29,7 @@ fun AudioPreviewDialog(
     val player = remember(uri, initialPositionMs, playbackRate, volume) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
-            volume = volume.coerceIn(0f, 1f)
+            this.volume = volume.coerceIn(0f, 1f)
             prepare()
             seekTo(initialPositionMs.coerceAtLeast(0L))
             playbackParameters = androidx.media3.common.PlaybackParameters(
