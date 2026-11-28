@@ -29,7 +29,9 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(result.scenes.all { scene ->
             scene.graphics.isNotEmpty() &&
                 scene.layers.isNotEmpty() &&
-                scene.tracks.any { it.kind == TimelineTrackKind.VECTOR }
+                scene.tracks.any { track -> track.kind == TimelineTrackKind.VECTOR &&
+                    track.clips.single().durationFrames == scene.durationFrames } &&
+                scene.particleEmitters.isNotEmpty() && scene.camera.keyframes.size == 2
         })
         assertTrue(result.scenes.any { scene ->
             scene.graphics.any { it.kind == GraphicElementKind.TEXT && it.text.contains("Warm") }
