@@ -5,7 +5,7 @@ object Yuv420Converter {
     enum class Layout { PLANAR, SEMI_PLANAR }
 
     fun convert(argb: IntArray, width: Int, height: Int, layout: Layout): ByteArray {
-        require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
+        require(width > 0 && height > 0 && width <= Int.MAX_VALUE / height && width % 2 == 0 && height % 2 == 0) { "YUV420 width and height must be positive, even and safe" }
         require(argb.size == width * height)
         val ySize = width * height
         val chromaSize = ySize / 4
