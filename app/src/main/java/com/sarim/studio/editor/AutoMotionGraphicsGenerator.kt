@@ -247,6 +247,28 @@ object AutoMotionGraphicsGenerator {
             palette.accent, delay = 0.6f, seconds = 0.9f, filled = false)
         text("${(index + 1).toString().padStart(2, '0')} / ${total.toString().padStart(2, '0')}",
             0.79f, 0.86f, 0.014f, palette.muted, 0.65f)
+        when (preset) {
+            AutoMotionPreset.SOCIAL_PROMO -> {
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.58f, 0.42f, 0.30f, 0.16f,
+                    palette.accent, delay = 0.42f, seconds = 0.75f, radius = 0.035f)
+                text(if (closing) "EXPLORE MORE" else "DISCOVER", 0.62f, 0.49f, 0.018f,
+                    palette.background, 0.72f)
+            }
+            AutoMotionPreset.KINETIC_TYPE -> {
+                text(headline.uppercase(), 0.56f, 0.43f, 0.034f, palette.accent, 0.48f)
+                shape(GraphicElementKind.LINE, 0.56f, 0.68f, 0.30f, 0f,
+                    palette.accent2, delay = 0.68f, seconds = 1.0f, filled = false)
+            }
+            AutoMotionPreset.INFOGRAPHIC -> {
+                for (bar in 0..3) {
+                    shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.60f, 0.40f + bar * 0.065f,
+                        0.16f + bar * 0.045f, 0.025f,
+                        if (bar % 2 == 0) palette.accent else palette.accent2,
+                        delay = 0.35f + bar * 0.12f, seconds = 0.7f, radius = 0.012f)
+                }
+            }
+            AutoMotionPreset.EXPLAINER -> Unit
+        }
         // A distinct layout rhythm keeps generated chapters from feeling like repeated title cards.
         when (index % 6) {
             1 -> {
