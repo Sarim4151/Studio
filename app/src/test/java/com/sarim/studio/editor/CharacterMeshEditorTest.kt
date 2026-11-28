@@ -39,6 +39,21 @@ class CharacterMeshEditorTest {
         assertEquals(1f, updated.vertices[0].influences.sumOf { it.weight.toDouble() }.toFloat(), 0.0001f)
     }
 
+    @Test fun addsAndRemovesTrianglesWithTopologyValidation() {
+        val triangle = CharacterMeshEditor.addTriangle(mesh(), 0, 1, 3)
+        assertEquals(3, triangle.triangleIndices.size / 3)
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterMeshEditor.addTriangle(triangle, 1, 0, 3)
+        }
+        val removed = CharacterMeshEditor.removeTriangle(triangle, 2)
+        assertEquals(2, removed.triangleIndices.size / 3)
+        assertThrows(IllegalArgumentException::class.java) {
+            CharacterMeshEditor.removeTriangle(
+                CharacterMeshEditor.removeTriangle(removed, 0), 0
+            )
+        }
+    }
+
     @Test fun rejectsRemovingLastInfluenceAndOutOfRangeVertex() {
         assertThrows(IllegalArgumentException::class.java) {
             CharacterMeshEditor.setInfluences(mesh(), 0, emptyList())

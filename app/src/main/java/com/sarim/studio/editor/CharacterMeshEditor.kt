@@ -30,6 +30,22 @@ object CharacterMeshEditor {
         return mesh.copy(vertices = vertices, triangleIndices = triangles)
     }
 
+    fun addTriangle(mesh: CharacterMesh, a: Int, b: Int, c: Int): CharacterMesh {
+        require(a in mesh.vertices.indices && b in mesh.vertices.indices && c in mesh.vertices.indices)
+        require(a != b && b != c && a != c) { "A triangle needs three distinct vertices" }
+        require(mesh.triangleIndices.size / 3 < 10_000) { "Triangle limit reached" }
+        val candidate = setOf(a, b, c)
+        require(mesh.triangleIndices.chunked(3).none { it.toSet() == candidate }) { "Triangle already exists" }
+        return mesh.copy(triangleIndices = mesh.triangleIndices + listOf(a, b, c))
+    }
+
+    fun removeTriangle(mesh: CharacterMesh, triangleIndex: Int): CharacterMesh {
+        val triangles = mesh.triangleIndices.chunked(3)
+        require(triangleIndex in triangles.indices)
+        require(triangles.size > 1) { "A mesh must retain at least one triangle" }
+        return mesh.copy(triangleIndices = triangles.filterIndexed { index, _ -> index != triangleIndex }.flatten())
+    }
+
     fun setInfluences(mesh: CharacterMesh, vertexIndex: Int, influences: List<BoneInfluence>): CharacterMesh {
         require(vertexIndex in mesh.vertices.indices)
         val normalized = normalizeInfluences(influences)

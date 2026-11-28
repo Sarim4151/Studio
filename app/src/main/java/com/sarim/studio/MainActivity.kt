@@ -206,6 +206,10 @@ private fun ProjectEditor(
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
     var selectedMeshVertex by remember(project.id) { mutableStateOf(0) }
+    var triangleA by remember(project.id) { mutableStateOf(0) }
+    var triangleB by remember(project.id) { mutableStateOf(1) }
+    var triangleC by remember(project.id) { mutableStateOf(2) }
+    var selectedMeshTriangle by remember(project.id) { mutableStateOf(0) }
     var meshVertexX by remember(project.id) { mutableStateOf(0.5f) }
     var meshVertexY by remember(project.id) { mutableStateOf(0.5f) }
     var meshWeightBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
@@ -699,6 +703,29 @@ private fun ProjectEditor(
                             }
                         }
                         if (editableVertex != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                OutlinedButton(onClick = { triangleA = (triangleA + 1) % sampleArmMesh.vertices.size }) { Text("A · V$triangleA") }
+                                OutlinedButton(onClick = { triangleB = (triangleB + 1) % sampleArmMesh.vertices.size }) { Text("B · V$triangleB") }
+                                OutlinedButton(onClick = { triangleC = (triangleC + 1) % sampleArmMesh.vertices.size }) { Text("C · V$triangleC") }
+                                Button(onClick = {
+                                    editActiveMesh { CharacterMeshEditor.addTriangle(it, triangleA, triangleB, triangleC) }
+                                    selectedMeshTriangle = sampleArmMesh.triangleIndices.size / 3
+                                }) { Text("＋ Triangle") }
+                            }
+                            Text("Triangle topology · ${sampleArmMesh.triangleIndices.size / 3} faces", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                items(sampleArmMesh.triangleIndices.size / 3) { index ->
+                                    if (index == selectedMeshTriangle) Button(onClick = { selectedMeshTriangle = index }) { Text("T$index") }
+                                    else OutlinedButton(onClick = { selectedMeshTriangle = index }) { Text("T$index") }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    editActiveMesh { CharacterMeshEditor.removeTriangle(it, selectedMeshTriangle) }
+                                    selectedMeshTriangle = (selectedMeshTriangle - 1).coerceAtLeast(0)
+                                },
+                                enabled = sampleArmMesh.triangleIndices.size / 3 > 1,
+                            ) { Text("Delete selected triangle") }
                             Text("Vertex $selectedMeshVertex · X ${"%.3f".format(meshVertexX)} · Y ${"%.3f".format(meshVertexY)}",
                                 style = MaterialTheme.typography.labelSmall)
                             Text("Horizontal position", style = MaterialTheme.typography.labelSmall)
