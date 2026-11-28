@@ -24,18 +24,27 @@ import kotlin.math.ceil
 enum class AutoMotionStyle { MIDNIGHT, NEON, EDITORIAL, SCIENCE }
 enum class AutoMotionPreset { EXPLAINER, SOCIAL_PROMO, INFOGRAPHIC, KINETIC_TYPE }
 
+data class AutoMotionDataPoint(val label: String, val value: Float) {
+    init {
+        require(label.isNotBlank() && label.length <= 24)
+        require(value.isFinite() && value >= 0f)
+    }
+}
+
 data class AutoMotionBrief(
     val topic: String,
     val keyPoints: List<String> = emptyList(),
     val durationSeconds: Int = 60,
     val style: AutoMotionStyle = AutoMotionStyle.MIDNIGHT,
     val preset: AutoMotionPreset = AutoMotionPreset.EXPLAINER,
+    val dataPoints: List<AutoMotionDataPoint> = emptyList(),
 ) {
     init {
         require(topic.isNotBlank()) { "Enter a topic" }
         require(durationSeconds in 15..7200) { "Duration must be 15 seconds to 2 hours" }
         require(keyPoints.size <= 24) { "Use no more than 24 key points" }
         require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
+        require(dataPoints.size <= 8) { "Use no more than eight chart data points" }
     }
 }
 
@@ -105,6 +114,7 @@ object AutoMotionGraphicsGenerator {
                 headline = point,
                 topic = brief.topic.trim(),
                 preset = brief.preset,
+                dataPoints = brief.dataPoints,
                 durationFrames = frames,
                 palette = palette,
                 opening = isOpening,
@@ -125,7 +135,8 @@ object AutoMotionGraphicsGenerator {
                 shots = listOf(
                     StoryboardShot(
                         description = "Animated typography, vector composition and subtle motion accents",
-                        visualElements = listOf("Kinetic typography", "Procedural vector shapes", "Ambient particles"),
+                        visualElements = listOf("Kinetic typography", "Procedural vector shapes", "Ambient particles") +
+                            if (brief.dataPoints.isNotEmpty()) listOf("User-supplied data chart") else emptyList(),
                         cameraDirection = "Slow push-in with gentle lateral drift",
                         durationSeconds = scene.durationFrames.toFloat() / fps,
                         transitionToNext = if (sceneIndex == scenes.lastIndex) "End" else "Fade through black",
@@ -195,6 +206,7 @@ object AutoMotionGraphicsGenerator {
         headline: String,
         topic: String,
         preset: AutoMotionPreset,
+        dataPoints: List<AutoMotionDataPoint>,
         durationFrames: Int,
         palette: Palette,
         opening: Boolean,
@@ -263,11 +275,27 @@ object AutoMotionGraphicsGenerator {
                     palette.accent2, delay = 0.68f, seconds = 1.0f, filled = false)
             }
             AutoMotionPreset.INFOGRAPHIC -> {
-                for (bar in 0..3) {
-                    shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.60f, 0.40f + bar * 0.065f,
-                        0.16f + bar * 0.045f, 0.025f,
-                        if (bar % 2 == 0) palette.accent else palette.accent2,
-                        delay = 0.35f + bar * 0.12f, seconds = 0.7f, radius = 0.012f)
+                if (dataPoints.isNotEmpty()) {
+                    val maxValue = dataPoints.maxOf { it.value }.coerceAtLeast(0.001f)
+                    text("DATA / INPUT", 0.58f, 0.34f, 0.014f, palette.muted, 0.32f)
+                    dataPoints.forEachIndexed { bar, point ->
+                        val y = 0.405f + bar * 0.055f
+                        val ratio = (point.value / maxValue).coerceIn(0f, 1f)
+                        text(point.label, 0.58f, y - 0.018f, 0.012f, palette.foreground, 0.42f + bar * 0.08f)
+                        shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.68f, y, 0.20f, 0.018f,
+                            palette.muted, delay = 0.35f + bar * 0.08f, seconds = 0.01f, radius = 0.009f)
+                        shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.68f, y, 0.20f * ratio.coerceAtLeast(0.025f),
+                            0.018f, if (bar % 2 == 0) palette.accent else palette.accent2,
+                            fromX = 0.62f, fromY = y, delay = 0.5f + bar * 0.09f, seconds = 0.8f, radius = 0.009f)
+                        text("%.1f".format(point.value), 0.89f, y - 0.018f, 0.012f, palette.foreground, 0.55f + bar * 0.08f)
+                    }
+                } else {
+                    for (bar in 0..3) {
+                        shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.60f, 0.40f + bar * 0.065f,
+                            0.16f + bar * 0.045f, 0.025f,
+                            if (bar % 2 == 0) palette.accent else palette.accent2,
+                            delay = 0.35f + bar * 0.12f, seconds = 0.7f, radius = 0.012f)
+                    }
                 }
             }
             AutoMotionPreset.EXPLAINER -> Unit
