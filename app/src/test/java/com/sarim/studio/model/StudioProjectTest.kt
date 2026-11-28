@@ -55,6 +55,7 @@ class StudioProjectTest {
     fun sceneImageLayersPersistWithProvenanceAndAnimation() {
         val image = SceneImage(
             assetId = "asset-123",
+            layerId = "image-layer",
             textureRelativePath = "originals/abc123.jpg",
             x = 0.55f, y = 0.18f, width = 0.35f, height = 0.55f,
             startFrame = 12, endFrameExclusive = 120,
