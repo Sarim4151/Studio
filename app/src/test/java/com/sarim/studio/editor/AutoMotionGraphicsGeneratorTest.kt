@@ -5,6 +5,7 @@ import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.TimelineTrackKind
+import com.sarim.studio.media.VideoExportValidator
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +38,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(720, result.height)
         assertTrue(result.scenes.size >= 2)
         assertEquals(result.durationFrames, result.scenes.sumOf { it.durationFrames })
+        assertTrue(VideoExportValidator.inspect(result).canExport)
         val openingFades = result.scenes.first().graphics.takeLast(2)
         assertEquals(1f, openingFades.first().startAlpha, 0f)
         assertEquals(0f, openingFades.first().endAlpha, 0f)
@@ -99,6 +101,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(placements.all { it.assetId == asset.id && it.textureRelativePath == asset.relativePath })
         assertTrue(attached.scenes.any { scene -> scene.tracks.any { it.kind == com.sarim.studio.model.TimelineTrackKind.IMAGE } })
         assertEquals(generated.durationFrames, attached.durationFrames)
+        assertTrue(VideoExportValidator.inspect(attached).canExport)
     }
 
     @Test fun supportsDistinctAutomaticVideoFormats() {
