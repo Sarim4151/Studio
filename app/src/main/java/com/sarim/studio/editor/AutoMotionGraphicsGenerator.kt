@@ -19,12 +19,14 @@ import com.sarim.studio.model.TimelineTrackKind
 import kotlin.math.ceil
 
 enum class AutoMotionStyle { MIDNIGHT, NEON, EDITORIAL, SCIENCE }
+enum class AutoMotionPreset { EXPLAINER, SOCIAL_PROMO, INFOGRAPHIC, KINETIC_TYPE }
 
 data class AutoMotionBrief(
     val topic: String,
     val keyPoints: List<String> = emptyList(),
     val durationSeconds: Int = 60,
     val style: AutoMotionStyle = AutoMotionStyle.MIDNIGHT,
+    val preset: AutoMotionPreset = AutoMotionPreset.EXPLAINER,
 ) {
     init {
         require(topic.isNotBlank()) { "Enter a topic" }
@@ -45,10 +47,11 @@ object AutoMotionGraphicsGenerator {
         val palette = palette(brief.style)
         val fps = project.framesPerSecond.coerceIn(1, 240)
         val totalFrames = (brief.durationSeconds.toLong() * fps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val preferredSceneSeconds = when {
-            brief.durationSeconds <= 60 -> 8
-            brief.durationSeconds <= 300 -> 12
-            else -> 15
+        val preferredSceneSeconds = when (brief.preset) {
+            AutoMotionPreset.EXPLAINER -> if (brief.durationSeconds <= 60) 8 else 15
+            AutoMotionPreset.SOCIAL_PROMO -> 6
+            AutoMotionPreset.INFOGRAPHIC -> 12
+            AutoMotionPreset.KINETIC_TYPE -> 7
         }
         val sceneCount = ceil(brief.durationSeconds.toDouble() / preferredSceneSeconds)
             .toInt().coerceIn(2, 120)
@@ -71,10 +74,27 @@ object AutoMotionGraphicsGenerator {
                     "What to remember",
                 )[(index - 1).coerceAtLeast(0) % 4]
             }
-            val sceneTitle = when {
-                isOpening -> "Opening"
-                isClosing -> "Takeaway"
-                else -> "Chapter ${index.toString().padStart(2, '0')}"
+            val sceneTitle = when (brief.preset) {
+                AutoMotionPreset.EXPLAINER -> when {
+                    isOpening -> "Opening"
+                    isClosing -> "Takeaway"
+                    else -> "Chapter ${index.toString().padStart(2, '0')}"
+                }
+                AutoMotionPreset.SOCIAL_PROMO -> when {
+                    isOpening -> "Hook"
+                    isClosing -> "Call to action"
+                    else -> "Benefit ${index.toString().padStart(2, '0')}"
+                }
+                AutoMotionPreset.INFOGRAPHIC -> when {
+                    isOpening -> "Overview"
+                    isClosing -> "Summary"
+                    else -> "Infographic ${index.toString().padStart(2, '0')}"
+                }
+                AutoMotionPreset.KINETIC_TYPE -> when {
+                    isOpening -> "Title sequence"
+                    isClosing -> "Sign off"
+                    else -> "Type sequence ${index.toString().padStart(2, '0')}"
+                }
             }
             createScene(
                 index = index,
@@ -82,6 +102,7 @@ object AutoMotionGraphicsGenerator {
                 title = sceneTitle,
                 headline = point,
                 topic = brief.topic.trim(),
+                preset = brief.preset,
                 durationFrames = frames,
                 palette = palette,
                 opening = isOpening,
@@ -92,7 +113,7 @@ object AutoMotionGraphicsGenerator {
         val savedBrief = ProductionBrief(
             topic = brief.topic.trim(),
             targetDurationSeconds = brief.durationSeconds,
-            visualDirection = "${brief.style.name.lowercase()} motion graphics",
+            visualDirection = "${brief.preset.name.lowercase().replace('_', ' ')} · ${brief.style.name.lowercase()} motion graphics",
             factualResearchRequired = false,
         )
         val storyboard = scenes.map { scene ->
@@ -130,6 +151,7 @@ object AutoMotionGraphicsGenerator {
         title: String,
         headline: String,
         topic: String,
+        preset: AutoMotionPreset,
         durationFrames: Int,
         palette: Palette,
         opening: Boolean,
@@ -167,7 +189,13 @@ object AutoMotionGraphicsGenerator {
         shape(GraphicElementKind.RECTANGLE, 0.055f, 0.12f, 0.012f, 0.76f, palette.accent, fromX = 0.055f, fromY = 0.2f, delay = 0.05f, seconds = 0.8f)
         shape(GraphicElementKind.ELLIPSE, 0.78f, 0.12f, 0.38f, 0.38f, palette.accent2, fromX = 0.9f, fromY = 0.2f, delay = 0.12f, seconds = 1.2f)
         shape(GraphicElementKind.ELLIPSE, 0.86f, 0.22f, 0.22f, 0.22f, palette.background, fromX = 0.94f, fromY = 0.25f, delay = 0.2f, seconds = 1.0f)
-        text(if (opening) "MOTION STORY / INTRO" else if (closing) "END NOTE" else "IDEA ${(index).toString().padStart(2, '0')}  /  ${(total - 2).coerceAtLeast(1)}",
+        val sectionLabel = when (preset) {
+            AutoMotionPreset.EXPLAINER -> if (opening) "MOTION STORY / INTRO" else if (closing) "END NOTE" else "IDEA ${index.toString().padStart(2, '0')}"
+            AutoMotionPreset.SOCIAL_PROMO -> if (opening) "THE HOOK" else if (closing) "YOUR NEXT STEP" else "WHY IT MATTERS"
+            AutoMotionPreset.INFOGRAPHIC -> if (opening) "VISUAL OVERVIEW" else if (closing) "KEY TAKEAWAYS" else "INFOGRAPHIC BEAT"
+            AutoMotionPreset.KINETIC_TYPE -> if (opening) "TYPE / OPEN" else if (closing) "TYPE / CLOSE" else "TYPOGRAPHY STUDY"
+        }
+        text("$sectionLabel  /  ${(total - 2).coerceAtLeast(1)}",
             0.105f, 0.19f, 0.018f, palette.accent, 0.18f)
         val headlineSize = if (opening) 0.052f else 0.044f
         text(headline, 0.105f, 0.34f, headlineSize, palette.foreground, 0.35f)
