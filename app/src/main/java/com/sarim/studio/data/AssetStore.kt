@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -93,6 +95,84 @@ class AssetStore(context: Context) {
                 }
             }
         }
+
+    /** Downloads one provider result directly into the provenance catalogue with a strict byte cap. */
+    suspend fun importRemoteAsset(
+        asset: RemoteAssetResult,
+        maxBytes: Long = 15_000_000L,
+    ): AssetRecord = withContext(Dispatchers.IO) {
+        require(maxBytes in 1_000_000L..25_000_000L)
+        val remote = URL(asset.downloadUrl)
+        require(remote.protocol.equals("https", ignoreCase = true) && !remote.host.isNullOrBlank()) {
+            "Only HTTPS image assets are accepted"
+        }
+        require(asset.mimeType.startsWith("image/", ignoreCase = true)) { "Automatic asset import accepts images only" }
+        val connection = remote.openConnection() as HttpURLConnection
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 25_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (automatic motion graphics assets)")
+        connection.setRequestProperty("Accept", "image/*")
+        val temporary = File(originals, "${UUID.randomUUID()}.part")
+        try {
+            check(connection.responseCode in 200..299) { "Image provider returned HTTP ${connection.responseCode}" }
+            require(connection.url.protocol.equals("https", ignoreCase = true)) { "Image provider redirected to an insecure URL" }
+            val mimeType = connection.contentType?.substringBefore(';')?.trim()
+                ?.takeIf { it.startsWith("image/", ignoreCase = true) } ?: asset.mimeType
+            val extension = safeExtension(asset.title, mimeType)
+            val digest = MessageDigest.getInstance("SHA-256")
+            var byteCount = 0L
+            connection.inputStream.use { source ->
+                temporary.outputStream().buffered().use { target ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        byteCount += count
+                        require(byteCount <= maxBytes) { "Image exceeds the automatic import size limit" }
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(byteCount > 0L) { "Image provider returned an empty file" }
+            val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+            mutex.withLock {
+                val existing = readIndex().firstOrNull { it.sha256 == checksum }
+                if (existing != null) {
+                    temporary.delete()
+                    return@withLock existing
+                }
+                val destinationName = "$checksum.$extension"
+                val destination = File(originals, destinationName)
+                if (destination.exists()) temporary.delete()
+                else check(temporary.renameTo(destination)) { "Could not store downloaded image" }
+                val record = AssetRecord(
+                    id = UUID.randomUUID().toString(),
+                    title = asset.title,
+                    type = AssetType.IMAGE,
+                    mimeType = mimeType,
+                    relativePath = "originals/$destinationName",
+                    byteSize = byteCount,
+                    sha256 = checksum,
+                    sourceUrl = asset.sourcePageUrl,
+                    provider = asset.provider,
+                    creator = asset.creator,
+                    licenseId = asset.licenseId,
+                    licenseUrl = asset.licenseUrl,
+                    attribution = asset.attribution,
+                    restrictions = asset.restrictions,
+                )
+                writeIndex(readIndex() + record)
+                record
+            }
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun queryDisplayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
