@@ -1,6 +1,8 @@
 # Automatic Motion Graphics Generator
 
-The editor's **Auto-generate Motion Graphics Video** action creates an editable multi-scene project from a topic, optional user-supplied key points, target duration, and visual palette.
+The editor's **Auto-generate Motion Graphics Video** action creates an editable multi-scene project from a topic, optional user-supplied key points, target duration, video format, and visual palette.
+
+Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midnight, Neon, Editorial, and Science.
 
 ## Current behavior
 
