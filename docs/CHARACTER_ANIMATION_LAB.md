@@ -38,3 +38,19 @@ The Character Animation Lab includes bind-pose vertex selection and direct canva
 ### Artwork decomposition and textured meshes
 
 The editor now supports manual polygon tracing from imported images. Each traced part stores its source asset ID, normalized polygon, assigned bone, z-order, and linked mesh ID. Concave polygons are triangulated using ear clipping. The renderer maps source-image UVs onto the skinned triangle mesh and uses a bounded app-private texture cache. See `docs/ARTWORK_DECOMPOSITION.md` for the workflow and limitations.
+
+
+## Multi-species roles and locomotion presets
+
+`RigBone` now carries an optional serializable `RigBoneRole`. Existing projects decode missing roles as `OTHER`, so legacy rigs remain compatible. Roles can be assigned to selected bones in the Character Pose panel.
+
+Built-in starter rigs now include:
+- Humanoid: torso/head, paired arms and legs.
+- Quadruped: body/head, front and hind limb chains, and tail.
+- Bird: body/head, paired wings and legs.
+
+The Walk, Run and Flap controls insert editable rotation keyframes at the playhead. The generator uses role-specific phase offsets (including diagonal quadruped gait and counter-swinging human arms), preserves keys outside the generated time range, and leaves untagged bones untouched. It currently writes two 24-frame cycles; it does not yet create a reusable non-destructive motion clip or automatically adapt stride to arbitrary creature proportions.
+
+## Artwork selection update
+
+Artwork decomposition now includes an offline Magic Select assist. It flood-fills the colour-connected component around a tapped seed, traces its outer contour, and allows tolerance adjustment. It is useful for flat-colour illustrations but is not semantic AI segmentation; manual polygon tracing remains the fallback for textured, overlapping, or low-contrast art.
