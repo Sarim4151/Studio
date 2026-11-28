@@ -53,6 +53,11 @@ class TimelineMediaResolverTest {
         assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 24, 24).isEmpty())
     }
 
+    @Test fun ignoresProceduralVideoTrackClipsWithoutSourceUris() {
+        val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = null)
+        assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 1, 24).isEmpty())
+    }
+
     @Test fun rejectsInvalidFrameRate() {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineMediaResolver.activeVideoClips(sceneWith(TimelineClip(layerId = "layer")), 0, 0)
