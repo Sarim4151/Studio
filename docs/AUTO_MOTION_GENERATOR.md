@@ -2,7 +2,7 @@
 
 The editor's **Auto-generate Motion Graphics Video** action creates an editable multi-scene project from a topic, optional user-supplied key points, target duration, video format, and visual palette.
 
-Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midnight, Neon, Editorial, and Science.
+Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midnight, Neon, Editorial, and Science. The Infographic format accepts up to eight user-entered `label,value` rows and turns them into animated bar charts.
 
 ## Current behavior
 
