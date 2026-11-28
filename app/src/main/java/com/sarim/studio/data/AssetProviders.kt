@@ -2,16 +2,13 @@ package com.sarim.studio.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+@Serializable
 data class RemoteAssetResult(
     val id: String,
     val title: String,
@@ -97,6 +94,7 @@ class NasaImagesProvider : AssetProvider {
                             .firstOrNull { it.contains("~orig") && !it.endsWith(".json") }
                     }.getOrNull()
                 } ?: preview
+                val center = data["center"]?.jsonPrimitive?.content.orEmpty()
                 RemoteAssetResult(
                     id = id,
                     title = title,
@@ -105,10 +103,10 @@ class NasaImagesProvider : AssetProvider {
                     downloadUrl = originalUrl,
                     sourcePageUrl = "https://images.nasa.gov/details/$id",
                     mimeType = "image/*",
-                    creator = data["center"]?.jsonPrimitive?.content.orEmpty(),
+                    creator = center,
                     licenseId = "NASA-MEDIA-TERMS-REVIEW",
                     licenseUrl = "https://www.nasa.gov/nasa-brand-center/images-and-media/",
-                    attribution = "NASA / ${data["center"]?.jsonPrimitive?.content.orEmpty()}",
+                    attribution = "NASA / $center",
                     restrictions = "Review NASA media usage guidelines and any item-specific credit or endorsement restrictions before publication.",
                 )
             }.getOrNull()
