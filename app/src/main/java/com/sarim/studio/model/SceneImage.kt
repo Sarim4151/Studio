@@ -1,0 +1,43 @@
+package com.sarim.studio.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+enum class SceneImageFit { CONTAIN, COVER, STRETCH }
+
+/** A provenance-linked image layer composited by the scene renderer. Coordinates are normalized. */
+@Serializable
+data class SceneImage(
+    val id: String = UUID.randomUUID().toString(),
+    val assetId: String,
+    val textureRelativePath: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val startFrame: Int = 0,
+    val endFrameExclusive: Int,
+    val startX: Float = x,
+    val startY: Float = y + 0.025f,
+    val endX: Float = x,
+    val endY: Float = y,
+    val startScale: Float = 0.96f,
+    val endScale: Float = 1f,
+    val opacity: Float = 1f,
+    val rotationDegrees: Float = 0f,
+    val fit: SceneImageFit = SceneImageFit.CONTAIN,
+    val visible: Boolean = true,
+) {
+    init {
+        require(id.isNotBlank() && assetId.isNotBlank() && textureRelativePath.isNotBlank())
+        require(x.isFinite() && y.isFinite() && width.isFinite() && height.isFinite())
+        require(width > 0f && height > 0f && width <= 4f && height <= 4f)
+        require(startFrame >= 0 && endFrameExclusive > startFrame)
+        require(startX.isFinite() && startY.isFinite() && endX.isFinite() && endY.isFinite())
+        require(startScale.isFinite() && startScale in 0.01f..8f)
+        require(endScale.isFinite() && endScale in 0.01f..8f)
+        require(opacity.isFinite() && opacity in 0f..1f)
+        require(rotationDegrees.isFinite())
+    }
+}
