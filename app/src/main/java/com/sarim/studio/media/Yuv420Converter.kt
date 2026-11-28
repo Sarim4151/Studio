@@ -1,0 +1,47 @@
+package com.sarim.studio.media
+
+/** Converts ARGB pixels to 8-bit 4:2:0 YUV for Android H.264 encoders. */
+object Yuv420Converter {
+    enum class Layout { PLANAR, SEMI_PLANAR }
+
+    fun convert(argb: IntArray, width: Int, height: Int, layout: Layout): ByteArray {
+        require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
+        require(argb.size == width * height)
+        val ySize = width * height
+        val chromaSize = ySize / 4
+        val output = ByteArray(ySize + chromaSize * 2)
+        var chromaIndex = ySize
+        for (row in 0 until height) {
+            for (column in 0 until width) {
+                val pixel = argb[row * width + column]
+                val red = (pixel shr 16) and 0xff
+                val green = (pixel shr 8) and 0xff
+                val blue = pixel and 0xff
+                val y = ((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16
+                output[row * width + column] = y.coerceIn(0, 255).toByte()
+                if (row % 2 == 0 && column % 2 == 0) {
+                    val p1 = argb[row * width + column]
+                    val p2 = argb[row * width + column + 1]
+                    val p3 = argb[(row + 1) * width + column]
+                    val p4 = argb[(row + 1) * width + column + 1]
+                    val r = (((p1 shr 16) and 0xff) + ((p2 shr 16) and 0xff) +
+                        ((p3 shr 16) and 0xff) + ((p4 shr 16) and 0xff)) / 4
+                    val g = (((p1 shr 8) and 0xff) + ((p2 shr 8) and 0xff) +
+                        ((p3 shr 8) and 0xff) + ((p4 shr 8) and 0xff)) / 4
+                    val b = ((p1 and 0xff) + (p2 and 0xff) + (p3 and 0xff) + (p4 and 0xff)) / 4
+                    val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                    val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                    if (layout == Layout.PLANAR) {
+                        output[chromaIndex] = u.coerceIn(0, 255).toByte()
+                        output[chromaIndex + chromaSize] = v.coerceIn(0, 255).toByte()
+                        chromaIndex++
+                    } else {
+                        output[chromaIndex++] = u.coerceIn(0, 255).toByte()
+                        output[chromaIndex++] = v.coerceIn(0, 255).toByte()
+                    }
+                }
+            }
+        }
+        return output
+    }
+}
