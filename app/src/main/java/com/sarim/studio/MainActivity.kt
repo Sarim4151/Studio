@@ -1498,7 +1498,7 @@ private fun ProjectEditor(
                                                         val resolved = TimelineAudioResolver.activeAudioClips(scene, safeFrame.toInt(), current.framesPerSecond)
                                                             .firstOrNull { it.clip.id == clip.id }
                                                         val localFrame = (safeFrame.toInt() - clip.startFrame).coerceIn(0, clip.durationFrames)
-                                                        val fallbackSourceFrame = clip.sourceInFrame.toDouble() + localFrame * clip.playbackRate
+                                                        val fallbackSourceFrame = clip.sourceInFrame.toDouble() + localFrame.toDouble() * clip.playbackRate.toDouble()
                                                         val sourcePosition = resolved?.sourcePositionMs
                                                             ?: (fallbackSourceFrame * 1000.0 / current.framesPerSecond.coerceAtLeast(1)).toLong()
                                                         val previewVolume = if (clip.audioMix.muted || track.muted) 0f
