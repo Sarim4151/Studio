@@ -19,12 +19,15 @@ object AudioMixEngine {
         val interleavedStereo: FloatArray,
         val settings: AudioClipMixSettings = AudioClipMixSettings(),
         val trackMuted: Boolean = false,
+        /** Global source sample-frame index represented by the first frame in this PCM block. */
+        val sourceBufferStartSample: Int = 0,
     ) {
         init {
             require(startFrame >= 0)
             require(durationFrames > 0)
             require(startFrame <= Int.MAX_VALUE - durationFrames)
             require(sourceStartSample >= 0)
+            require(sourceBufferStartSample >= 0)
             require(interleavedStereo.size % 2 == 0)
             require(interleavedStereo.all(Float::isFinite))
         }
@@ -86,8 +89,10 @@ object AudioMixEngine {
             for (globalSample in overlapStart until overlapEnd) {
                 val localSample = globalSample - clipStart
                 val sourceSample = clip.sourceStartSample.toLong() + localSample
-                if (sourceSample > Int.MAX_VALUE / 2) break
-                val sourceIndex = sourceSample.toInt() * 2
+                if (sourceSample < clip.sourceBufferStartSample) continue
+                val blockSample = sourceSample - clip.sourceBufferStartSample
+                if (blockSample > Int.MAX_VALUE / 2) break
+                val sourceIndex = blockSample.toInt() * 2
                 if (sourceIndex + 1 >= clip.interleavedStereo.size) break
                 val clipLength = clipEnd - clipStart
                 var envelope = 1f
