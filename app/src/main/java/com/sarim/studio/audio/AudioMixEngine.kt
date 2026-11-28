@@ -68,7 +68,9 @@ object AudioMixEngine {
                 if (fadeInSamples > 0) envelope = min(envelope, (localFrame.toFloat() / fadeInSamples).coerceIn(0f, 1f))
                 if (fadeOutSamples > 0) {
                     val remaining = clipLength - localFrame
-                    envelope = min(envelope, (remaining.toFloat() / fadeOutSamples).coerceIn(0f, 1f))
+                    val fadeOutGain = if (fadeOutSamples <= 1) 0f
+                        else ((remaining - 1).toFloat() / (fadeOutSamples - 1)).coerceIn(0f, 1f)
+                    envelope = min(envelope, fadeOutGain)
                 }
                 val gain = clip.settings.volume * envelope
                 output[outFrame * 2] += clip.interleavedStereo[sourceIndex] * gain * leftPan
