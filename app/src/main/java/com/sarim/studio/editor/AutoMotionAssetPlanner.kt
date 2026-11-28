@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 /** Searches curated providers and imports only images with recognized reuse/adaptation licences. */
 object AutoMotionAssetPlanner {
     private val allowedProviders = setOf(
+        "Pexels",
+        "Pixabay",
         "Openverse",
         "Wikimedia Commons",
         "Art Institute of Chicago",
@@ -40,7 +42,7 @@ object AutoMotionAssetPlanner {
         maxAssets: Int = 6,
     ): List<AssetRecord> = coroutineScope {
         require(maxAssets in 1..6)
-        val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders }
+        val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders && it.isConfigured }
         val queries = (listOf(brief.topic) + brief.keyPoints.take(2))
             .map(String::trim).filter(String::isNotEmpty).distinct()
         val candidates = providers.flatMap { provider ->
@@ -59,7 +61,7 @@ object AutoMotionAssetPlanner {
             .filter { asset ->
                 asset.mimeType.startsWith("image/", ignoreCase = true) &&
                     asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                    isAutoUsableOpenLicense(asset.licenseId)
+                    isAutoUsableOpenLicense(asset.licenseId, asset.provider)
             }
             .distinctBy { it.downloadUrl }
             .map { asset -> asset to relevance(asset.title, brief) }
@@ -83,7 +85,9 @@ object AutoMotionAssetPlanner {
      * NC and ND variants are deliberately excluded; BY/BY-SA attribution is retained
      * in AssetRecord and remains visible for the creator to review before publication.
      */
-    internal fun isAutoUsableOpenLicense(license: String): Boolean {
+    internal fun isAutoUsableOpenLicense(license: String, provider: String = ""): Boolean {
+        if (provider == "Pexels" && license == "PEXELS-CONTENT-LICENSE") return true
+        if (provider == "Pixabay" && license == "PIXABAY-CONTENT-LICENSE") return true
         val normalized = license.lowercase().trim()
             .replace("_", "-")
             .replace(Regex("\\s+"), "-")

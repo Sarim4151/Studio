@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val projectStore = ProjectStore(applicationContext)
         val assetStore = AssetStore(applicationContext)
+        AssetProviderCatalog.configure(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFB8A6FF),
