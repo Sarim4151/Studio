@@ -23,6 +23,7 @@ object AudioMixEngine {
         init {
             require(startFrame >= 0)
             require(durationFrames > 0)
+            require(startFrame <= Int.MAX_VALUE - durationFrames)
             require(sourceStartSample >= 0)
             require(interleavedStereo.size % 2 == 0)
             require(interleavedStereo.all(Float::isFinite))
@@ -63,7 +64,8 @@ object AudioMixEngine {
     ): MixResult {
         require(sampleRate in 8_000..192_000)
         require(framesPerSecond in 1..240)
-        require(startFrame >= 0 && frameCount in 1..(framesPerSecond * 10))
+        require(startFrame >= 0 && startFrame <= Int.MAX_VALUE - frameCount)
+        require(frameCount in 1..(framesPerSecond * 10))
         val startSample = sampleIndex(startFrame, sampleRate, framesPerSecond)
         val endSample = sampleIndex(startFrame + frameCount, sampleRate, framesPerSecond)
         val outputSampleFrames = endSample - startSample
@@ -83,8 +85,9 @@ object AudioMixEngine {
             val (leftPan, rightPan) = equalPowerPan(clip.settings.pan)
             for (globalSample in overlapStart until overlapEnd) {
                 val localSample = globalSample - clipStart
-                val sourceSample = clip.sourceStartSample + localSample
-                val sourceIndex = sourceSample * 2
+                val sourceSample = clip.sourceStartSample.toLong() + localSample
+                if (sourceSample > Int.MAX_VALUE / 2) break
+                val sourceIndex = sourceSample.toInt() * 2
                 if (sourceIndex + 1 >= clip.interleavedStereo.size) break
                 val clipLength = clipEnd - clipStart
                 var envelope = 1f
