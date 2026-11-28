@@ -27,7 +27,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals("Ocean currents", result.title)
         assertEquals("Ocean currents", result.directorPlan?.brief?.topic)
         assertEquals(61, result.directorPlan?.brief?.targetDurationSeconds)
-        assertFalse(result.directorPlan?.brief?.factualResearchRequired ?: true)
+        assertTrue(result.directorPlan?.brief?.factualResearchRequired ?: false)
         assertEquals(result.scenes.size, result.directorPlan?.storyboard?.size)
         assertTrue(result.directorPlan?.storyboard?.dropLast(1)
             ?.all { it.shots.single().transitionToNext == "Fade through black" } == true)

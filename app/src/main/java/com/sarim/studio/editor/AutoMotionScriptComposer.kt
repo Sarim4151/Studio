@@ -4,7 +4,6 @@ import com.sarim.studio.ai.FactCheckStatus
 import com.sarim.studio.ai.ProductionScript
 import com.sarim.studio.ai.ScriptBeat
 import com.sarim.studio.model.StudioScene
-import kotlin.math.ceil
 
 /**
  * Builds a narration-ready structural draft only from user-provided information.
