@@ -44,7 +44,7 @@ object Mp4VideoExporter {
     ): VideoExportResult {
         val preflight = VideoExportValidator.inspect(project)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
-        val result = exportRange(context, project, outputUri, 0, preflight.totalFrames, onProgress)
+        val result = exportRange(context, project, outputUri, 0, preflight.totalFrames, false, onProgress)
         require(validateOutput(context, result)) { "The encoded MP4 did not pass metadata validation" }
         return result
     }
