@@ -6,6 +6,7 @@ import com.sarim.studio.model.AssetRecord
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 
 /** Searches only providers that return CC0-filtered records or explicit per-item CC0 licences. */
 object AutoMotionAssetPlanner {
@@ -28,7 +29,13 @@ object AutoMotionAssetPlanner {
         val candidates = providers.flatMap { provider ->
             queries.map { query ->
                 async {
-                    runCatching { provider.search(query, limit = 3) }.getOrDefault(emptyList())
+                    try {
+                        provider.search(query, limit = 3)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
                 }
             }
         }.awaitAll().flatten()
@@ -44,7 +51,13 @@ object AutoMotionAssetPlanner {
             .take(maxAssets)
 
         candidates.mapNotNull { (asset, _) ->
-            runCatching { assetStore.importRemoteAsset(asset) }.getOrNull()
+            try {
+                assetStore.importRemoteAsset(asset)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
