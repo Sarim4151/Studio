@@ -1341,6 +1341,30 @@ private fun ProjectEditor(
                                                     valueRange = -1f..1f,
                                                     enabled = !track.locked,
                                                 )
+                                                Text("Fade in · ${clip.audioMix.fadeInFrames} frames", style = MaterialTheme.typography.labelSmall)
+                                                Slider(
+                                                    value = clip.audioMix.fadeInFrames.toFloat(),
+                                                    onValueChange = { value ->
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
+                                                                clip.audioMix.copy(fadeInFrames = value.toInt()))
+                                                        }
+                                                    },
+                                                    valueRange = 0f..minOf(clip.durationFrames, current.framesPerSecond * 10).toFloat().coerceAtLeast(1f),
+                                                    enabled = !track.locked,
+                                                )
+                                                Text("Fade out · ${clip.audioMix.fadeOutFrames} frames", style = MaterialTheme.typography.labelSmall)
+                                                Slider(
+                                                    value = clip.audioMix.fadeOutFrames.toFloat(),
+                                                    onValueChange = { value ->
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
+                                                                clip.audioMix.copy(fadeOutFrames = value.toInt()))
+                                                        }
+                                                    },
+                                                    valueRange = 0f..minOf(clip.durationFrames, current.framesPerSecond * 10).toFloat().coerceAtLeast(1f),
+                                                    enabled = !track.locked,
+                                                )
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     OutlinedButton(onClick = {
                                                         val resolved = TimelineAudioResolver.activeAudioClips(scene, safeFrame.toInt(), current.framesPerSecond)
