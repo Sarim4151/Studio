@@ -104,6 +104,27 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(VideoExportValidator.inspect(attached).canExport)
     }
 
+    @Test fun infographicPresetBuildsAnimatedBarsFromSuppliedValues() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(
+                topic = "Planet comparison",
+                durationSeconds = 30,
+                preset = AutoMotionPreset.INFOGRAPHIC,
+                dataPoints = listOf(
+                    AutoMotionDataPoint("Earth", 5f),
+                    AutoMotionDataPoint("Mars", 2f),
+                    AutoMotionDataPoint("Jupiter", 8f),
+                ),
+            ),
+        )
+        val firstScene = generated.scenes.first()
+        assertTrue(firstScene.graphics.any { it.kind == GraphicElementKind.TEXT && it.text == "Earth" })
+        assertTrue(firstScene.graphics.any { it.kind == GraphicElementKind.TEXT && it.text == "Jupiter" })
+        assertTrue(firstScene.graphics.any { it.kind == GraphicElementKind.ROUNDED_RECTANGLE && it.width > 0.19f })
+        assertTrue(VideoExportValidator.inspect(generated).canExport)
+    }
+
     @Test fun clampsGeneratedFrameRateToSupportedExportLimit() {
         val generated = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft", framesPerSecond = 120),
