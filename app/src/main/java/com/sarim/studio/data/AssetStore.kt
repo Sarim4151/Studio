@@ -184,6 +184,15 @@ class AssetStore(context: Context) {
         }
     }
 
+
+    /** Returns an app-private file URI only for files indexed inside this asset store. */
+    fun uriFor(record: AssetRecord): Uri {
+        val rootPath = originals.canonicalPath + File.separator
+        val file = File(root, record.relativePath).canonicalFile
+        require(file.path.startsWith(rootPath) && file.isFile) { "Asset file is missing or outside the library" }
+        return Uri.fromFile(file)
+    }
+
     private fun queryDisplayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null

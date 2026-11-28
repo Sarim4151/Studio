@@ -79,6 +79,7 @@ import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.ai.ResearchRepository
 import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.editor.AssetTimelineAttachment
 import com.sarim.studio.editor.TimelinePlaybackClock
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
@@ -305,6 +306,7 @@ private fun ProjectEditor(
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
+    var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
@@ -585,6 +587,43 @@ private fun ProjectEditor(
                 }.onFailure {
                     Toast.makeText(context, "Could not add video: " + it.message, Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+
+
+    fun addLibraryAsset(record: AssetRecord) {
+        scope.launch {
+            runCatching {
+                val uri = assetStore.uriFor(record)
+                val metadata = when (record.type) {
+                    AssetType.VIDEO -> readVideoSourceMetadata(context, uri)
+                    AssetType.AUDIO -> readAudioSourceMetadata(context, uri)
+                    else -> null
+                }
+                val updated = AssetTimelineAttachment.attach(
+                    project = current,
+                    asset = record,
+                    sourceUri = uri.toString(),
+                    durationMs = when (metadata) {
+                        is com.sarim.studio.media.VideoSourceMetadata -> metadata.durationMs
+                        is com.sarim.studio.media.AudioSourceMetadata -> metadata.durationMs
+                        else -> null
+                    },
+                    sourceWidth = (metadata as? com.sarim.studio.media.VideoSourceMetadata)?.width,
+                    sourceHeight = (metadata as? com.sarim.studio.media.VideoSourceMetadata)?.height,
+                    sourceRotationDegrees = (metadata as? com.sarim.studio.media.VideoSourceMetadata)?.rotationDegrees,
+                )
+                applyEdit(updated)
+                when (record.type) {
+                    AssetType.VIDEO -> previewVideoRequest = Triple(uri.toString(), 0L, 1f)
+                    AssetType.AUDIO -> previewAudioRequest = AudioPreviewRequest(uri.toString(), 0L, 1f, 1f)
+                    else -> Unit
+                }
+                assetCount = assetStore.list().size
+                Toast.makeText(context, "${record.type.name.lowercase().replaceFirstChar { it.uppercase() }} added to timeline", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Could not add asset: ${it.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -1464,6 +1503,9 @@ private fun ProjectEditor(
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetBrowser = true }) {
                 Text("Browse online")
             }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetLibrary = true }) {
+                Text("Asset library")
+            }
         }
         OutlinedButton(onClick = { showPluginBrowser = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Plugin Library  ·  Tools and extensions")
@@ -2027,6 +2069,14 @@ private fun ProjectEditor(
                 showDirector = false
                 Toast.makeText(context, "Production brief saved to project", Toast.LENGTH_SHORT).show()
             },
+        )
+    }
+
+    if (showAssetLibrary) {
+        AssetLibraryDialog(
+            assetStore = assetStore,
+            onDismiss = { showAssetLibrary = false },
+            onAddToTimeline = { record -> showAssetLibrary = false; addLibraryAsset(record) },
         )
     }
 
