@@ -46,7 +46,7 @@ fun AssetBrowserDialog(
     var query by remember { mutableStateOf("") }
     var selectedProvider by remember { mutableStateOf("all") }
     var results by remember { mutableStateOf<List<RemoteAssetResult>>(emptyList()) }
-    var message by remember { mutableStateOf("Search across free image collections and open-media catalogues.") }
+    var message by remember { mutableStateOf("Search stock photos, video clips and open-media catalogues.") }
     var searching by remember { mutableStateOf(false) }
     var showApiKeys by remember { mutableStateOf(false) }
     var pexelsKey by remember { mutableStateOf("") }
@@ -155,6 +155,7 @@ fun AssetBrowserDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter your own keys. They are encrypted with Android Keystore and kept on this device.", style = MaterialTheme.typography.bodySmall)
+                    Text("Pexels: ${if (providers.first { it.providerName == "Pexels" }.isConfigured) "configured" else "not configured"} · Pixabay: ${if (providers.first { it.providerName == "Pixabay" }.isConfigured) "configured" else "not configured"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
                         value = pexelsKey, onValueChange = { pexelsKey = it },
                         label = { Text("Pexels API key") }, singleLine = true,
@@ -179,7 +180,18 @@ fun AssetBrowserDialog(
                         .onFailure { keysMessage = "Could not save keys: ${it.message}" }
                 }) { Text("Save keys") }
             },
-            dismissButton = { TextButton(onClick = { showApiKeys = false }) { Text("Cancel") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        runCatching {
+                            AssetProviderCatalog.saveApiKey("Pexels", "")
+                            AssetProviderCatalog.saveApiKey("Pixabay", "")
+                        }.onSuccess { pexelsKey = ""; pixabayKey = ""; keysMessage = "Both API keys cleared." }
+                            .onFailure { keysMessage = "Could not clear keys: ${it.message}" }
+                    }) { Text("Clear keys") }
+                    TextButton(onClick = { showApiKeys = false }) { Text("Cancel") }
+                }
+            },
         )
     }
 }
