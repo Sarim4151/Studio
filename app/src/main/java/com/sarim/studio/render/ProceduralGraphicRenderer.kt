@@ -3,6 +3,8 @@ package com.sarim.studio.render
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -17,6 +19,9 @@ import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.FrameDrawingTrack
 import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingStroke
+import com.sarim.studio.model.SceneCamera
+import com.sarim.studio.model.SceneEffect
+import com.sarim.studio.model.SceneEffectType
 import com.sarim.studio.editor.FrameDrawingEditor
 import kotlin.math.PI
 import kotlin.math.cos
@@ -39,6 +44,8 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         particleEmitters: List<ParticleEmitter> = emptyList(),
         characterRigs: List<CharacterRig> = emptyList(),
         drawingTracks: List<FrameDrawingTrack> = emptyList(),
+        camera: SceneCamera = SceneCamera(),
+        effects: List<SceneEffect> = emptyList(),
         frame: Float = timeSeconds * 24f,
         ikTargetOverride: Pair<Float, Float>? = null,
         meshEditMeshId: String? = null,
@@ -46,6 +53,22 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
     ) {
         if (width <= 0 || height <= 0) return
+        val activeEffects = effects.filter { it.enabled && frame >= it.startFrame && frame < it.endFrame }
+        val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (activeEffects.isNotEmpty()) {
+            val combined = ColorMatrix()
+            activeEffects.forEach { combined.postConcat(effectMatrix(it)) }
+            effectPaint.colorFilter = ColorMatrixColorFilter(combined)
+        }
+        val effectSaveCount = if (activeEffects.isNotEmpty())
+            canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), effectPaint)
+        else canvas.save()
+        val cameraPose = CameraSampler.sample(camera, frame)
+        val cameraSaveCount = canvas.save()
+        canvas.translate(width * 0.5f, height * 0.5f)
+        canvas.rotate(cameraPose.rotationDegrees)
+        canvas.scale(cameraPose.zoom, cameraPose.zoom)
+        canvas.translate(-width * 0.5f + cameraPose.offsetX * width, -height * 0.5f + cameraPose.offsetY * height)
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
         elements.forEach { drawElement(canvas, it, timeSeconds) }
@@ -53,6 +76,57 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.restoreToCount(saveCount)
         drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
         characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
+        canvas.restoreToCount(cameraSaveCount)
+        canvas.restoreToCount(effectSaveCount)
+    }
+
+    private fun effectMatrix(effect: SceneEffect): ColorMatrix {
+        val amount = effect.intensity
+        return when (effect.type) {
+            SceneEffectType.GRAYSCALE -> ColorMatrix().apply { setSaturation(1f - amount) }
+            SceneEffectType.SEPIA -> {
+                val identity = floatArrayOf(
+                    1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f,
+                    0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f,
+                )
+                val sepia = floatArrayOf(
+                    0.393f, 0.769f, 0.189f, 0f, 0f,
+                    0.349f, 0.686f, 0.168f, 0f, 0f,
+                    0.272f, 0.534f, 0.131f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+                ColorMatrix(FloatArray(20) { i -> identity[i] + (sepia[i] - identity[i]) * amount })
+            }
+            SceneEffectType.INVERT -> {
+                val scale = 1f - 2f * amount
+                val offset = 255f * amount
+                ColorMatrix(floatArrayOf(
+                    scale, 0f, 0f, 0f, offset,
+                    0f, scale, 0f, 0f, offset,
+                    0f, 0f, scale, 0f, offset,
+                    0f, 0f, 0f, 1f, 0f,
+                ))
+            }
+            SceneEffectType.BRIGHTNESS -> {
+                val offset = (amount - 0.5f) * 255f
+                ColorMatrix(floatArrayOf(
+                    1f, 0f, 0f, 0f, offset,
+                    0f, 1f, 0f, 0f, offset,
+                    0f, 0f, 1f, 0f, offset,
+                    0f, 0f, 0f, 1f, 0f,
+                ))
+            }
+            SceneEffectType.CONTRAST -> {
+                val scale = 0.5f + amount
+                val offset = 128f * (1f - scale)
+                ColorMatrix(floatArrayOf(
+                    scale, 0f, 0f, 0f, offset,
+                    0f, scale, 0f, 0f, offset,
+                    0f, 0f, scale, 0f, offset,
+                    0f, 0f, 0f, 1f, 0f,
+                ))
+            }
+        }
     }
 
     private fun drawFrameDrawings(
