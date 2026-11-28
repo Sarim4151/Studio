@@ -133,6 +133,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
+private data class AudioPreviewRequest(val uri: String, val positionMs: Long, val playbackRate: Float, val volume: Float)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -281,7 +283,7 @@ private fun ProjectEditor(
     var showDirector by remember { mutableStateOf(false) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
-    var previewAudioRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
+    var previewAudioRequest by remember { mutableStateOf<AudioPreviewRequest?>(null) }
     var exportProgress by remember { mutableStateOf<Float?>(null) }
     var exportJob by remember { mutableStateOf<Job?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
@@ -1422,7 +1424,7 @@ private fun ProjectEditor(
                                                             .firstOrNull { it.clip.id == clip.id }
                                                         val sourcePosition = resolved?.sourcePositionMs
                                                             ?: (clip.sourceInFrame.toLong() * 1000L / current.framesPerSecond.coerceAtLeast(1))
-                                                        previewAudioRequest = Triple(clip.sourceUri, sourcePosition, clip.playbackRate)
+                                                        previewAudioRequest = AudioPreviewRequest(clip.sourceUri, sourcePosition, clip.playbackRate, resolved?.effectiveVolume ?: clip.audioMix.volume)
                                                     }) { Text("Preview") }
                                                     OutlinedButton(onClick = {
                                                         editClip(scene.id, track.id, clip.id) { target ->
@@ -1480,10 +1482,10 @@ private fun ProjectEditor(
 
     previewAudioRequest?.let { request ->
         AudioPreviewDialog(
-            uri = request.first,
-            initialPositionMs = request.second,
-            playbackRate = request.third,
-            volume = 1f,
+            uri = request.uri,
+            initialPositionMs = request.positionMs,
+            playbackRate = request.playbackRate,
+            volume = request.volume,
             onDismiss = { previewAudioRequest = null },
         )
     }
