@@ -20,10 +20,15 @@ class AssetDownloadManager(context: Context) {
         val uri = Uri.parse(asset.downloadUrl)
         require(uri.scheme == "https") { "Only HTTPS asset downloads are accepted" }
         require(uri.host != null) { "Invalid asset download URL" }
-        val extension = asset.title.substringAfterLast('.', "")
-            .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}") ) }
-            ?: asset.mimeType.substringAfter('/', "").substringBefore(';')
-                .lowercase().takeIf { it.matches(Regex("[a-z0-9.+-]{1,12}") ) } ?: "bin"
+        val titleExtension = asset.title.substringAfterLast('.', "").lowercase()
+            .takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
+        val mimeExtension = when {
+            asset.mimeType.startsWith("image/") -> "jpg"
+            asset.mimeType.startsWith("video/") -> "mp4"
+            asset.mimeType.startsWith("audio/") -> "mp3"
+            else -> "bin"
+        }
+        val extension = titleExtension ?: mimeExtension
         val safeName = asset.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(72).ifBlank { "asset" }
         val request = DownloadManager.Request(uri)
             .setTitle(asset.title)
@@ -76,6 +81,7 @@ class AssetDownloadManager(context: Context) {
                         restrictions = metadata.restrictions,
                     ),
                 )
+                manager.remove(downloadId)
                 preferences.edit().remove(downloadId.toString()).apply()
                 record
             }
