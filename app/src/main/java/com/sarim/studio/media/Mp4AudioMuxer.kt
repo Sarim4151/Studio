@@ -5,22 +5,22 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
+import java.io.File
 
 /** Muxes a video-only MP4 and an AAC-only M4A into one MP4 without decoding/re-encoding either stream. */
 object Mp4AudioMuxer {
     suspend fun mux(
         context: Context,
-        videoOnlyUri: Uri,
-        audioOnlyUri: Uri,
-        outputUri: Uri,
-    ): Uri = withContext(Dispatchers.IO) {
+        videoOnlyFile: File,
+        audioOnlyFile: File,
+        outputUri: android.net.Uri,
+    ): android.net.Uri = withContext(Dispatchers.IO) {
         val videoExtractor = MediaExtractor()
         val audioExtractor = MediaExtractor()
         val descriptor = context.contentResolver.openFileDescriptor(outputUri, "w")
@@ -28,8 +28,8 @@ object Mp4AudioMuxer {
         var muxer: MediaMuxer? = null
         var muxerStarted = false
         try {
-            videoExtractor.setDataSource(context, videoOnlyUri, null)
-            audioExtractor.setDataSource(context, audioOnlyUri, null)
+            videoExtractor.setDataSource(videoOnlyFile.absolutePath)
+            audioExtractor.setDataSource(audioOnlyFile.absolutePath)
             val videoTrack = (0 until videoExtractor.trackCount).firstOrNull { index ->
                 videoExtractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
             } ?: error("Video-only render has no video track")
