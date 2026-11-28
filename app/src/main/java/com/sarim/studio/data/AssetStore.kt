@@ -1,6 +1,7 @@
 package com.sarim.studio.data
 
 import android.content.ContentResolver
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -140,6 +141,11 @@ class AssetStore(context: Context) {
                 }
             }
             require(byteCount > 0L) { "Image provider returned an empty file" }
+            val imageBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(temporary.absolutePath, imageBounds)
+            require(imageBounds.outWidth in 1..30_000 && imageBounds.outHeight in 1..30_000) {
+                "Downloaded asset is not a supported image or has unsafe dimensions"
+            }
             val checksum = digest.digest().joinToString("") { "%02x".format(it) }
             mutex.withLock {
                 val existing = readIndex().firstOrNull { it.sha256 == checksum }
