@@ -38,7 +38,7 @@ object VideoExportValidator {
                     !(supportedAudio || supportedProceduralVector || supportedSceneImage)
                 }
                 if (unsupportedClips.isNotEmpty()) {
-                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path only supports separately mixed audio clips."
+                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path does not support these clip types."
                 }
             }
         }
