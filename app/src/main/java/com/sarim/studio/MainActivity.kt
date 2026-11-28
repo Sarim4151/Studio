@@ -1191,8 +1191,9 @@ private fun ArtworkPartMaskDialog(
                                             (tap.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
                                         )
                                     } else {
-                                        val targetWidth = minOf(512, image.width)
-                                        val targetHeight = minOf(512, image.height)
+                                        val scale = minOf(1f, 512f / maxOf(image.width, image.height))
+                                        val targetWidth = (image.width * scale).toInt().coerceAtLeast(1)
+                                        val targetHeight = (image.height * scale).toInt().coerceAtLeast(1)
                                         val seedX = (tap.x / size.width.coerceAtLeast(1) * targetWidth)
                                             .toInt().coerceIn(0, targetWidth - 1)
                                         val seedY = (tap.y / size.height.coerceAtLeast(1) * targetHeight)
