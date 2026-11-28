@@ -95,6 +95,24 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals("Sign off", kinetic.scenes.last().title)
     }
 
+    @Test fun fifteenMinuteGenerationAlignsWithResumableRenderSegments() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Many-Worlds Interpretation", durationSeconds = 900),
+        )
+        assertEquals(900 * 24, generated.durationFrames)
+        val boundaries = generated.scenes.dropLast(1).runningFold(0) { total, scene ->
+            total + scene.durationFrames
+        }.drop(1)
+        val segments = com.sarim.studio.render.RenderSegmentPlanner.plan(
+            generated.durationFrames, 5 * 60 * 24, boundaries,
+        )
+        assertEquals(3, segments.size)
+        assertEquals(0, segments.first().startFrame)
+        assertEquals(generated.durationFrames, segments.last().endFrameExclusive)
+        assertTrue(segments.zipWithNext().all { (a, b) -> a.endFrameExclusive == b.startFrame })
+    }
+
     @Test fun longUnbrokenWordsAreWrappedWithoutExceedingTextLineLimit() {
         val longWord = "x".repeat(180)
         val generated = AutoMotionGraphicsGenerator.generateInto(
