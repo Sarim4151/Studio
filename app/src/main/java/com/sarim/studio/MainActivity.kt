@@ -1671,16 +1671,21 @@ private fun ProjectEditor(
                             var generated = withContext(Dispatchers.Default) {
                                 AutoMotionGraphicsGenerator.generateInto(current, brief)
                             }
+                            val localAssets = AutoMotionAssetPlanner.selectRelevantLocalAssets(
+                                brief, assetStore.list(),
+                            )
+                            var selectedAssets = localAssets
                             if (includeOnlineAssets) {
                                 autoGenerationStatus = "Searching CC0 image libraries…"
-                                val assets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
-                                if (assets.isNotEmpty()) {
-                                    generated = AutoMotionGraphicsGenerator.attachAssets(generated, assets)
-                                    assetCount = assetStore.list().size
-                                    autoGenerationStatus = "Added ${assets.size} attributed image assets"
-                                } else {
-                                    autoGenerationStatus = "No relevant CC0 images found · using procedural visuals"
-                                }
+                                val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
+                                selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(3)
+                            }
+                            if (selectedAssets.isNotEmpty()) {
+                                generated = AutoMotionGraphicsGenerator.attachAssets(generated, selectedAssets)
+                                assetCount = assetStore.list().size
+                                autoGenerationStatus = "Placed ${selectedAssets.size} relevant image assets"
+                            } else {
+                                autoGenerationStatus = "No matching images found · using procedural visuals"
                             }
                             applyEdit(generated)
                             currentFrame = 0f
