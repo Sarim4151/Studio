@@ -6,6 +6,13 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 
 ## Current behavior
 
+1. Enter a topic and optional key points; choose Explainer, Social Promo, Infographic or Kinetic Type and a palette.
+2. For an Infographic, optionally enter up to eight `label,value` rows for animated bars.
+3. Reuse relevant local CC0 images and optionally search online CC0 catalogues.
+4. Generate the scene sequence and storyboard; the editor opens at the first scene and lets you scrub or jump between scenes.
+5. Adjust generated image-layer position, size, opacity and visibility.
+6. Optionally open the MP4 save picker automatically. Projects over five minutes use resumable segmented rendering.
+
 - Generates a title/opening scene, paced chapter scenes, and a closing takeaway scene.
 - Converts each supplied key point into an animated typography-led visual card.
 - Uses four palettes: Midnight, Neon, Editorial, and Science.
