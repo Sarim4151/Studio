@@ -227,6 +227,12 @@ object Mp4VideoExporter {
             if (!info.isEncoder || info.supportedTypes.none { it.equals(MIME, ignoreCase = true) }) continue
             val capabilities = runCatching { info.getCapabilitiesForType(MIME) }.getOrNull() ?: continue
             val formats = capabilities.colorFormats.toSet()
+            // Flexible Image input exposes actual row/pixel strides, avoiding assumptions about
+            // vendor-specific padded byte-buffer layouts. Prefer it whenever the encoder supports it.
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible in formats) {
+                return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
+                    Yuv420Converter.Layout.PLANAR, flexibleImageInput = true)
+            }
             if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar in formats) {
                 return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
                     Yuv420Converter.Layout.SEMI_PLANAR)
@@ -234,10 +240,6 @@ object Mp4VideoExporter {
             if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar in formats) {
                 return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
                     Yuv420Converter.Layout.PLANAR)
-            }
-            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible in formats) {
-                return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
-                    Yuv420Converter.Layout.PLANAR, flexibleImageInput = true)
             }
         }
         error("No H.264 encoder advertising planar, semi-planar or flexible YUV420 input is available on this device")
