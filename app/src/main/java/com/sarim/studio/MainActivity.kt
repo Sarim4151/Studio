@@ -1355,7 +1355,6 @@ private fun ProjectEditor(
                     val preflight = VideoExportValidator.inspect(current)
                     if (preflight.canExport) {
                         pendingSegmentProject = current
-                        val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
                         segmentFolderPicker.launch(null)
                     } else {
                         Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
