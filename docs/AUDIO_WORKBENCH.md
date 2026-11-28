@@ -7,7 +7,7 @@
 - Audio clips are placed on their own timeline track and extend the scene/project duration when their known source duration is longer.
 - Per-clip mix settings are persisted in the project: linear volume (0–200%), constant-power stereo pan (-100% left to +100% right), mute, fade-in and fade-out frame counts.
 - Each imported audio clip can be auditioned in an ExoPlayer dialog, seeking to the clip's resolved source position at the current timeline playhead and respecting its playback-rate setting.
-- Timeline controls edit volume, pan, mute and one-second fade presets. Edits participate in undo/redo and autosave.
+- Timeline controls edit volume, pan, mute and adjustable fade-in/fade-out durations (up to ten seconds or the clip length). Edits participate in undo/redo and autosave.
 - `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling. Long-form work uses `mixChunk` in bounded blocks of at most ten seconds; the convenience whole-buffer helper is capped at 30 seconds to prevent accidental master-length allocations.
 - `AudioPcmDecoder` streams document-provider audio through Android `MediaExtractor` + `MediaCodec`, releases native resources in `finally`, checks cancellation, and delivers bounded Float PCM chunks instead of allocating a whole-track buffer.
 - `PcmFormatConverter` provides mono/stereo/multichannel-to-stereo conversion and linear sample-rate conversion for decoded PCM blocks.
