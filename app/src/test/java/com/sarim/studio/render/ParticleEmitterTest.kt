@@ -6,8 +6,12 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ParticleEmitterTest {
-    @Test fun emitterDefaultsAreValidAndDeterministic() {
-        assertEquals(ParticleEmitter(seed = 123), ParticleEmitter(seed = 123))
+    @Test fun seededEmitterParametersRemainStable() {
+        val first = ParticleEmitter(seed = 123)
+        val second = ParticleEmitter(seed = 123)
+        assertEquals(first.seed, second.seed)
+        assertEquals(first.emissionRate, second.emissionRate)
+        assertEquals(first.lifetimeSeconds, second.lifetimeSeconds)
     }
     @Test fun invalidEmissionRateIsRejected() {
         assertThrows(IllegalArgumentException::class.java) { ParticleEmitter(emissionRate = 500f) }

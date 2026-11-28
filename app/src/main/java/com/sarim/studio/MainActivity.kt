@@ -57,6 +57,8 @@ import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
+import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.RigKeyframe
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
@@ -394,6 +396,8 @@ private fun ProjectEditor(
                             canvas = composeCanvas.nativeCanvas,
                             elements = firstScene?.graphics.orEmpty(),
                             particleEmitters = firstScene?.particleEmitters.orEmpty(),
+                            characterRigs = firstScene?.characterRigs.orEmpty(),
+                            frame = safeFrame,
                             width = size.width.toInt(),
                             height = size.height.toInt(),
                             timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
@@ -458,6 +462,29 @@ private fun ProjectEditor(
             Text("${firstScene?.particleEmitters?.size ?: 0} emitters · deterministic preview",
                 modifier = Modifier.align(Alignment.CenterVertically), color = Color.Gray,
                 style = MaterialTheme.typography.labelSmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                updateFirstScene { scene ->
+                    scene.copy(characterRigs = scene.characterRigs + CharacterRig.humanoidPreset())
+                }
+            }) { Text("＋ Humanoid Rig") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                updateFirstScene { scene ->
+                    val rig = scene.characterRigs.firstOrNull() ?: CharacterRig.humanoidPreset()
+                    val waveFrames = listOf(
+                        RigKeyframe(safeFrame.toInt(), 125f),
+                        RigKeyframe(safeFrame.toInt() + 12, 65f),
+                        RigKeyframe(safeFrame.toInt() + 24, 125f),
+                    )
+                    val updated = rig.copy(bones = rig.bones.map { bone ->
+                        if (bone.id == "upper_arm_r") bone.copy(keyframes = waveFrames) else bone
+                    })
+                    val rigs = if (scene.characterRigs.isEmpty()) listOf(updated)
+                        else scene.characterRigs.mapIndexed { index, existing -> if (index == 0) updated else existing }
+                    scene.copy(characterRigs = rigs)
+                }
+            }) { Text("Keyframe Wave") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }

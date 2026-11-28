@@ -13,6 +13,7 @@ class StudioPluginRegistryTest {
         assertEquals(all.size, all.map { it.id }.distinct().size)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.timeline")?.maturity)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.particle-lab")?.maturity)
+        assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.character-animation")?.maturity)
     }
 
     @Test fun filtersByCategoryAndCapability() {

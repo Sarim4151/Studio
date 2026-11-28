@@ -45,6 +45,7 @@ class StudioProjectTest {
         val scene = Json.decodeFromString<StudioScene>("""{"title":"Legacy scene"}""")
         assertTrue(scene.graphics.isEmpty())
         assertTrue(scene.particleEmitters.isEmpty())
+        assertTrue(scene.characterRigs.isEmpty())
     }
 
     @Test
@@ -57,6 +58,18 @@ class StudioProjectTest {
         val restored = format.decodeFromString<StudioProject>(
             format.encodeToString(StudioProject.serializer(), project))
         assertEquals(emitter, restored.scenes.single().particleEmitters.single())
+    }
+
+
+    @Test
+    fun characterRigPersistsInsideScene() {
+        val rig = CharacterRig.humanoidPreset()
+        val project = StudioProject(title = "Rig test",
+            scenes = listOf(StudioScene(title = "Character", characterRigs = listOf(rig))))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project))
+        assertEquals(rig, restored.scenes.single().characterRigs.single())
     }
 
     @Test

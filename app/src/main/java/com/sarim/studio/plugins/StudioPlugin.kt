@@ -77,7 +77,7 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                 StudioPluginDescriptor("studio.character-animation", "Character Animation",
                     "2D rigs, skeletal animation, inverse kinematics and reusable motion.",
                     PluginCategory.ANIMATION, capabilities = setOf(PluginCapability.SKELETAL_ANIMATION,
-                        PluginCapability.INVERSE_KINEMATICS), maturity = PluginMaturity.PLANNED, worksOffline = true),
+                        PluginCapability.INVERSE_KINEMATICS), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.camera-motion", "Camera Motion",
                     "Animated 2D/3D cameras, parallax, pans, zooms and shot presets.",
                     PluginCategory.ANIMATION, capabilities = setOf(PluginCapability.CAMERA_ANIMATION),

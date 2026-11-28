@@ -25,7 +25,7 @@ for Android, offline-first operation and constrained devices such as the CMF Pho
 | Procedural Graphics | Integrated | Existing vector/text graphics and procedural preview |
 | Timeline Toolkit | Integrated | Existing tracks, clips, keyframes and immutable edit operations |
 | Particle Lab | Integrated foundation | Deterministic seeded particle emitters in scene preview; advanced authoring and export pending |
-| Character Animation | Planned | 2D skeletal rigs, IK and reusable motion |
+| Character Animation | Integrated foundation | Editable bone hierarchy, keyframed joint rotation and humanoid starter rig; IK and skin deformation pending |
 | Camera Motion | Planned | 2D/3D camera animation and shot presets |
 | 3D Workbench | Planned | 3D models, materials, lighting and cameras |
 | Audio Workbench | Planned | Mixing, waveform tools, cleanup and synchronization |
@@ -33,7 +33,7 @@ for Android, offline-first operation and constrained devices such as the CMF Pho
 
 Integrated means the relevant foundation already exists in Studio; it does not mean the
 catalog entry is a separate installable module or that every advanced feature is complete.
-Planned entries are catalog declarations only and must not be presented as working tools. Particle Lab is an integrated first emitter foundation, not a complete particle suite.
+Planned entries are catalog declarations only and must not be presented as working tools. Character Animation currently provides a first skeletal-rig foundation; inverse kinematics, mesh skinning and full rig authoring remain future work. Particle Lab is an integrated first emitter foundation, not a complete particle suite.
 
 ## Android implementation sequence
 

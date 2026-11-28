@@ -3,6 +3,7 @@ package com.sarim.studio.render
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
@@ -10,19 +11,28 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Deterministic Canvas renderer for native graphics and time-sampled particle emitters. */
+/** Deterministic Canvas renderer for graphics, particles and hierarchical 2D rigs. */
 class ProceduralGraphicRenderer {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; textAlign = Paint.Align.LEFT }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        textAlign = Paint.Align.LEFT
+        strokeCap = Paint.Cap.ROUND
+    }
     private val rect = RectF()
 
-    fun render(canvas: Canvas, elements: List<GraphicElement>, width: Int, height: Int, timeSeconds: Float,
-        particleEmitters: List<ParticleEmitter> = emptyList()) {
+    fun render(
+        canvas: Canvas, elements: List<GraphicElement>, width: Int, height: Int, timeSeconds: Float,
+        particleEmitters: List<ParticleEmitter> = emptyList(),
+        characterRigs: List<CharacterRig> = emptyList(),
+        frame: Float = timeSeconds * 24f,
+    ) {
         if (width <= 0 || height <= 0) return
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
         elements.forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
+        characterRigs.forEach { drawRig(canvas, it, width, height, frame) }
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
@@ -75,6 +85,34 @@ class ProceduralGraphicRenderer {
             paint.style = Paint.Style.FILL
             canvas.drawCircle(px, py, size.coerceAtLeast(0.001f) * 0.5f, paint)
         }
+    }
+
+    private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float) {
+        if (!rig.visible) return
+        val children = rig.bones.groupBy { it.parentId }
+        val rootX = rig.rootX * width
+        val rootY = rig.rootY * height
+        fun drawChildren(parentId: String?, startX: Float, startY: Float, parentAngle: Float) {
+            children[parentId].orEmpty().forEach { bone ->
+                val angle = parentAngle + CharacterRigSampler.rotationAt(bone, frame)
+                val radians = angle * (PI / 180.0)
+                val lengthPx = bone.length * rig.scale * height
+                val endX = startX + (sin(radians) * lengthPx).toFloat()
+                val endY = startY - (cos(radians) * lengthPx).toFloat()
+                paint.color = bone.colorArgb
+                paint.alpha = 255
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = bone.thickness * rig.scale * height
+                canvas.drawLine(startX, startY, endX, endY, paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(endX, endY, bone.thickness * rig.scale * height * 0.55f, paint)
+                drawChildren(bone.id, endX, endY, angle)
+            }
+        }
+        paint.color = rig.bones.first().colorArgb
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(rootX, rootY, height * 0.018f * rig.scale, paint)
+        drawChildren(null, rootX, rootY, 0f)
     }
 
     private fun random01(seed: Int, index: Int, channel: Int): Float {

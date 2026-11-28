@@ -28,6 +28,7 @@ data class StudioScene(
     val layers: List<StudioLayer> = emptyList(),
     val graphics: List<GraphicElement> = emptyList(),
     val particleEmitters: List<ParticleEmitter> = emptyList(),
+    val characterRigs: List<CharacterRig> = emptyList(),
     val tracks: List<TimelineTrack> = emptyList(),
 )
 
