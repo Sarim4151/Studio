@@ -17,6 +17,22 @@ object AutoMotionAssetPlanner {
         "Cleveland Museum of Art",
     )
 
+    fun selectRelevantLocalAssets(
+        brief: AutoMotionBrief,
+        assets: List<AssetRecord>,
+        maxAssets: Int = 3,
+    ): List<AssetRecord> {
+        require(maxAssets in 1..6)
+        return assets.asSequence()
+            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE }
+            .map { asset -> asset to relevance(asset.title, brief) }
+            .filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }
+            .take(maxAssets)
+            .map { it.first }
+            .toList()
+    }
+
     suspend fun discoverAndImport(
         brief: AutoMotionBrief,
         assetStore: AssetStore,
