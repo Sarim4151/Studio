@@ -22,6 +22,7 @@ data class StudioScene(
     val durationFrames: Int = 120,
     val layers: List<StudioLayer> = emptyList(),
     val graphics: List<GraphicElement> = emptyList(),
+    val tracks: List<TimelineTrack> = emptyList(),
 )
 
 @Serializable
