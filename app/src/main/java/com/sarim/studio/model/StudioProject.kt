@@ -31,6 +31,8 @@ data class StudioScene(
     val characterRigs: List<CharacterRig> = emptyList(),
     val tracks: List<TimelineTrack> = emptyList(),
     val drawingTracks: List<FrameDrawingTrack> = emptyList(),
+    val camera: SceneCamera = SceneCamera(),
+    val effects: List<SceneEffect> = emptyList(),
 )
 
 @Serializable
