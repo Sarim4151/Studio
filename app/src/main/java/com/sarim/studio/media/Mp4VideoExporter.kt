@@ -9,6 +9,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.sarim.studio.model.StudioProject
@@ -43,7 +44,9 @@ object Mp4VideoExporter {
     ): VideoExportResult {
         val preflight = VideoExportValidator.inspect(project)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
-        return exportRange(context, project, outputUri, 0, preflight.totalFrames, onProgress)
+        val result = exportRange(context, project, outputUri, 0, preflight.totalFrames, onProgress)
+        require(validateOutput(context, result)) { "The encoded MP4 did not pass metadata validation" }
+        return result
     }
 
     /** Encodes a half-open master-timeline frame range as an independently playable MP4 segment. */
@@ -58,7 +61,9 @@ object Mp4VideoExporter {
         val preflight = VideoExportValidator.inspect(project)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         require(startFrame >= 0 && endFrameExclusive > startFrame && endFrameExclusive <= preflight.totalFrames)
-        return exportRange(context, project, outputUri, startFrame, endFrameExclusive, onProgress)
+        val result = exportRange(context, project, outputUri, startFrame, endFrameExclusive, onProgress)
+        require(validateOutput(context, result)) { "The encoded segment did not pass metadata validation" }
+        return result
     }
 
     private suspend fun exportRange(
@@ -250,6 +255,24 @@ object Mp4VideoExporter {
             runCatching { descriptor.close() }
         }
     }
+
+    private suspend fun validateOutput(context: Context, result: VideoExportResult): Boolean =
+        withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, result.uri)
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                val expected = result.frames.toLong() * 1_000L / result.framesPerSecond
+                width == result.width && height == result.height && duration != null &&
+                    kotlin.math.abs(duration - expected) <= maxOf(100L, 2_000L / result.framesPerSecond)
+            } catch (_: Exception) {
+                false
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
 
     private data class EncoderChoice(
         val info: MediaCodecInfo,
