@@ -5,11 +5,17 @@ object Yuv420Converter {
     enum class Layout { PLANAR, SEMI_PLANAR }
 
     fun convert(argb: IntArray, width: Int, height: Int, layout: Layout): ByteArray {
+        val ySize = width * height
+        return convertInto(argb, width, height, layout, ByteArray(ySize + ySize / 2))
+    }
+
+    fun convertInto(argb: IntArray, width: Int, height: Int, layout: Layout, output: ByteArray) {
         require(width > 0 && height > 0 && width <= Int.MAX_VALUE / height && width % 2 == 0 && height % 2 == 0) { "YUV420 width and height must be positive, even and safe" }
         require(argb.size == width * height)
         val ySize = width * height
         val chromaSize = ySize / 4
-        val output = ByteArray(ySize + chromaSize * 2)
+        require(output.size == ySize + chromaSize * 2) { "Output buffer must have exactly 1.5 bytes per pixel" }
+        output.fill(0)
         var chromaIndex = ySize
         for (row in 0 until height) {
             for (column in 0 until width) {
@@ -42,6 +48,5 @@ object Yuv420Converter {
                 }
             }
         }
-        return output
     }
 }
