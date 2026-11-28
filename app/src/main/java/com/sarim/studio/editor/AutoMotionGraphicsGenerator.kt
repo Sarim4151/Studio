@@ -48,7 +48,7 @@ object AutoMotionGraphicsGenerator {
 
     fun generateInto(project: StudioProject, brief: AutoMotionBrief): StudioProject {
         val palette = palette(brief.style)
-        val fps = project.framesPerSecond.coerceIn(1, 240)
+        val fps = project.framesPerSecond.coerceIn(1, 60)
         val totalFrames = (brief.durationSeconds.toLong() * fps).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val preferredSceneSeconds = when (brief.preset) {
             AutoMotionPreset.EXPLAINER -> if (brief.durationSeconds <= 60) 8 else 15
@@ -142,6 +142,7 @@ object AutoMotionGraphicsGenerator {
         return project.copy(
             title = brief.topic.trim().take(80),
             durationFrames = totalFrames,
+            framesPerSecond = fps,
             scenes = scenes,
             directorPlan = savedPlan,
         )
