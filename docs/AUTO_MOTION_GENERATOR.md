@@ -11,6 +11,7 @@ The editor's **Auto-generate Motion Graphics Video** action creates an editable 
 - Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
 - Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
+- Saves a structured storyboard for each generated scene in the project’s Director Plan so later script/research automation can build on it.
 - Works locally and does not require an AI provider, API key, network access, or image-generation model.
 
 ## Accuracy and limitations
