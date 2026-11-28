@@ -106,9 +106,9 @@ fun AssetBrowserDialog(
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(asset.title, style = MaterialTheme.typography.titleSmall)
-                                Text(asset.provider, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("${asset.provider}  ·  ${asset.assetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text("By: ${asset.creator.ifBlank { "Creator not supplied" }}", style = MaterialTheme.typography.bodySmall)
-                                Text("Rights: ${asset.licenseId}", style = MaterialTheme.typography.bodySmall)
+                                Text("Rights: ${asset.licenseId}", style = MaterialTheme.typography.bodySmall)\n                                Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
                                 if (asset.restrictions.isNotBlank()) {
                                     Text(asset.restrictions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
