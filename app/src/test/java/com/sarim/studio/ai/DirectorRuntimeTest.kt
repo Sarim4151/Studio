@@ -1,0 +1,71 @@
+package com.sarim.studio.ai
+
+import com.sarim.studio.model.StudioProject
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DirectorRuntimeTest {
+    private class TestTool : DirectorTool {
+        override val type = DirectorActionType.CREATE_SCENE
+        var executions = 0
+
+        override suspend fun validate(
+            action: DirectorAction,
+            project: StudioProject,
+        ) = ToolValidation(action.parametersJson == "{}", "Invalid test payload")
+
+        override suspend fun execute(
+            action: DirectorAction,
+            project: StudioProject,
+        ): StudioProject {
+            executions++
+            return project.copy(title = "Executed")
+        }
+    }
+
+    @Test
+    fun registryRejectsUnapprovedActionsBeforeCallingTool() = runBlocking {
+        val tool = TestTool()
+        val registry = DirectorToolRegistry(listOf(tool))
+        val action = DirectorAction(
+            type = DirectorActionType.CREATE_SCENE,
+            parametersJson = "{}",
+            rationale = "Test",
+        )
+        val result = registry.validate(action, StudioProject(title = "Test"))
+        assertFalse(result.accepted)
+        assertEquals(0, tool.executions)
+    }
+
+    @Test
+    fun registryValidatesAndExecutesApprovedAction() = runBlocking {
+        val tool = TestTool()
+        val registry = DirectorToolRegistry(listOf(tool))
+        val project = StudioProject(title = "Test")
+        val action = DirectorAction(
+            type = DirectorActionType.CREATE_SCENE,
+            parametersJson = "{}",
+            rationale = "Test",
+            status = DirectorActionStatus.APPROVED,
+        )
+        assertTrue(registry.validate(action, project).accepted)
+        assertEquals("Executed", registry.execute(action, project).title)
+        assertEquals(1, tool.executions)
+    }
+
+    @Test
+    fun registryRejectsUnregisteredAction() = runBlocking {
+        val registry = DirectorToolRegistry(emptyList())
+        val action = DirectorAction(
+            type = DirectorActionType.SEARCH_ASSETS,
+            parametersJson = "{}",
+            rationale = "Test",
+            status = DirectorActionStatus.APPROVED,
+        )
+        assertFalse(registry.validate(action, StudioProject(title = "Test")).accepted)
+    }
+}
