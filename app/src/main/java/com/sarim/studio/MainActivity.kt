@@ -3,6 +3,7 @@ package com.sarim.studio
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,11 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sarim.studio.data.ProjectStore
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.StudioScene
+import com.sarim.studio.render.ProceduralGraphicRenderer
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -155,6 +161,17 @@ private fun ProjectEditor(
     onSave: (StudioProject) -> Unit,
 ) {
     var current by remember(project.id) { mutableStateOf(project) }
+    val renderer = remember { ProceduralGraphicRenderer() }
+
+    fun addGraphic(element: GraphicElement) {
+        val firstScene = current.scenes.firstOrNull() ?: return
+        current = current.copy(
+            scenes = current.scenes.map { scene ->
+                if (scene.id == firstScene.id) scene.copy(graphics = scene.graphics + element) else scene
+            },
+        )
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onBack) { Text("Back") }
@@ -172,13 +189,52 @@ private fun ProjectEditor(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(12.dp))
-                Box(
-                    Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Your scene", color = Color(0xFF777783)) }
+                val firstScene = current.scenes.firstOrNull()
+                Canvas(
+                    modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                ) {
+                    drawIntoCanvas { composeCanvas ->
+                        renderer.render(
+                            canvas = composeCanvas.nativeCanvas,
+                            elements = firstScene?.graphics.orEmpty(),
+                            width = size.width.toInt(),
+                            height = size.height.toInt(),
+                            timeSeconds = 0f,
+                        )
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    addGraphic(
+                        GraphicElement(
+                            kind = GraphicElementKind.ELLIPSE,
+                            x = 0.32f, y = 0.22f, width = 0.36f, height = 0.36f,
+                            colorArgb = 0xFF83D9C4.toInt(),
+                        ),
+                    )
+                },
+            ) { Text("＋ Circle") }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    addGraphic(
+                        GraphicElement(
+                            kind = GraphicElementKind.TEXT,
+                            x = 0.12f, y = 0.62f,
+                            text = "Studio",
+                            textSize = 0.075f,
+                            colorArgb = 0xFFB8A6FF.toInt(),
+                        ),
+                    )
+                },
+            ) { Text("＋ Text") }
+        }
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SCENES", fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -194,7 +250,7 @@ private fun ProjectEditor(
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(scene.title, modifier = Modifier.weight(1f))
-                        Text("${scene.durationFrames} frames", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("${scene.graphics.size} graphics · ${scene.durationFrames} frames", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
