@@ -1793,6 +1793,28 @@ private fun ProjectEditor(
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 Text(beat.narrationText)
+                                val relatedSources = script?.researchSources.orEmpty()
+                                    .filter { it.sourceUrl in beat.sourceUrls }
+                                relatedSources.forEach { source ->
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
+                                            }.onFailure {
+                                                Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    ) {
+                                        Text("Source lead: ${source.title}", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (relatedSources.isEmpty()) {
+                                    Text(
+                                        "No directly matched source lead · verify this beat independently",
+                                        color = Color(0xFFFFC66D),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                             }
                         }
                         item {

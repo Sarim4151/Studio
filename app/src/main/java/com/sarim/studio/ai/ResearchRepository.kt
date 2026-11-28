@@ -45,6 +45,23 @@ object ResearchRepository {
             collected.values.take(12)
         }
 
+    /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
+    fun linkSourcesToBeats(script: ProductionScript, sources: List<ResearchSource>): ProductionScript {
+        if (sources.isEmpty()) return script
+        val linked = script.narration.map { beat ->
+            val terms = tokens(beat.narrationText).toSet()
+            val matches = sources.map { source ->
+                val sourceTerms = tokens("${source.title} ${source.snippet}").toSet()
+                source to terms.count { it in sourceTerms }
+            }.filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .take(3)
+                .map { it.first.sourceUrl }
+            beat.copy(sourceUrls = matches)
+        }
+        return script.copy(narration = linked)
+    }
+
     private fun wikipedia(query: String): List<ResearchSource> {
         val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
         val root = getJson(

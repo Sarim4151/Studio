@@ -49,6 +49,8 @@ data class ScriptBeat(
     val estimatedStartSeconds: Float,
     val estimatedDurationSeconds: Float,
     val sceneId: String? = null,
+    /** Research discovery leads relevant by text overlap; these do not prove a claim. */
+    val sourceUrls: List<String> = emptyList(),
 )
 
 @Serializable

@@ -6,6 +6,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchSourceSerializationTest {
+    @Test fun linksResearchLeadsToBeatsByTextOverlapWithoutMarkingClaimsVerified() {
+        val script = ProductionScript(
+            title = "Orbital motion",
+            logline = "Draft",
+            narration = listOf(
+                ScriptBeat(
+                    narrationText = "How does orbital motion change a satellite's path?",
+                    estimatedStartSeconds = 0f,
+                    estimatedDurationSeconds = 5f,
+                ),
+                ScriptBeat(
+                    narrationText = "What should we remember about the central question?",
+                    estimatedStartSeconds = 5f,
+                    estimatedDurationSeconds = 5f,
+                ),
+            ),
+            estimatedDurationSeconds = 10,
+        )
+        val sources = listOf(
+            ResearchSource("Orbital motion and satellite paths", "https://example.org/orbit", "OpenAlex", "A study of orbital motion"),
+            ResearchSource("Ancient pottery", "https://example.org/pottery", "Wikipedia"),
+        )
+        val linked = ResearchRepository.linkSourcesToBeats(script, sources)
+        assertEquals(listOf("https://example.org/orbit"), linked.narration.first().sourceUrls)
+        assertTrue(linked.narration.last().sourceUrls.isEmpty())
+        assertEquals(FactCheckStatus.NOT_REVIEWED, linked.factCheckStatus)
+    }
+
     @Test fun researchSourcesRoundTripWithOlderOptionalDefaults() {
         val script = ProductionScript(
             title = "Test",
