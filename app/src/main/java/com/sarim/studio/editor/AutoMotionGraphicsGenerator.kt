@@ -60,7 +60,6 @@ object AutoMotionGraphicsGenerator {
         val points = brief.keyPoints.map(String::trim).filter(String::isNotEmpty)
         val scenes = (0 until sceneCount).map { index ->
             val frames = baseFrames + if (index < remainder) 1 else 0
-            val seconds = frames.toFloat() / fps
             val isOpening = index == 0
             val isClosing = index == sceneCount - 1
             val point = when {
