@@ -33,7 +33,9 @@ object VideoExportValidator {
                     val supportedProceduralVector = track.kind == com.sarim.studio.model.TimelineTrackKind.VECTOR &&
                         clip.sourceUri == null && scene.graphics.isNotEmpty() &&
                         scene.layers.any { it.id == clip.layerId && it.kind == com.sarim.studio.model.LayerKind.VECTOR }
-                    !(supportedAudio || supportedProceduralVector)
+                    val supportedSceneImage = track.kind == com.sarim.studio.model.TimelineTrackKind.IMAGE &&
+                        clip.sourceUri == null && scene.images.any { it.layerId == clip.layerId }
+                    !(supportedAudio || supportedProceduralVector || supportedSceneImage)
                 }
                 if (unsupportedClips.isNotEmpty()) {
                     errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path only supports separately mixed audio clips."
@@ -43,7 +45,7 @@ object VideoExportValidator {
         if (project.scenes.sumOf { it.durationFrames.toLong() } != project.durationFrames.toLong()) {
             warnings += "Scene durations differ from the master project duration; export follows the sum of scene durations."
         }
-        warnings += "This export includes procedural graphics, particles, rigged meshes, frame drawings, camera motion and supported color effects. Sourced video/image clips and unsupported timeline clip types are not included."
+        warnings += "This export includes procedural graphics, particles, rigged meshes, frame drawings, camera motion and supported color effects. Sourced video clips and unsupported timeline clip types are not included; provenance-linked scene images are composited."
         return VideoExportPreflight(totalFramesLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), errors, warnings)
     }
 }
