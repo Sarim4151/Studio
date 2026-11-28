@@ -142,3 +142,166 @@ private suspend fun getJsonArray(url: String): JsonArray = withContext(Dispatche
 }
 
 private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
+
+
+/** Openverse aggregates openly licensed images from many catalogues. Licence remains item-specific. */
+class OpenverseImagesProvider : AssetProvider {
+    override val providerName = "Openverse"
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val url = "https://api.openverse.org/v1/images/?q=${encode(query)}&page_size=${limit.coerceIn(1,20)}&filter_dead=true"
+        val items = getJsonObject(url)["results"]?.jsonArray ?: JsonArray(emptyList())
+        return items.mapNotNull { raw ->
+            runCatching {
+                val item = raw.jsonObject
+                val original = item["url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val page = item["foreign_landing_url"]?.jsonPrimitive?.contentOrNull ?: original
+                val title = item["title"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Untitled image" }
+                val creator = item["creator"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val license = item["license"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                RemoteAssetResult(
+                    id = item["id"]?.jsonPrimitive?.contentOrNull ?: original,
+                    title = title,
+                    provider = providerName,
+                    previewUrl = item["thumbnail"]?.jsonPrimitive?.contentOrNull ?: original,
+                    downloadUrl = original,
+                    sourcePageUrl = page,
+                    mimeType = item["filetype"]?.jsonPrimitive?.contentOrNull?.let { "image/$it" } ?: "image/*",
+                    creator = creator,
+                    licenseId = if (license.isBlank()) "UNKNOWN" else license.uppercase(),
+                    licenseUrl = item["license_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    attribution = item["attribution"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    restrictions = "Openverse aggregates third-party works. Check the exact licence version, attribution and any non-commercial/share-alike conditions before use.",
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+/** Art Institute of Chicago: search explicitly filters to public-domain works. */
+class ArtInstituteProvider : AssetProvider {
+    override val providerName = "Art Institute of Chicago"
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val url = "https://api.artic.edu/api/v1/artworks/search?query[term][is_public_domain]=true&query[bool][must][0][match][title]=${encode(query)}&limit=${limit.coerceIn(1,20)}&fields=id,title,image_id,artist_title,is_public_domain,date_display"
+        val items = getJsonObject(url)["data"]?.jsonArray ?: JsonArray(emptyList())
+        return items.mapNotNull { raw ->
+            val item = raw.jsonObject
+            val imageId = item["image_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val id = item["id"]?.jsonPrimitive?.contentOrNull ?: imageId
+            val image = "https://www.artic.edu/iiif/2/$imageId/full/2000,/0/default.jpg"
+            RemoteAssetResult(
+                id = id.toString(), title = item["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                provider = providerName, previewUrl = "https://www.artic.edu/iiif/2/$imageId/full/400,/0/default.jpg",
+                downloadUrl = image, sourcePageUrl = "https://www.artic.edu/artworks/$id",
+                mimeType = "image/jpeg", creator = item["artist_title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                licenseId = "CC0-1.0", licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
+                attribution = "Art Institute of Chicago",
+                restrictions = "API result is filtered to public-domain artworks. Observe the museum's API image-request guidance and any third-party rights.",
+            )
+        }
+    }
+}
+
+/** The Met's current paginated v1.1 API; only records marked public domain are returned. */
+class MetropolitanMuseumProvider : AssetProvider {
+    override val providerName = "The Metropolitan Museum of Art"
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val count = limit.coerceIn(1,12)
+        val searchUrl = "https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encode(query)}&hasImages=true&isPublicDomain=true&limit=$count"
+        val ids = getJsonObject(searchUrl)["objectIDs"]?.jsonArray ?: JsonArray(emptyList())
+        val output = mutableListOf<RemoteAssetResult>()
+        for (idElement in ids.take(count)) {
+            val id = idElement.jsonPrimitive.content
+            val item = runCatching {
+                getJsonObject("https://collectionapi.metmuseum.org/public/collection/v1/objects/$id")
+            }.getOrNull() ?: continue
+            val isPublicDomain = item["isPublicDomain"]?.jsonPrimitive?.booleanOrNull == true
+            val image = item["primaryImage"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (!isPublicDomain || image.isBlank()) continue
+            output += RemoteAssetResult(
+                id = id, title = item["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                provider = providerName,
+                previewUrl = item["primaryImageSmall"]?.jsonPrimitive?.contentOrNull?.ifBlank { image } ?: image,
+                downloadUrl = image,
+                sourcePageUrl = item["objectURL"]?.jsonPrimitive?.contentOrNull ?: "https://www.metmuseum.org/art/collection/search/$id",
+                mimeType = "image/jpeg",
+                creator = item["artistDisplayName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                licenseId = "CC0-1.0", licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
+                attribution = "The Metropolitan Museum of Art",
+                restrictions = "Filtered to isPublicDomain=true. Respect any separately stated trademarks, privacy or third-party rights.",
+            )
+        }
+        return output
+    }
+}
+
+/** Cleveland Museum of Art: cc0=1 ensures downloadable image assets are CC0-designated. */
+class ClevelandMuseumProvider : AssetProvider {
+    override val providerName = "Cleveland Museum of Art"
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val url = "https://openaccess-api.clevelandart.org/api/artworks/?q=${encode(query)}&cc0=1&has_image=1&limit=${limit.coerceIn(1,30)}"
+        val items = getJsonObject(url)["data"]?.jsonArray ?: JsonArray(emptyList())
+        return items.mapNotNull { raw ->
+            val item = raw.jsonObject
+            val images = item["images"]?.jsonObject ?: return@mapNotNull null
+            val web = images["web"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+            val print = images["print"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+            val full = images["full"]?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+            val best = full ?: print ?: web ?: return@mapNotNull null
+            val id = item["id"]?.jsonPrimitive?.contentOrNull ?: best
+            RemoteAssetResult(
+                id = id.toString(), title = item["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                provider = providerName, previewUrl = web ?: print ?: best, downloadUrl = best,
+                sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://www.clevelandart.org/art/$id",
+                mimeType = "image/jpeg",
+                creator = item["creators"]?.jsonArray?.firstOrNull()?.jsonObject?.get("description")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                licenseId = "CC0-1.0", licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
+                attribution = "Cleveland Museum of Art",
+                restrictions = "API query is filtered to CC0-designated image records. Full-resolution originals can be large; use the print version if storage or bandwidth is limited.",
+            )
+        }
+    }
+}
+
+/** Library of Congress public JSON API; rights statements are preserved as supplied. */
+class LibraryOfCongressProvider : AssetProvider {
+    override val providerName = "Library of Congress"
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val url = "https://www.loc.gov/photos/?q=${encode(query)}&fo=json&c=${limit.coerceIn(1,30)}"
+        val items = getJsonObject(url)["results"]?.jsonArray ?: JsonArray(emptyList())
+        return items.mapNotNull { raw ->
+            val item = raw.jsonObject
+            val image = item["image_url"]?.jsonArray?.lastOrNull()?.jsonPrimitive?.contentOrNull
+                ?: item["image_url"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapNotNull null
+            val page = item["id"]?.jsonPrimitive?.contentOrNull ?: image
+            val rights = item["rights"]?.jsonArray?.joinToString("; ") { it.jsonPrimitive.content } ?: "RIGHTS-REVIEW-REQUIRED"
+            RemoteAssetResult(
+                id = page, title = item["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                provider = providerName, previewUrl = item["image_url"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull ?: image,
+                downloadUrl = image, sourcePageUrl = page, mimeType = "image/*",
+                creator = item["contributor"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull.orEmpty(),
+                licenseId = rights, licenseUrl = item["rights_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                attribution = item["contributor"]?.jsonArray?.joinToString("; ") { it.jsonPrimitive.content }.orEmpty(),
+                restrictions = "Library of Congress records have item-specific rights. Read the rights statement on the item page before reuse.",
+            )
+        }
+    }
+}
+
+/** Central registry. New provider adapters can be added without changing the downloader. */
+object AssetProviderCatalog {
+    val providers: List<AssetProvider> = listOf(
+        WikimediaCommonsProvider(),
+        OpenverseImagesProvider(),
+        NasaImagesProvider(),
+        LibraryOfCongressProvider(),
+        ArtInstituteProvider(),
+        MetropolitanMuseumProvider(),
+        ClevelandMuseumProvider(),
+    )
+}
