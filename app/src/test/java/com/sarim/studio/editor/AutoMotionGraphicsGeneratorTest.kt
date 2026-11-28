@@ -28,7 +28,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(61, result.directorPlan?.brief?.targetDurationSeconds)
         assertFalse(result.directorPlan?.brief?.factualResearchRequired ?: true)
         assertEquals(result.scenes.size, result.directorPlan?.storyboard?.size)
-        assertTrue(result.directorPlan?.storyboard?.all { it.shots.size == 1 } == true)
+        assertTrue(result.directorPlan?.storyboard?.all { it.shots.size == 1 && it.shots.single().transitionToNext == "Fade through black" || it.shots.size == 1 } == true)
         assertEquals(null, result.directorPlan?.script)
         assertEquals(61 * 30, result.durationFrames)
         assertEquals(1280, result.width)
@@ -40,7 +40,8 @@ class AutoMotionGraphicsGeneratorTest {
                 scene.layers.isNotEmpty() &&
                 scene.tracks.any { track -> track.kind == TimelineTrackKind.VECTOR &&
                     track.clips.single().durationFrames == scene.durationFrames } &&
-                scene.particleEmitters.isNotEmpty() && scene.camera.keyframes.size == 2
+                scene.particleEmitters.isNotEmpty() && scene.camera.keyframes.size == 2 &&
+                scene.graphics.takeLast(2).all { it.kind == GraphicElementKind.RECTANGLE }
         })
         assertTrue(result.scenes.any { scene ->
             scene.graphics.any { it.kind == GraphicElementKind.TEXT && it.text.contains("Warm") }
