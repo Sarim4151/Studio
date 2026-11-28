@@ -224,6 +224,7 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
+    var showBoneRoleMenu by remember(project.id) { mutableStateOf(false) }
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
