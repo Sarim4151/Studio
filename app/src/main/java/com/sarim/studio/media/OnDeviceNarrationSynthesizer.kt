@@ -96,7 +96,7 @@ class OnDeviceNarrationSynthesizer(private val context: Context) {
                     }
                     check(temporary.renameTo(target)) { "Could not save synthesized narration audio" }
                     results += NarrationAudioFile(
-                        sceneId = beat.sceneId,
+                        sceneId = beat.sceneId ?: error("Narration beat is not linked to a scene"),
                         fileUri = android.net.Uri.fromFile(target).toString(),
                         durationMs = readDurationMs(target, beat.narrationText).coerceAtLeast(1L),
                         text = beat.narrationText,
