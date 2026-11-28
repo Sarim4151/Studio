@@ -49,7 +49,10 @@ object SegmentedRenderCoordinator {
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         require(targetSegmentFrames > 0)
         val fingerprint = fingerprint(project)
-        val checkpointFile = AtomicFile(File(context.filesDir, "render-sessions/${project.id}.json").apply {
+        val safeProjectKey = MessageDigest.getInstance("SHA-256")
+            .digest(project.id.toByteArray(Charsets.UTF_8))
+            .take(16).joinToString("") { "%02x".format(it) }
+        val checkpointFile = AtomicFile(File(context.filesDir, "render-sessions/$safeProjectKey.json").apply {
             parentFile?.mkdirs()
         })
         var manifest = loadManifest(checkpointFile)?.takeIf {
@@ -81,12 +84,16 @@ object SegmentedRenderCoordinator {
                 return@forEachIndexed
             }
 
-            val outputUri = existingUri ?: (DocumentsContract.createDocument(
+            if (existingUri != null) {
+                // Never trust a partially written file after interruption; discard it and start fresh.
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, existingUri) }
+            }
+            val outputUri = DocumentsContract.createDocument(
                 context.contentResolver,
                 parentDocument,
                 "video/mp4",
-                "segment_${(index + 1).toString().padStart(3, '0')}_${segment.startFrame}-${segment.endFrameExclusive}.mp4",
-            ) ?: error("Could not create MP4 for segment ${index + 1}"))
+                "segment_${(index + 1).toString().padStart(3, '0')}_${segment.startFrame}-${segment.endFrameExclusive}_${manifest.planId.take(8)}.mp4",
+            ) ?: error("Could not create MP4 for segment ${index + 1}")
             segment = segment.copy(status = RenderSegmentStatus.RENDERING, outputUri = outputUri.toString(), checksum = "")
             manifest = updateSegment(manifest, index, segment)
             saveManifest(checkpointFile, manifest)
