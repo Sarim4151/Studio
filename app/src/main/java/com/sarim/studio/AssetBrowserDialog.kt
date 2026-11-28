@@ -195,7 +195,7 @@ fun AssetBrowserDialog(
                             AssetProviderCatalog.saveApiKey("Pexels", "")
                             AssetProviderCatalog.saveApiKey("Pixabay", "")
                             AssetProviderCatalog.saveApiKey("Freesound", "")
-                        }.onSuccess { pexelsKey = ""; pixabayKey = ""; keysMessage = "Both API keys cleared." }
+                        }.onSuccess { pexelsKey = ""; pixabayKey = ""; keysMessage = "All three API keys cleared." }
                             .onFailure { keysMessage = "Could not clear keys: ${it.message}" }
                     }) { Text("Clear keys") }
                     TextButton(onClick = { showApiKeys = false }) { Text("Cancel") }

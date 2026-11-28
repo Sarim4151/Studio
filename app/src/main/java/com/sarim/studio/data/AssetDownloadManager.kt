@@ -48,7 +48,10 @@ class AssetDownloadManager(context: Context) {
                 "$safeName-${System.currentTimeMillis()}.$extension",
             )
         val id = manager.enqueue(request)
-        preferences.edit().putString(id.toString(), json.encodeToString(asset)).apply()
+        // The Freesound download URL carries its API token. It is needed only by the
+        // system download request; never persist that credential-bearing URL in app metadata.
+        val storedMetadata = if (asset.provider == "Freesound") asset.copy(downloadUrl = asset.sourcePageUrl) else asset
+        preferences.edit().putString(id.toString(), json.encodeToString(storedMetadata)).apply()
         return id
     }
 

@@ -6,9 +6,12 @@ class StockProviderConfigurationTest {
     @Test fun providersRequireKeysBeforeSearching() {
         val pexels = PexelsProvider { null }
         val pixabay = PixabayProvider { null }
+        val freesound = FreesoundProvider { null }
         assertTrue(pexels.requiresApiKey)
         assertTrue(pixabay.requiresApiKey)
+        assertTrue(freesound.requiresApiKey)
         assertFalse(pexels.isConfigured)
         assertFalse(pixabay.isConfigured)
+        assertFalse(freesound.isConfigured)
     }
 }
