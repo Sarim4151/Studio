@@ -69,17 +69,20 @@ object SidechainDucker {
         require(threshold in 0.001f..1f && duckAmount in 0f..1f)
         require(attackMs in 1f..500f && releaseMs in 1f..5_000f)
         require(bedStereo.all(Float::isFinite) && sidechainInterleaved.all(Float::isFinite))
-        val frames = minOf(bedStereo.size / 2, sidechainInterleaved.size / sidechainChannels)
+        val frames = bedStereo.size / 2
         if (frames == 0 || duckAmount == 0f) return bedStereo.copyOf()
+        val sidechainFrames = sidechainInterleaved.size / sidechainChannels
         val attack = kotlin.math.exp(-1.0 / (attackMs * sampleRate / 1000.0)).toFloat()
         val release = kotlin.math.exp(-1.0 / (releaseMs * sampleRate / 1000.0)).toFloat()
         val output = bedStereo.copyOf()
         var envelope = 0f
         for (frame in 0 until frames) {
             var peak = 0f
-            val offset = frame * sidechainChannels
-            for (channel in 0 until sidechainChannels) {
-                peak = max(peak, abs(sidechainInterleaved[offset + channel]))
+            if (frame < sidechainFrames) {
+                val offset = frame * sidechainChannels
+                for (channel in 0 until sidechainChannels) {
+                    peak = max(peak, abs(sidechainInterleaved[offset + channel]))
+                }
             }
             val coefficient = if (peak > envelope) attack else release
             envelope = coefficient * envelope + (1f - coefficient) * peak
