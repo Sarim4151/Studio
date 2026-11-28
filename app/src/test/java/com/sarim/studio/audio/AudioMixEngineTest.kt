@@ -73,6 +73,22 @@ class AudioMixEngineTest {
         assertTrue(whole.contentEquals(first + second))
     }
 
+    @Test fun mixesFromAWindowedSourcePcmBlock() {
+        val sourceWindow = FloatArray(2_000) { 0.4f }
+        val clip = AudioMixEngine.PcmClip(
+            startFrame = 0,
+            durationFrames = 2,
+            sourceStartSample = 0,
+            interleavedStereo = sourceWindow,
+            sourceBufferStartSample = 1_000,
+        )
+        val secondTimelineSecond = AudioMixEngine.mixChunk(
+            listOf(clip), sampleRate = 8_000, framesPerSecond = 8,
+            startFrame = 1, frameCount = 1,
+        )
+        assertTrue(secondTimelineSecond.interleavedStereo[0] > 0f)
+    }
+
     @Test fun wholeBufferHelperRejectsLongFormAllocation() {
         val exception = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             AudioMixEngine.mix(emptyList(), 48_000, 24, 24 * 60)
