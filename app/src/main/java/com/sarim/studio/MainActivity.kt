@@ -116,6 +116,7 @@ import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.media.VideoPreviewDialog
+import com.sarim.studio.media.readAudioSourceMetadata
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
@@ -359,6 +360,48 @@ private fun ProjectEditor(
                     else Toast.makeText(context, "Choose an image asset", Toast.LENGTH_SHORT).show()
                 }.onFailure {
                     Toast.makeText(context, "Artwork import failed: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                    val metadata = readAudioSourceMetadata(context, uri)
+                    val mimeType = context.contentResolver.getType(uri) ?: "audio/*"
+                    val scene = current.scenes.firstOrNull() ?: return@runCatching
+                    val clipFrames = VideoTiming.framesForDuration(
+                        metadata.durationMs, current.framesPerSecond, scene.durationFrames,
+                    )
+                    val layer = StudioLayer(name = "Audio " + (scene.tracks.size + 1), kind = LayerKind.AUDIO)
+                    val clip = TimelineClip(
+                        layerId = layer.id,
+                        durationFrames = clipFrames,
+                        sourceUri = uri.toString(),
+                        sourceMimeType = mimeType,
+                        sourceDurationMs = metadata.durationMs,
+                    )
+                    val track = TimelineTrack(name = layer.name, kind = TimelineTrackKind.AUDIO, clips = listOf(clip))
+                    val updatedScene = TimelineEditor.addTrack(
+                        TimelineEditor.addLayer(scene, layer).copy(durationFrames = maxOf(scene.durationFrames, clipFrames)),
+                        track,
+                    )
+                    applyEdit(current.copy(
+                        scenes = current.scenes.map { if (it.id == scene.id) updatedScene else it },
+                        durationFrames = maxOf(current.durationFrames, clipFrames),
+                    ))
+                    Toast.makeText(
+                        context,
+                        "Audio added · " + (metadata.durationMs?.let { "%.1f".format(it / 1000f) + "s" } ?: "duration unavailable"),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }.onFailure {
+                    Toast.makeText(context, "Audio import failed: ${it.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1190,6 +1233,7 @@ private fun ProjectEditor(
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }) { Text("＋ Vector") }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.AUDIO) }) { Text("＋ Audio") }
+            OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Import audio") }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }) { Text("＋ Text track") }
             OutlinedButton(onClick = {
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
@@ -1261,6 +1305,60 @@ private fun ProjectEditor(
                                             OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
                                             OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
                                             OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
+                                        }
+                                        if (track.kind == TimelineTrackKind.AUDIO && clip.sourceUri != null) {
+                                            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("Volume · ${(clip.audioMix.volume * 100).toInt()}%",
+                                                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                                                    Text("Pan · ${(clip.audioMix.pan * 100).toInt()}%",
+                                                        style = MaterialTheme.typography.labelSmall)
+                                                }
+                                                Slider(
+                                                    value = clip.audioMix.volume,
+                                                    onValueChange = { value ->
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(
+                                                                target, track.id, clip.id, clip.audioMix.copy(volume = value),
+                                                            )
+                                                        }
+                                                    },
+                                                    valueRange = 0f..2f,
+                                                    enabled = !track.locked,
+                                                )
+                                                Slider(
+                                                    value = clip.audioMix.pan,
+                                                    onValueChange = { value ->
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(
+                                                                target, track.id, clip.id, clip.audioMix.copy(pan = value),
+                                                            )
+                                                        }
+                                                    },
+                                                    valueRange = -1f..1f,
+                                                    enabled = !track.locked,
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    OutlinedButton(onClick = {
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
+                                                                clip.audioMix.copy(muted = !clip.audioMix.muted))
+                                                        }
+                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.muted) "Unmute clip" else "Mute clip") }
+                                                    OutlinedButton(onClick = {
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
+                                                                clip.audioMix.copy(fadeInFrames = if (clip.audioMix.fadeInFrames > 0) 0 else 24))
+                                                        }
+                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.fadeInFrames > 0) "No fade-in" else "Fade-in 1s") }
+                                                    OutlinedButton(onClick = {
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
+                                                                clip.audioMix.copy(fadeOutFrames = if (clip.audioMix.fadeOutFrames > 0) 0 else 24))
+                                                        }
+                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.fadeOutFrames > 0) "No fade-out" else "Fade-out 1s") }
+                                                }
+                                            }
                                         }
                                     }
                                 }
