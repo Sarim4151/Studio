@@ -51,6 +51,8 @@ import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.data.ProjectEditHistory
+import com.sarim.studio.ai.DirectorPlan
+import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
@@ -183,6 +185,7 @@ private fun ProjectEditor(
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
+    var showDirector by remember { mutableStateOf(false) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -382,6 +385,7 @@ private fun ProjectEditor(
         }
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
                 Text("Import  ·  $assetCount")
             }
@@ -441,6 +445,18 @@ private fun ProjectEditor(
                 }
             }
         }
+    }
+
+    if (showDirector) {
+        DirectorBriefDialog(
+            existing = current.directorPlan?.brief,
+            onDismiss = { showDirector = false },
+            onSaveBrief = { brief ->
+                applyEdit(current.copy(directorPlan = DirectorPlan(brief = brief)))
+                showDirector = false
+                Toast.makeText(context, "Production brief saved to project", Toast.LENGTH_SHORT).show()
+            },
+        )
     }
 
     if (showAssetBrowser) {
