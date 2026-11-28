@@ -503,7 +503,7 @@ private fun ProjectEditor(
         cameraZoomDraft = cameraPose.zoom
         cameraOffsetXDraft = cameraPose.offsetX
         cameraOffsetYDraft = cameraPose.offsetY
-        cameraRotationDraft = cameraPose.rotationDegrees
+        cameraRotationDraft = ((cameraPose.rotationDegrees + 180f) % 360f + 360f) % 360f - 180f
     }
 
     fun editSelectedBone(update: (com.sarim.studio.model.RigBone) -> com.sarim.studio.model.RigBone) {
@@ -787,9 +787,9 @@ private fun ProjectEditor(
                 Text("Camera keyframes interpolate pan, zoom and rotation. Effects are timed on the scene frame range.",
                     color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 Text("Zoom · ${"%.2f".format(cameraZoomDraft)}×")
-                Slider(value = cameraZoomDraft, onValueChange = { cameraZoomDraft = it }, valueRange = 0.5f..3f)
+                Slider(value = cameraZoomDraft, onValueChange = { cameraZoomDraft = it }, valueRange = 0.1f..8f)
                 Text("Pan X · ${"%.2f".format(cameraOffsetXDraft)}")
-                Slider(value = cameraOffsetXDraft, onValueChange = { cameraOffsetXDraft = it }, valueRange = -0.5f..0.5f)
+                Slider(value = cameraOffsetXDraft, onValueChange = { cameraOffsetXDraft = it }, valueRange = -2f..2f)
                 Text("Pan Y · ${"%.2f".format(cameraOffsetYDraft)}")
                 Slider(value = cameraOffsetYDraft, onValueChange = { cameraOffsetYDraft = it }, valueRange = -0.5f..0.5f)
                 Text("Rotation · ${"%.1f".format(cameraRotationDraft)}°")
@@ -805,8 +805,8 @@ private fun ProjectEditor(
                         ))
                     }
                 }) { Text("Set camera keyframe at ${safeFrame.toInt()}") }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    SceneEffectType.values().forEach { type ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(SceneEffectType.values().toList(), key = { it.name }) { type ->
                         OutlinedButton(onClick = {
                             updateFirstScene { scene ->
                                 val start = safeFrame.toInt()
