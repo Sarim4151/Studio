@@ -27,6 +27,8 @@ data class RemoteAssetResult(
 
 interface AssetProvider {
     val providerName: String
+    val requiresApiKey: Boolean get() = false
+    val isConfigured: Boolean get() = true
     suspend fun search(query: String, limit: Int = 20): List<RemoteAssetResult>
 }
 
@@ -118,6 +120,7 @@ class NasaImagesProvider : AssetProvider {
 private suspend fun getJsonObject(
     url: String,
     userAgent: String = "StudioAndroid/0.1 (asset discovery)",
+    headers: Map<String, String> = emptyMap(),
 ): JsonObject = withContext(Dispatchers.IO) {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
@@ -125,6 +128,7 @@ private suspend fun getJsonObject(
         connection.readTimeout = 20_000
         connection.setRequestProperty("User-Agent", userAgent)
         connection.setRequestProperty("Accept", "application/json")
+        headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
         check(connection.responseCode in 200..299) { "Asset provider returned HTTP ${connection.responseCode}" }
         Json.parseToJsonElement(connection.inputStream.bufferedReader().use { it.readText() }).jsonObject
     } finally {
@@ -297,20 +301,129 @@ class LibraryOfCongressProvider : AssetProvider {
     }
 }
 
-/** Central registry. New provider adapters can be added without changing the downloader. */
-object AssetProviderCatalog {
-    val providers: List<AssetProvider> = listOf(
-        WikimediaCommonsProvider(),
-        OpenverseImagesProvider(),
-        NasaImagesProvider(),
-        LibraryOfCongressProvider(),
-        ArtInstituteProvider(),
-        MetropolitanMuseumProvider(),
-        ClevelandMuseumProvider(),
-        PolyHavenProvider(),
-    )
+
+class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
+    override val providerName = "Pexels"
+    override val requiresApiKey = true
+    override val isConfigured get() = !apiKey().isNullOrBlank()
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val key = apiKey()?.takeIf { it.isNotBlank() } ?: error("Pexels API key is not configured")
+        val headers = mapOf("Authorization" to key)
+        val count = limit.coerceIn(1, 12)
+        val photos = getJsonObject("https://api.pexels.com/v1/search?query=${encode(query)}&per_page=$count", headers = headers)
+            ["photos"]?.jsonArray.orEmpty().mapNotNull { raw ->
+                runCatching {
+                    val item = raw.jsonObject
+                    val src = item["src"]?.jsonObject ?: return@runCatching null
+                    val url = src["large"]?.jsonPrimitive?.contentOrNull ?: src["original"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                    val creator = item["photographer"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    RemoteAssetResult(
+                        id = "pexels-photo-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
+                        title = item["alt"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                        provider = providerName, previewUrl = src["medium"]?.jsonPrimitive?.contentOrNull ?: url,
+                        downloadUrl = url, sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://www.pexels.com/",
+                        mimeType = "image/jpeg", creator = creator, licenseId = "PEXELS-CONTENT-LICENSE",
+                        licenseUrl = "https://www.pexels.com/license/", attribution = "Photo by $creator on Pexels",
+                        restrictions = "Pexels Content License applies. Do not redistribute unmodified copies as standalone files or imply endorsement; review current terms and third-party rights.",
+                    )
+                }.getOrNull()
+            }
+        val videos = getJsonObject("https://api.pexels.com/videos/search?query=${encode(query)}&per_page=$count&size=medium", headers = headers)
+            ["videos"]?.jsonArray.orEmpty().mapNotNull { raw ->
+                runCatching {
+                    val item = raw.jsonObject
+                    val files = item["video_files"]?.jsonArray ?: return@runCatching null
+                    val selected = files.map { it.jsonObject }.filter {
+                        it["file_type"]?.jsonPrimitive?.contentOrNull?.startsWith("video/mp4") == true &&
+                            (it["width"]?.jsonPrimitive?.intOrNull ?: 0) <= 1920
+                    }.maxByOrNull { (it["width"]?.jsonPrimitive?.intOrNull ?: 0) * (it["height"]?.jsonPrimitive?.intOrNull ?: 0) }
+                        ?: return@runCatching null
+                    val url = selected["link"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                    val creator = item["user"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    RemoteAssetResult(
+                        id = "pexels-video-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
+                        title = "Pexels video · $query", provider = providerName,
+                        previewUrl = item["image"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        downloadUrl = url, sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://www.pexels.com/videos/",
+                        mimeType = "video/mp4", creator = creator, licenseId = "PEXELS-CONTENT-LICENSE",
+                        licenseUrl = "https://www.pexels.com/license/", attribution = "Video by $creator on Pexels",
+                        restrictions = "Pexels Content License applies. Review current terms and depicted third-party rights.",
+                        assetType = "Video",
+                    )
+                }.getOrNull()
+            }
+        return photos + videos
+    }
 }
 
+class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
+    override val providerName = "Pixabay"
+    override val requiresApiKey = true
+    override val isConfigured get() = !apiKey().isNullOrBlank()
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val key = apiKey()?.takeIf { it.isNotBlank() } ?: error("Pixabay API key is not configured")
+        val count = limit.coerceIn(1, 20)
+        val root = "https://pixabay.com/api/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true"
+        val photos = getJsonObject("$root&image_type=photo")["hits"]?.jsonArray.orEmpty().mapNotNull { raw ->
+            runCatching {
+                val item = raw.jsonObject
+                val url = item["largeImageURL"]?.jsonPrimitive?.contentOrNull ?: item["webformatURL"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val creator = item["user"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                RemoteAssetResult(
+                    id = "pixabay-image-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
+                    title = item["tags"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                    provider = providerName, previewUrl = item["previewURL"]?.jsonPrimitive?.contentOrNull ?: url,
+                    downloadUrl = url, sourcePageUrl = item["pageURL"]?.jsonPrimitive?.contentOrNull ?: "https://pixabay.com/",
+                    mimeType = "image/jpeg", creator = creator, licenseId = "PIXABAY-CONTENT-LICENSE",
+                    licenseUrl = "https://pixabay.com/service/license-summary/", attribution = "Image by $creator via Pixabay",
+                    restrictions = "Pixabay Content License applies. Do not redistribute unmodified content as standalone files; review current terms and third-party rights.",
+                )
+            }.getOrNull()
+        }
+        val videos = getJsonObject("https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true")
+            ["hits"]?.jsonArray.orEmpty().mapNotNull { raw ->
+                runCatching {
+                    val item = raw.jsonObject
+                    val variants = item["videos"]?.jsonObject ?: return@runCatching null
+                    val selected = variants["medium"]?.jsonObject ?: variants["small"]?.jsonObject ?: return@runCatching null
+                    val url = selected["url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                    val creator = item["user"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    RemoteAssetResult(
+                        id = "pixabay-video-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
+                        title = item["tags"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                        provider = providerName, previewUrl = "", downloadUrl = url,
+                        sourcePageUrl = item["pageURL"]?.jsonPrimitive?.contentOrNull ?: "https://pixabay.com/videos/",
+                        mimeType = "video/mp4", creator = creator, licenseId = "PIXABAY-CONTENT-LICENSE",
+                        licenseUrl = "https://pixabay.com/service/license-summary/", attribution = "Video by $creator via Pixabay",
+                        restrictions = "Pixabay Content License applies. Do not redistribute clips as standalone files; review current terms.",
+                        assetType = "Video",
+                    )
+                }.getOrNull()
+            }
+        return photos + videos
+    }
+}
+
+/** Registry for official stock APIs and open asset catalogues. */
+object AssetProviderCatalog {
+    @Volatile private var appContext: android.content.Context? = null
+    fun configure(context: android.content.Context) { appContext = context.applicationContext }
+    fun saveApiKey(provider: String, value: String) {
+        val context = requireNotNull(appContext) { "Provider catalogue is not configured" }
+        AssetApiKeyStore(context).put(provider, value)
+    }
+    private fun apiKey(provider: String): String? = appContext?.let { AssetApiKeyStore(it).get(provider) }
+    val providers: List<AssetProvider>
+        get() = listOf(
+            PexelsProvider { apiKey("Pexels") },
+            PixabayProvider { apiKey("Pixabay") },
+            WikimediaCommonsProvider(), OpenverseImagesProvider(), NasaImagesProvider(),
+            LibraryOfCongressProvider(), ArtInstituteProvider(), MetropolitanMuseumProvider(),
+            ClevelandMuseumProvider(), PolyHavenProvider(),
+        )
+}
 
 /**
  * Poly Haven's public API supplies CC0 HDRIs, PBR texture sets and 3D models.
