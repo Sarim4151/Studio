@@ -88,7 +88,7 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                     PluginCategory.THREE_D, capabilities = setOf(PluginCapability.THREE_D_SCENES),
                     maturity = PluginMaturity.PLANNED, worksOffline = true),
                 StudioPluginDescriptor("studio.audio-workbench", "Audio Workbench",
-                    "Import and audition audio, edit clip gain/pan/fades, and use file-backed windowed PCM mixing foundations; synchronized multi-track playback and export integration are still in progress.",
+                    "Import and audition audio, edit gain/pan/fades/speed, and mix a continuous AAC soundtrack during segmented export; synchronized multi-track preview and loudness mastering are still in progress.",
                     PluginCategory.AUDIO, capabilities = setOf(PluginCapability.AUDIO_MIXING,
                         PluginCapability.AUDIO_PROCESSING), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.video-export", "Video Export",
