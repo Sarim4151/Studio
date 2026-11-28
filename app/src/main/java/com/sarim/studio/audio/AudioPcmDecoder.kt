@@ -48,23 +48,24 @@ object AudioPcmDecoder {
             require(sampleRate in 8_000..192_000 && channels in 1..8) { "Unsupported source audio format" }
             val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
             extractor.selectTrack(trackIndex)
-            codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
-            codec.start()
+            val decoder = MediaCodec.createDecoderByType(mime)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
             val info = MediaCodec.BufferInfo()
             while (!outputEos) {
                 currentCoroutineContext().ensureActive()
                 var progressed = false
 
                 if (!inputEos) {
-                    val inputIndex = codec.dequeueInputBuffer(10_000)
+                    val inputIndex = decoder.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
-                        val inputBuffer = codec.getInputBuffer(inputIndex)
+                        val inputBuffer = decoder.getInputBuffer(inputIndex)
                             ?: error("Decoder returned no input buffer")
                         inputBuffer.clear()
                         val size = extractor.readSampleData(inputBuffer, 0)
                         if (size < 0) {
-                            codec.queueInputBuffer(
+                            decoder.queueInputBuffer(
                                 inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM,
                             )
                             inputEos = true
@@ -78,14 +79,14 @@ object AudioPcmDecoder {
                     }
                 }
 
-                val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
+                val outputIndex = decoder.dequeueOutputBuffer(info, 10_000)
                 when {
                     outputIndex >= 0 -> {
-                        val buffer = codec.getOutputBuffer(outputIndex)
+                        val buffer = decoder.getOutputBuffer(outputIndex)
                         if (buffer != null && info.size > 0 &&
                             info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
                         ) {
-                            val outputFormat = codec.outputFormat
+                            val outputFormat = decoder.outputFormat
                             sampleRate = outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                             pcmEncoding = if (outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
@@ -96,7 +97,7 @@ object AudioPcmDecoder {
                             if (pcm.isNotEmpty()) onChunk(DecodedPcmChunk(pcm, sampleRate, channels))
                         }
                         outputEos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                        codec.releaseOutputBuffer(outputIndex, false)
+                        decoder.releaseOutputBuffer(outputIndex, false)
                         progressed = true
                     }
                     outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
