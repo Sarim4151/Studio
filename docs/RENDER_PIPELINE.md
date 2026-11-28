@@ -27,4 +27,4 @@ Ranges are half-open [startFrame, endFrame), contiguous, non-overlapping and cov
 - Keep narration and music on the master timeline so segment boundaries do not restart either track.
 - Run seam checks for A/V sync, frame continuity, audio gaps/peaks, resolution, FPS, codec, sample rate and channel layout.
 
-This commit adds the pure segment planner and serializable continuity/checkpoint models. It does not yet implement MediaCodec rendering or MP4 stitching.
+The project now has a first sequential MediaCodec H.264/MediaMuxer MP4 export path for supported procedural scene content (see VIDEO_EXPORT.md). It reuses one bitmap, pixel buffer and YUV buffer and feeds one frame at a time; it is not yet the segmented/checkpointed master renderer or MP4 stitcher described above.
