@@ -95,6 +95,7 @@ import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.FrameDrawingTrack
 import com.sarim.studio.model.CameraKeyframe
 import com.sarim.studio.model.SceneCamera
+import com.sarim.studio.model.SceneImage
 import com.sarim.studio.model.SceneEffect
 import com.sarim.studio.model.SceneEffectType
 import com.sarim.studio.editor.FrameDrawingEditor
@@ -277,6 +278,12 @@ private fun ProjectEditor(
     var draggedMeshVertex by remember(project.id) { mutableStateOf<Int?>(null) }
     var draggedMeshVertexPosition by remember(project.id) { mutableStateOf<Offset?>(null) }
     var selectedMeshVertex by remember(project.id) { mutableStateOf(0) }
+    var selectedSceneImageId by remember(project.id) { mutableStateOf<String?>(null) }
+    var imageXDraft by remember(project.id) { mutableStateOf(0.58f) }
+    var imageYDraft by remember(project.id) { mutableStateOf(0.28f) }
+    var imageWidthDraft by remember(project.id) { mutableStateOf(0.34f) }
+    var imageHeightDraft by remember(project.id) { mutableStateOf(0.48f) }
+    var imageOpacityDraft by remember(project.id) { mutableStateOf(0.96f) }
     var triangleA by remember(project.id) { mutableStateOf(0) }
     var triangleB by remember(project.id) { mutableStateOf(1) }
     var triangleC by remember(project.id) { mutableStateOf(2) }
@@ -452,6 +459,11 @@ private fun ProjectEditor(
         ))
     }
 
+    fun updateScene(sceneId: String, update: (StudioScene) -> StudioScene) {
+        val scene = current.scenes.firstOrNull { it.id == sceneId } ?: return
+        applyEdit(current.copy(scenes = current.scenes.map { if (it.id == sceneId) update(scene) else it }))
+    }
+
     fun addGraphic(element: GraphicElement) {
         updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
     }
@@ -609,6 +621,8 @@ private fun ProjectEditor(
         ?.let { scenes -> runCatching { SceneFrameResolver.resolve(scenes, safeFrame.toInt()) }.getOrNull() }
     val previewScene = previewPosition?.scene ?: firstScene
     val previewFrame = previewPosition?.localFrame?.toFloat() ?: safeFrame
+    val activeSceneImage = previewScene?.images?.firstOrNull { it.id == selectedSceneImageId }
+        ?: previewScene?.images?.firstOrNull()
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
         ?: firstScene?.drawingTracks?.firstOrNull()
     val sceneCamera = firstScene?.camera ?: SceneCamera()
@@ -620,6 +634,18 @@ private fun ProjectEditor(
     val armIk = activeRig?.ikConstraints?.firstOrNull()
     val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
     val editableVertex = sampleArmMesh?.vertices?.getOrNull(selectedMeshVertex)
+
+    LaunchedEffect(activeSceneImage?.id, activeSceneImage?.x, activeSceneImage?.y,
+        activeSceneImage?.width, activeSceneImage?.height, activeSceneImage?.opacity) {
+        activeSceneImage?.let { image ->
+            selectedSceneImageId = image.id
+            imageXDraft = image.x
+            imageYDraft = image.y
+            imageWidthDraft = image.width
+            imageHeightDraft = image.height
+            imageOpacityDraft = image.opacity
+        }
+    }
 
     LaunchedEffect(activeRig?.id) {
         selectedBoneId = activeRig?.bones?.firstOrNull()?.id.orEmpty()
