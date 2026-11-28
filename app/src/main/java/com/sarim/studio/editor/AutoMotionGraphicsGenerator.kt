@@ -1,5 +1,7 @@
 package com.sarim.studio.editor
 
+import com.sarim.studio.ai.DirectorPlan
+import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.CameraKeyframe
@@ -89,6 +91,26 @@ object AutoMotionGraphicsGenerator {
             title = brief.topic.trim().take(80),
             durationFrames = totalFrames,
             scenes = scenes,
+            directorPlan = (project.directorPlan ?: DirectorPlan(
+                brief = ProductionBrief(
+                    topic = brief.topic.trim(),
+                    targetDurationSeconds = brief.durationSeconds,
+                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
+                    factualResearchRequired = false,
+                ),
+            )).copy(
+                brief = (project.directorPlan?.brief ?: ProductionBrief(
+                    topic = brief.topic.trim(),
+                    targetDurationSeconds = brief.durationSeconds,
+                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
+                    factualResearchRequired = false,
+                )).copy(
+                    topic = brief.topic.trim(),
+                    targetDurationSeconds = brief.durationSeconds,
+                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
+                    factualResearchRequired = false,
+                ),
+            ),
         )
     }
 
