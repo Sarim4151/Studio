@@ -22,6 +22,18 @@ class FrameDrawingAssistantTest {
         assertEquals(12, request.nextFrame?.frame)
     }
 
+    @Test fun responseRejectsMissingModelOrPromptProvenance() {
+        val request = FrameDrawingAssistant.request(FrameDrawingTrack(), 4, "Continue")
+        val invalid = DrawingFrame(frame = 4, prompt = "Different prompt", generatedByModel = "provider/model")
+        assertThrows(IllegalArgumentException::class.java) {
+            FrameDrawingAssistant.validateResponse(request, FrameDrawingResponse(invalid, "provider", "model"))
+        }
+        val missingModel = invalid.copy(prompt = "Continue", generatedByModel = null)
+        assertThrows(IllegalArgumentException::class.java) {
+            FrameDrawingAssistant.validateResponse(request, FrameDrawingResponse(missingModel, "provider", "model"))
+        }
+    }
+
     @Test fun responseRequiresMatchingFrameAndModelProvenance() {
         val request = FrameDrawingAssistant.request(FrameDrawingTrack(), 4, "Continue")
         val frame = DrawingFrame(frame = 4, generatedByModel = "provider/model", prompt = "Continue",
