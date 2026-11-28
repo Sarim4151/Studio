@@ -5,6 +5,9 @@ import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.SceneImage
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
@@ -53,6 +56,24 @@ class VideoExportValidatorTest {
             )),
         )
         assertTrue(VideoExportValidator.inspect(StudioProject(title = "Generated", scenes = listOf(scene))).canExport)
+    }
+
+    @Test fun acceptsProvenanceLinkedSceneImageTimelineClips() {
+        val layer = StudioLayer(id = "image-layer", name = "Reference image", kind = LayerKind.IMAGE)
+        val image = SceneImage(
+            assetId = "asset-1", layerId = layer.id, textureRelativePath = "originals/image.jpg",
+            x = 0.5f, y = 0.2f, width = 0.3f, height = 0.5f, endFrameExclusive = 24,
+        )
+        val scene = StudioScene(
+            title = "Image",
+            layers = listOf(layer),
+            images = listOf(image),
+            tracks = listOf(TimelineTrack(
+                name = "Images", kind = TimelineTrackKind.IMAGE,
+                clips = listOf(TimelineClip(layerId = layer.id, durationFrames = 24)),
+            )),
+        )
+        assertTrue(VideoExportValidator.inspect(StudioProject(title = "Image", scenes = listOf(scene))).canExport)
     }
 
     @Test fun segmentedPreflightAllowsSourcedAudioButStillRejectsOtherClipTypes() {
