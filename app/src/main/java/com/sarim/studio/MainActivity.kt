@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -121,6 +122,7 @@ import com.sarim.studio.editor.AutoMotionBrief
 import com.sarim.studio.editor.AutoMotionStyle
 import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
+import com.sarim.studio.editor.AutoMotionAssetPlanner
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
 import com.sarim.studio.media.VideoExportValidator
@@ -1628,19 +1630,45 @@ private fun ProjectEditor(
 
     if (showAutoGenerator) {
         AutoMotionGraphicsDialog(
-            onDismiss = { showAutoGenerator = false },
-            onGenerate = { brief ->
-                runCatching { AutoMotionGraphicsGenerator.generateInto(current, brief) }
-                    .onSuccess { generated ->
-                        applyEdit(generated)
-                        currentFrame = 0f
-                        isPlaying = false
-                        showAutoGenerator = false
-                        Toast.makeText(context, "Generated ${generated.scenes.size} editable motion-graphics scenes", Toast.LENGTH_LONG).show()
+            isGenerating = isGeneratingAuto,
+            statusMessage = autoGenerationStatus,
+            onDismiss = { if (!isGeneratingAuto) showAutoGenerator = false },
+            onGenerate = { brief, includeOnlineAssets ->
+                if (!isGeneratingAuto) {
+                    isGeneratingAuto = true
+                    autoGenerationStatus = "Building editable scenes…"
+                    scope.launch {
+                        try {
+                            var generated = withContext(Dispatchers.Default) {
+                                AutoMotionGraphicsGenerator.generateInto(current, brief)
+                            }
+                            if (includeOnlineAssets) {
+                                autoGenerationStatus = "Searching CC0 image libraries…"
+                                val assets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
+                                if (assets.isNotEmpty()) {
+                                    generated = AutoMotionGraphicsGenerator.attachAssets(generated, assets)
+                                    autoGenerationStatus = "Added ${assets.size} attributed image assets"
+                                } else {
+                                    autoGenerationStatus = "No relevant CC0 images found · using procedural visuals"
+                                }
+                            }
+                            applyEdit(generated)
+                            currentFrame = 0f
+                            isPlaying = false
+                            showAutoGenerator = false
+                            Toast.makeText(
+                                context,
+                                "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} image placements",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } catch (error: Throwable) {
+                            autoGenerationStatus = "Generation failed · ${error.message ?: "Unknown error"}"
+                            Toast.makeText(context, error.message ?: "Could not generate motion graphics", Toast.LENGTH_LONG).show()
+                        } finally {
+                            isGeneratingAuto = false
+                        }
                     }
-                    .onFailure {
-                        Toast.makeText(context, it.message ?: "Could not generate motion graphics", Toast.LENGTH_LONG).show()
-                    }
+                }
             },
         )
     }
@@ -1668,8 +1696,10 @@ private fun ProjectEditor(
 
 @Composable
 private fun AutoMotionGraphicsDialog(
+    isGenerating: Boolean,
+    statusMessage: String?,
     onDismiss: () -> Unit,
-    onGenerate: (AutoMotionBrief) -> Unit,
+    onGenerate: (AutoMotionBrief, Boolean) -> Unit,
 ) {
     var topic by remember { mutableStateOf("") }
     var keyPoints by remember { mutableStateOf("") }
@@ -1678,13 +1708,14 @@ private fun AutoMotionGraphicsDialog(
     var styleMenu by remember { mutableStateOf(false) }
     var preset by remember { mutableStateOf(AutoMotionPreset.EXPLAINER) }
     var presetMenu by remember { mutableStateOf(false) }
+    var includeOnlineAssets by remember { mutableStateOf(true) }
     val seconds = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
     val valid = topic.isNotBlank() && seconds != null && seconds in 15..7200 &&
         points.size <= 24 && points.all { it.length <= 180 }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isGenerating) onDismiss() },
         title = { Text("Automatic motion-graphics generator") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1745,6 +1776,26 @@ private fun AutoMotionGraphicsDialog(
                     }
                 }
                 item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = includeOnlineAssets,
+                            onCheckedChange = { includeOnlineAssets = it },
+                            enabled = !isGenerating,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Find relevant CC0 images online")
+                            Text("Uses selected public-domain / CC0 libraries; attribution is retained. Falls back to procedural visuals if none match.",
+                                color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (isGenerating || !statusMessage.isNullOrBlank()) {
+                    item {
+                        Text(statusMessage ?: "Generating…", color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
+                        if (isGenerating) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                item {
                     Text(
                         if (valid) "Creates an editable ${preset.name.lowercase().replace('_', ' ')} sequence with animated typography, diagrams, shapes and motion accents."
                         else "Enter a topic, a duration from 15 to 7200 seconds, and no more than 24 key points (180 characters each).",
@@ -1756,13 +1807,13 @@ private fun AutoMotionGraphicsDialog(
         },
         confirmButton = {
             Button(
-                enabled = valid,
+                enabled = valid && !isGenerating,
                 onClick = {
-                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset))
+                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset), includeOnlineAssets)
                 },
-            ) { Text("Generate editable video") }
+            ) { Text(if (isGenerating) "Generating…" else "Generate editable video") }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { OutlinedButton(onClick = onDismiss, enabled = !isGenerating) { Text("Cancel") } },
     )
 }
 
