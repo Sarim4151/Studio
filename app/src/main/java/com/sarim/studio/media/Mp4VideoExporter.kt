@@ -56,15 +56,20 @@ object Mp4VideoExporter {
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
 
-        val descriptor = context.contentResolver.openFileDescriptor(outputUri, "w")
-            ?: error("Could not open the selected output document")
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height)
+        val yuv = ByteArray(width * height * 3 / 2)
+        val descriptor = try {
+            context.contentResolver.openFileDescriptor(outputUri, "w")
+                ?: error("Could not open the selected output document")
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            throw error
+        }
         var encoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
         var muxerStarted = false
         var muxerTrack = -1
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(width * height)
-        val yuv = ByteArray(width * height * 3 / 2)
         val canvas = Canvas(bitmap)
         val renderer = ProceduralGraphicRenderer(context.filesDir.resolve("assets"))
         try {
