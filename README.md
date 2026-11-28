@@ -12,7 +12,7 @@ The first production target is a science documentary, but the application itself
 
 ## Visual production decision
 
-**Studio does not depend on AI image or video generation.** Visual assets will be downloaded from legitimate online providers or imported by the user, then cached for offline reuse. Additional artwork—scientific diagrams, graphs, waveforms, typography, shapes, particles, backgrounds and transitions—will be created by Studio's own procedural animation engine.
+**Studio does not depend on AI image or video generation.** Visual assets are found through online provider adapters or imported by the user, then cached for offline reuse. The first provider adapters target Wikimedia Commons and NASA's Image and Video Library. Android's system DownloadManager handles queued downloads. Additional artwork—scientific diagrams, graphs, waveforms, typography, shapes, particles, backgrounds and transitions—is created by Studio's procedural animation engine.
 
 No diffusion model is required or planned as a core dependency. The phone should spend its resources on editing, decoding only the assets in use, and rendering frames—not generating large images.
 
@@ -63,4 +63,4 @@ Artifacts are temporary and currently retained for 14 days. If a build fails, in
 
 ## Current implementation status
 
-The repository currently contains the initial Compose app, local project persistence, serializable procedural graphic elements, deterministic animation math and a Canvas renderer foundation, plus an asset provenance model/store for importing files into app-private storage. The asset provider search/download UI, timeline, integrated composition preview, audio/video export and local AI runtimes are still future work. The first cloud build must pass before any APK is considered verified.
+The editor now has a basic procedural Canvas preview with add-circle/add-text controls, a disk-backed asset catalogue with checksum deduplication and provenance, local file import, online search adapters for Wikimedia Commons and NASA, and a system-managed HTTPS download queue with a manual completion-import check. The search UI and basic import workflow are connected. A professional timeline, rich asset previews, multi-track media composition, SVG/3D pipeline, audio/video export and local AI runtimes remain future work. The first cloud build must pass before any APK is considered verified.
