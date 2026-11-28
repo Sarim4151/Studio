@@ -27,8 +27,8 @@ data class RigBone(
     val restRotationDegrees: Float = 0f,
     val thickness: Float = 0.018f,
     val colorArgb: Int = 0xFFE9D8C5.toInt(),
-    val role: RigBoneRole = RigBoneRole.OTHER,
     val keyframes: List<RigKeyframe> = emptyList(),
+    val role: RigBoneRole = RigBoneRole.OTHER,
 ) {
     init {
         require(name.isNotBlank())
