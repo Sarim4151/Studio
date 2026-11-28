@@ -15,7 +15,7 @@
 
 This is a first procedural-video export, not the final compositor/export engine.
 
-- Imported video clips, image timeline clips and audio clips are rejected by preflight. They are not silently omitted, but are not yet composited or muxed.
+- Any non-empty timeline track clip list is rejected by preflight because track clip timing/compositing is not yet implemented. This includes imported video, image, audio, text and other clip types; none are silently omitted.
 - Timeline clip start/end, track ordering, track opacity/blend modes and layer visibility are not yet applied to the rendered procedural scene. Scene-level procedural elements, rigs, drawings, particles, camera and effects are rendered.
 - No audio track, subtitles, chapter metadata, custom bitrate/codec selector, HDR, 4K, or AV1 export is included.
 - The editor now also offers Segmented render: choose a folder for intermediate sections and a final MP4 destination. SegmentedRenderCoordinator uses the existing scene-aware planner, saves an atomic manifest/checkpoint after each section, records SHA-256 checksums, verifies dimensions/duration, skips verified completed segments on resume, and stitches them with Mp4SegmentStitcher.
