@@ -92,9 +92,23 @@ class ProceduralGraphicRenderer {
         val children = rig.bones.groupBy { it.parentId }
         val rootX = rig.rootX * width
         val rootY = rig.rootY * height
+        val solved = mutableMapOf<String, TwoBonePose>()
+        val markers = mutableListOf<Pair<Float, Float>>()
         fun drawChildren(parentId: String?, startX: Float, startY: Float, parentAngle: Float) {
             children[parentId].orEmpty().forEach { bone ->
-                val angle = parentAngle + CharacterRigSampler.rotationAt(bone, frame)
+                val rootIk = rig.ikConstraints.firstOrNull { it.enabled && it.rootBoneId == bone.id }
+                val midIk = rig.ikConstraints.firstOrNull { it.enabled && it.midBoneId == bone.id }
+                val pose = rootIk?.let { c ->
+                    val mid = rig.bones.first { it.id == c.midBoneId }
+                    markers.add(c.targetX * width to c.targetY * height)
+                    TwoBoneIkSolver.solve(bone.length * rig.scale * height, mid.length * rig.scale * height,
+                        c.targetX * width - startX, c.targetY * height - startY, parentAngle, c.bendDirection)
+                        .also { solved[c.id] = it }
+                }
+                val local = pose?.rootLocalRotationDegrees
+                    ?: midIk?.let { solved[it.id]?.midLocalRotationDegrees }
+                    ?: CharacterRigSampler.rotationAt(bone, frame)
+                val angle = parentAngle + local
                 val radians = angle * (PI / 180.0)
                 val lengthPx = bone.length * rig.scale * height
                 val endX = startX + (sin(radians) * lengthPx).toFloat()
@@ -113,6 +127,12 @@ class ProceduralGraphicRenderer {
         paint.style = Paint.Style.FILL
         canvas.drawCircle(rootX, rootY, height * 0.018f * rig.scale, paint)
         drawChildren(null, rootX, rootY, 0f)
+        markers.forEach { (x, y) ->
+            paint.color = 0xFFFFC857.toInt(); paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
+            canvas.drawCircle(x, y, 9f, paint)
+            canvas.drawLine(x-13f, y, x+13f, y, paint)
+            canvas.drawLine(x, y-13f, x, y+13f, paint)
+        }
     }
 
     private fun random01(seed: Int, index: Int, channel: Int): Float {
