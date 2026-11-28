@@ -16,6 +16,8 @@ The first production target is a science documentary, but the application itself
 
 No diffusion model is required or planned as a core dependency. The phone should spend its resources on editing, decoding only the assets in use, and rendering frames—not generating large images.
 
+The editor also includes an offline automatic motion-graphics project generator: enter a topic, optional key points, duration and a visual palette to build an editable multi-scene sequence with animated typography, procedural shapes, ambient particles and camera motion. This is a template-driven visual generator; it does not yet invent factual research or generate narration. See `docs/AUTO_MOTION_GENERATOR.md`.
+
 See:
 - `docs/ASSET_PIPELINE.md` — provider strategy, provenance, downloads, caching and procedural graphics.
 - `docs/LOCAL_AI_RUNTIME_PLAN.md` — optional local text/speech AI, with no image generation.
