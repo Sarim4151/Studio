@@ -54,3 +54,6 @@ The Walk, Run and Flap controls insert editable rotation keyframes at the playhe
 ## Artwork selection update
 
 Artwork decomposition now includes an offline Magic Select assist. It flood-fills the colour-connected component around a tapped seed, traces its outer contour, and allows tolerance adjustment. It is useful for flat-colour illustrations but is not semantic AI segmentation; manual polygon tracing remains the fallback for textured, overlapping, or low-contrast art.
+
+
+Custom rig editing now supports selecting among multiple rigs, adding child bones, assigning semantic motion roles, adjusting bind-pose length/angle, and deleting leaf bones. Parent bones with children are protected from accidental deletion. When a leaf bone is removed, mesh influences and artwork-part assignments are rebound to a surviving bone, and IK constraints referencing the removed bone are dropped. This is still a 2D skeletal/mesh foundation; it does not automatically infer a rig from arbitrary imported artwork.
