@@ -154,6 +154,7 @@ object ColorRegionSegmenter {
             ArtworkMaskPoint((x.toFloat() / width).coerceIn(0f, 1f), (y.toFloat() / height).coerceIn(0f, 1f))
         }
         require(polygon.size in 3..500) { "The selected boundary is too small to form a mesh" }
+        ArtworkDecomposer.validatePolygon(polygon)
         return Result(polygon, count)
     }
 
