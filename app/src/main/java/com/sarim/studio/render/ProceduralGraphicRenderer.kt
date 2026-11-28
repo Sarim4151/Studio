@@ -43,7 +43,6 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
 
     fun render(
         canvas: Canvas, elements: List<GraphicElement>, width: Int, height: Int, timeSeconds: Float,
-        images: List<SceneImage> = emptyList(),
         particleEmitters: List<ParticleEmitter> = emptyList(),
         characterRigs: List<CharacterRig> = emptyList(),
         drawingTracks: List<FrameDrawingTrack> = emptyList(),
@@ -55,6 +54,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         meshEditMeshId: String? = null,
         meshEditSelectedVertex: Int? = null,
         meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
+        images: List<SceneImage> = emptyList(),
     ) {
         if (width <= 0 || height <= 0) return
         val activeEffects = effects.filter { it.enabled && frame >= it.startFrame && frame < it.endFrame }
