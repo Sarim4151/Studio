@@ -17,6 +17,13 @@ class AutoMotionAssetLicenseTest {
         ).forEach { assertTrue("$it should be reusable", AutoMotionAssetPlanner.isAutoUsableOpenLicense(it)) }
     }
 
+    @Test fun permitsProviderSpecificStockLicencesOnlyForTheirProviders() {
+        assertTrue(AutoMotionAssetPlanner.isAutoUsableOpenLicense("PEXELS-CONTENT-LICENSE", "Pexels"))
+        assertTrue(AutoMotionAssetPlanner.isAutoUsableOpenLicense("PIXABAY-CONTENT-LICENSE", "Pixabay"))
+        assertFalse(AutoMotionAssetPlanner.isAutoUsableOpenLicense("PEXELS-CONTENT-LICENSE", "Unknown source"))
+        assertFalse(AutoMotionAssetPlanner.isAutoUsableOpenLicense("PIXABAY-CONTENT-LICENSE", "Unknown source"))
+    }
+
     @Test fun rejectsUnknownNonCommercialAndNoDerivativesLicences() {
         listOf(
             "UNKNOWN",
