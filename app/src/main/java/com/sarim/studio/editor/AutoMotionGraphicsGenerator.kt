@@ -2,6 +2,9 @@ package com.sarim.studio.editor
 
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.CameraKeyframe
+import com.sarim.studio.model.SceneCamera
+import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
@@ -75,12 +78,12 @@ object AutoMotionGraphicsGenerator {
                 title = sceneTitle,
                 headline = point,
                 topic = brief.topic.trim(),
-                durationSeconds = seconds,
+                durationFrames = frames,
                 palette = palette,
                 opening = isOpening,
                 closing = isClosing,
                 fps = fps,
-            ).copy(durationFrames = frames)
+            )
         }
         return project.copy(
             title = brief.topic.trim().take(80),
@@ -95,12 +98,13 @@ object AutoMotionGraphicsGenerator {
         title: String,
         headline: String,
         topic: String,
-        durationSeconds: Float,
+        durationFrames: Int,
         palette: Palette,
         opening: Boolean,
         closing: Boolean,
         fps: Int,
     ): StudioScene {
+        val durationSeconds = durationFrames.toFloat() / fps
         val elements = mutableListOf<GraphicElement>()
         fun shape(kind: GraphicElementKind, x: Float, y: Float, w: Float, h: Float, color: Int,
                   fromX: Float = x, fromY: Float = y, delay: Float = 0f, seconds: Float = 0.9f,
@@ -165,13 +169,35 @@ object AutoMotionGraphicsGenerator {
             name = "Graphics",
             kind = TimelineTrackKind.VECTOR,
             clips = listOf(TimelineClip(layerId = layer.id, startFrame = 0,
-                durationFrames = (durationSeconds * fps).toInt().coerceAtLeast(1))),
+                durationFrames = durationFrames)),
         )
         return StudioScene(
             title = title,
-            durationFrames = (durationSeconds * fps).toInt().coerceAtLeast(1),
+            durationFrames = durationFrames,
             layers = listOf(layer),
             graphics = elements,
+            particleEmitters = listOf(
+                ParticleEmitter(
+                    name = "Ambient accent particles",
+                    x = 0.92f, y = 0.82f, startSeconds = 0f,
+                    durationSeconds = durationSeconds.coerceAtMost(12f),
+                    emissionRate = 7f, lifetimeSeconds = 2.2f, speed = 0.018f,
+                    angleDegrees = -105f, spreadDegrees = 42f, gravity = -0.004f,
+                    particleSize = 0.006f, sizeVariation = 0.35f,
+                    colorArgb = palette.accent2, seed = 4151 + index * 37,
+                ),
+            ),
+            camera = SceneCamera(
+                keyframes = listOf(
+                    CameraKeyframe(frame = 0, zoom = 1f, offsetX = 0f, offsetY = 0f),
+                    CameraKeyframe(
+                        frame = durationFrames,
+                        zoom = 1.055f,
+                        offsetX = if (index % 2 == 0) -0.012f else 0.012f,
+                        offsetY = 0.006f,
+                    ),
+                ),
+            ),
             tracks = listOf(track),
         )
     }
