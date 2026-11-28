@@ -116,6 +116,8 @@ import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.media.VideoPreviewDialog
+import com.sarim.studio.media.AudioPreviewDialog
+import com.sarim.studio.media.TimelineAudioResolver
 import com.sarim.studio.media.readAudioSourceMetadata
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
@@ -274,6 +276,7 @@ private fun ProjectEditor(
     var showDirector by remember { mutableStateOf(false) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
+    var previewAudioRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
@@ -1340,6 +1343,13 @@ private fun ProjectEditor(
                                                 )
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     OutlinedButton(onClick = {
+                                                        val resolved = TimelineAudioResolver.activeAudioClips(scene, safeFrame.toInt(), current.framesPerSecond)
+                                                            .firstOrNull { it.clip.id == clip.id }
+                                                        val sourcePosition = resolved?.sourcePositionMs
+                                                            ?: (clip.sourceInFrame.toLong() * 1000L / current.framesPerSecond.coerceAtLeast(1))
+                                                        previewAudioRequest = Triple(clip.sourceUri, sourcePosition, clip.playbackRate)
+                                                    }) { Text("Preview") }
+                                                    OutlinedButton(onClick = {
                                                         editClip(scene.id, track.id, clip.id) { target ->
                                                             TimelineEditor.setAudioMix(target, track.id, clip.id,
                                                                 clip.audioMix.copy(muted = !clip.audioMix.muted))
@@ -1390,6 +1400,16 @@ private fun ProjectEditor(
             initialPositionMs = request.second,
             playbackRate = request.third,
             onDismiss = { previewVideoRequest = null },
+        )
+    }
+
+    previewAudioRequest?.let { request ->
+        AudioPreviewDialog(
+            uri = request.first,
+            initialPositionMs = request.second,
+            playbackRate = request.third,
+            volume = 1f,
+            onDismiss = { previewAudioRequest = null },
         )
     }
 
