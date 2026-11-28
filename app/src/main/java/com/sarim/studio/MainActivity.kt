@@ -1,8 +1,11 @@
 package com.sarim.studio
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
@@ -54,7 +59,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val store = ProjectStore(applicationContext)
+        val projectStore = ProjectStore(applicationContext)
+        val assetStore = AssetStore(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFB8A6FF),
@@ -62,14 +68,14 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF0B0B10),
                 surface = Color(0xFF171720),
             )) {
-                StudioApp(store)
+                StudioApp(projectStore, assetStore)
             }
         }
     }
 }
 
 @Composable
-private fun StudioApp(store: ProjectStore) {
+private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
     val scope = rememberCoroutineScope()
     var projects by remember { mutableStateOf<List<StudioProject>>(emptyList()) }
     var selected by remember { mutableStateOf<StudioProject?>(null) }
@@ -77,7 +83,7 @@ private fun StudioApp(store: ProjectStore) {
     var loading by remember { mutableStateOf(true) }
 
     suspend fun refresh() {
-        projects = store.listProjects()
+        projects = projectStore.listProjects()
         loading = false
     }
 
@@ -120,10 +126,11 @@ private fun StudioApp(store: ProjectStore) {
         } else {
             ProjectEditor(
                 project = selected!!,
+                assetStore = assetStore,
                 onBack = { selected = null },
                 onSave = { updated ->
                     scope.launch {
-                        store.save(updated)
+                        projectStore.save(updated)
                         selected = updated
                         refresh()
                     }
@@ -144,7 +151,7 @@ private fun StudioApp(store: ProjectStore) {
                 Button(onClick = {
                     showCreate = false
                     scope.launch {
-                        selected = store.create(title)
+                        selected = projectStore.create(title)
                         refresh()
                     }
                 }) { Text("Create") }
@@ -157,11 +164,31 @@ private fun StudioApp(store: ProjectStore) {
 @Composable
 private fun ProjectEditor(
     project: StudioProject,
+    assetStore: AssetStore,
     onBack: () -> Unit,
     onSave: (StudioProject) -> Unit,
 ) {
     var current by remember(project.id) { mutableStateOf(project) }
+    var assetCount by remember { mutableStateOf(0) }
     val renderer = remember { ProceduralGraphicRenderer() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching { assetStore.importUri(uri) }
+                    .onSuccess {
+                        assetCount = assetStore.list().size
+                        Toast.makeText(context, "Asset added to library", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure {
+                        Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+        }
+    }
+
+    LaunchedEffect(assetStore) { assetCount = assetStore.list().size }
 
     fun addGraphic(element: GraphicElement) {
         val firstScene = current.scenes.firstOrNull() ?: return
@@ -205,7 +232,7 @@ private fun ProjectEditor(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 modifier = Modifier.weight(1f),
@@ -234,7 +261,11 @@ private fun ProjectEditor(
                 },
             ) { Text("＋ Text") }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = { assetPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Import asset  ·  $assetCount in library")
+        }
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SCENES", fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
