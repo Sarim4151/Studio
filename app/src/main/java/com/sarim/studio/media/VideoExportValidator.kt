@@ -21,6 +21,7 @@ object VideoExportValidator {
             project.width % 2 != 0 || project.height % 2 != 0
         ) errors += "Export requires even dimensions up to 1920×1080."
         if (project.framesPerSecond !in 1..60) errors += "Frame rate must be between 1 and 60 fps."
+        if (project.scenes.any { it.durationFrames <= 0 }) errors += "Every scene must have a positive duration."
         val totalFramesLong = project.scenes.sumOf { it.durationFrames.toLong() }
         if (totalFramesLong !in 1..(project.framesPerSecond.coerceAtLeast(1).toLong() * 60L * 60L * 2L)) {
             errors += "Export duration must be between one frame and two hours."
