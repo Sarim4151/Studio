@@ -4,11 +4,14 @@ import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.ai.StoryboardScene
 import com.sarim.studio.ai.StoryboardShot
+import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.CameraKeyframe
 import com.sarim.studio.model.SceneCamera
 import com.sarim.studio.model.ParticleEmitter
+import com.sarim.studio.model.SceneImage
+import com.sarim.studio.model.SceneImageFit
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
@@ -142,6 +145,44 @@ object AutoMotionGraphicsGenerator {
             scenes = scenes,
             directorPlan = savedPlan,
         )
+    }
+
+    /** Places downloaded, provenance-linked images into selected generated scenes. */
+    fun attachAssets(project: StudioProject, assets: List<AssetRecord>): StudioProject {
+        val images = assets.filter { it.type == com.sarim.studio.model.AssetType.IMAGE && it.relativePath.isNotBlank() }
+        if (images.isEmpty()) return project
+        val scenes = project.scenes.mapIndexed { index, scene ->
+            val useImage = index == 0 || index == project.scenes.lastIndex || index % 3 == 1
+            if (!useImage) scene else {
+                val asset = images[(index / 3).coerceAtMost(images.lastIndex) % images.size]
+                val layer = StudioLayer(name = asset.title.take(36).ifBlank { "Reference image" }, kind = LayerKind.IMAGE)
+                val image = SceneImage(
+                    assetId = asset.id,
+                    layerId = layer.id,
+                    textureRelativePath = asset.relativePath,
+                    x = 0.58f, y = 0.28f, width = 0.34f, height = 0.48f,
+                    startFrame = 0, endFrameExclusive = scene.durationFrames,
+                    startX = 0.62f, startY = 0.30f, endX = 0.58f, endY = 0.28f,
+                    startScale = 0.94f, endScale = 1f, opacity = 0.96f,
+                    fit = SceneImageFit.CONTAIN,
+                )
+                val track = TimelineTrack(
+                    name = "Image references",
+                    kind = TimelineTrackKind.IMAGE,
+                    clips = listOf(TimelineClip(
+                        layerId = layer.id,
+                        startFrame = 0,
+                        durationFrames = scene.durationFrames,
+                    )),
+                )
+                scene.copy(
+                    layers = scene.layers + layer,
+                    images = scene.images + image,
+                    tracks = scene.tracks + track,
+                )
+            }
+        }
+        return project.copy(scenes = scenes)
     }
 
     private fun createScene(
