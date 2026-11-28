@@ -56,12 +56,13 @@ object Mp4VideoExporter {
         startFrame: Int,
         endFrameExclusive: Int,
         outputUri: Uri,
+        allowAudioTracks: Boolean = false,
         onProgress: (completedFrames: Int, totalFrames: Int) -> Unit = { _, _ -> },
     ): VideoExportResult {
-        val preflight = VideoExportValidator.inspect(project)
+        val preflight = VideoExportValidator.inspect(project, allowAudioTracks)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         require(startFrame >= 0 && endFrameExclusive > startFrame && endFrameExclusive <= preflight.totalFrames)
-        val result = exportRange(context, project, outputUri, startFrame, endFrameExclusive, onProgress)
+        val result = exportRange(context, project, outputUri, startFrame, endFrameExclusive, allowAudioTracks, onProgress)
         require(validateOutput(context, result)) { "The encoded segment did not pass metadata validation" }
         return result
     }
@@ -72,9 +73,10 @@ object Mp4VideoExporter {
         outputUri: Uri,
         startFrame: Int,
         endFrameExclusive: Int,
+        allowAudioTracks: Boolean,
         onProgress: (completedFrames: Int, totalFrames: Int) -> Unit,
     ): VideoExportResult = withContext(Dispatchers.IO) {
-        val preflight = VideoExportValidator.inspect(project)
+        val preflight = VideoExportValidator.inspect(project, allowAudioTracks)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         val width = project.width
         val height = project.height
