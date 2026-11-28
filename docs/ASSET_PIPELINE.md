@@ -13,7 +13,7 @@ This is a product architecture decision, not merely a temporary optimization.
 - Creator, provider, source page, licence, attribution and restriction metadata.
 - Android system DownloadManager queue; downloads continue outside the editor process.
 - Completion recovery/import when the editor is reopened or the user checks downloads.
-- Online search UI for Wikimedia Commons and NASA's Image and Video Library.
+- Online all-source search UI for Wikimedia Commons, Openverse, NASA, Library of Congress, Art Institute of Chicago, The Metropolitan Museum of Art, and Cleveland Museum of Art.
 - Local file import using Android's document picker.
 - Procedural Canvas preview with editable circle and text elements.
 
