@@ -117,8 +117,12 @@ class AssetStore(context: Context) {
         try {
             check(connection.responseCode in 200..299) { "Image provider returned HTTP ${connection.responseCode}" }
             require(connection.url.protocol.equals("https", ignoreCase = true)) { "Image provider redirected to an insecure URL" }
-            val mimeType = connection.contentType?.substringBefore(';')?.trim()
-                ?.takeIf { it.startsWith("image/", ignoreCase = true) } ?: asset.mimeType
+            val responseMime = connection.contentType?.substringBefore(';')?.trim().orEmpty()
+            require(responseMime.isBlank() || responseMime.startsWith("image/", ignoreCase = true) ||
+                responseMime.equals("application/octet-stream", ignoreCase = true)) {
+                "Image provider returned a non-image response"
+            }
+            val mimeType = responseMime.takeIf { it.startsWith("image/", ignoreCase = true) } ?: asset.mimeType
             val extension = safeExtension(asset.title, mimeType)
             val digest = MessageDigest.getInstance("SHA-256")
             var byteCount = 0L
