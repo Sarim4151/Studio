@@ -9,7 +9,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - Generates a title/opening scene, paced chapter scenes, and a closing takeaway scene.
 - Converts each supplied key point into an animated typography-led visual card.
 - Uses four palettes: Midnight, Neon, Editorial, and Science.
-- Optionally searches Openverse, Art Institute of Chicago, The Met and Cleveland Museum of Art for relevant CC0 images, imports selected results with provenance, and places them as animated image layers.
+- First reuses relevant images already in the local asset library; optionally searches Openverse, Art Institute of Chicago, The Met and Cleveland Museum of Art for additional CC0 images, imports selected results with provenance, and places them as animated image layers.
 - Varies six composition patterns: focal rings, idea cards, node sequences, layered blocks, side-by-side comparisons and timelines.
 - Adds animated chapter progress indicators, shapes, connected lines, and accent blocks.
 - Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
