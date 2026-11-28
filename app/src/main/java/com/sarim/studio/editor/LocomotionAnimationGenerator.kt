@@ -22,7 +22,8 @@ object LocomotionAnimationGenerator {
         require(startFrame >= 0)
         require(cycleFrames >= 8 && cycleFrames % 8 == 0)
         require(repetitions in 1..20)
-        require(startFrame <= Int.MAX_VALUE - cycleFrames * repetitions)\n        val endFrame = startFrame + cycleFrames * repetitions
+        require(startFrame.toLong() + cycleFrames.toLong() * repetitions <= Int.MAX_VALUE.toLong())
+        val endFrame = startFrame + cycleFrames * repetitions
         val animated = rig.bones.map { bone ->
             if (bone.role == RigBoneRole.OTHER) bone
             else {
