@@ -51,8 +51,10 @@ import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.data.ProjectEditHistory
+import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
@@ -244,19 +246,36 @@ private fun ProjectEditor(
         updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
     }
 
-    fun addVectorTrack() {
+    fun addTrack(kind: TimelineTrackKind) {
         val firstScene = current.scenes.firstOrNull() ?: return
-        val track = TimelineTrack(
-            name = "Vector ${firstScene.tracks.size + 1}",
-            kind = TimelineTrackKind.VECTOR,
-        )
-        val layer = StudioLayer(id = track.id, name = track.name, kind = LayerKind.VECTOR)
+        val layerKind = when (kind) {
+            TimelineTrackKind.VIDEO -> LayerKind.VIDEO
+            TimelineTrackKind.IMAGE -> LayerKind.IMAGE
+            TimelineTrackKind.TEXT -> LayerKind.TEXT
+            TimelineTrackKind.AUDIO -> LayerKind.AUDIO
+            TimelineTrackKind.DRAWING -> LayerKind.DRAWING
+            TimelineTrackKind.CHARACTER -> LayerKind.CHARACTER
+            TimelineTrackKind.EFFECT, TimelineTrackKind.VECTOR -> LayerKind.VECTOR
+        }
+        val label = kind.name.lowercase().replaceFirstChar { it.uppercase() }
+        val track = TimelineTrack(name = "$label ${firstScene.tracks.size + 1}", kind = kind)
+        val layer = StudioLayer(id = track.id, name = track.name, kind = layerKind)
         val clip = TimelineClip(layerId = layer.id, durationFrames = firstScene.durationFrames)
         updateFirstScene { scene ->
-            scene.copy(
-                layers = scene.layers + layer,
-                tracks = scene.tracks + track.copy(clips = listOf(clip)),
-            )
+            val withLayer = TimelineEditor.addLayer(scene, layer)
+            TimelineEditor.addTrack(withLayer, track.copy(clips = listOf(clip)))
+        }
+    }
+
+    fun editClip(sceneId: String, trackId: String, clipId: String, edit: (StudioScene) -> StudioScene) {
+        val scene = current.scenes.firstOrNull { it.id == sceneId } ?: return
+        applyEdit(current.copy(scenes = current.scenes.map { if (it.id == sceneId) edit(scene) else it }))
+    }
+
+    fun addClipKeyframe(scene: StudioScene, track: TimelineTrack, clip: TimelineClip) {
+        editClip(scene.id, track.id, clip.id) { target ->
+            TimelineEditor.setKeyframe(target, track.id, clip.id, safeFrame.toInt().coerceAtLeast(0),
+                AnimatedProperty.OPACITY, clip.opacity)
         }
     }
 
@@ -386,7 +405,9 @@ private fun ProjectEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SCENES / TRACKS", fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { addVectorTrack() }) { Text("＋ Track") }
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }) { Text("＋ Vector") }
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.AUDIO) }) { Text("＋ Audio") }
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }) { Text("＋ Text track") }
             OutlinedButton(onClick = {
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
@@ -403,7 +424,18 @@ private fun ProjectEditor(
                             Text("${scene.graphics.size} graphics", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
                         scene.tracks.forEach { track ->
-                            Text("  • ${track.name}  ·  ${track.clips.size} clips", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Text("${track.name}  ·  ${track.clips.size} clips", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                                track.clips.forEach { clip ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
+                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
+                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
+                                        OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
