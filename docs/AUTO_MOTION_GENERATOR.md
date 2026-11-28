@@ -17,6 +17,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
 - Saves a structured storyboard for each generated scene in the project’s Director Plan so later script/research automation can build on it.
 - Previews the complete master timeline scene by scene, with a scene-navigation strip for jumping between generated chapters.
+- Exposes imported image layers in the editor with editable position, size, opacity and visibility controls.
 - Can open the MP4 destination picker automatically after generation; projects longer than five minutes route to the resumable segmented renderer.
 - Works locally and does not require an AI provider, API key, network access, or image-generation model.
 
