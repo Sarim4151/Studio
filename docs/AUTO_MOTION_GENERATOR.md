@@ -11,7 +11,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - Uses four palettes: Midnight, Neon, Editorial, and Science.
 - First reuses relevant explicitly CC0-licensed images already in the local asset library; optionally searches Openverse, Art Institute of Chicago, The Met and Cleveland Museum of Art for additional CC0 images, imports selected results with provenance, and places them as animated image layers.
 - Varies six composition patterns: focal rings, idea cards, node sequences, layered blocks, side-by-side comparisons and timelines.
-- Adds animated chapter progress indicators, shapes, connected lines, and accent blocks.
+- Adds animated chapter progress indicators, shapes, connected lines, accent blocks and fade-through-black transitions.
 - Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
 - Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
