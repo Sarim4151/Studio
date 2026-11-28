@@ -44,6 +44,7 @@ data class CharacterRig(
     val visible: Boolean = true,
     val bones: List<RigBone>,
     val ikConstraints: List<CharacterIKConstraint> = emptyList(),
+    val meshes: List<CharacterMesh> = emptyList(),
 ) {
     init {
         require(name.isNotBlank())
@@ -62,6 +63,12 @@ data class CharacterRig(
             require(mid.parentId == root.id) { "IK mid bone must be a direct child of its root bone" }
         }
         require(ikConstraints.map { it.id }.distinct().size == ikConstraints.size)
+        require(meshes.map { it.id }.distinct().size == meshes.size) { "Mesh IDs must be unique" }
+        meshes.forEach { mesh ->
+            mesh.vertices.flatMap { it.influences }.forEach { influence ->
+                require(influence.boneId in byId) { "Mesh references unknown bone: ${influence.boneId}" }
+            }
+        }
         bones.forEach { bone ->
             val seen = mutableSetOf<String>()
             var current: RigBone? = bone

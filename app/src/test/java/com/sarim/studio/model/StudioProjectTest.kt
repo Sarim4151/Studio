@@ -73,6 +73,19 @@ class StudioProjectTest {
     }
 
     @Test
+    fun weightedCharacterMeshPersistsInsideRig() {
+        val rig = CharacterRig.humanoidPreset()
+        val mesh = com.sarim.studio.render.CharacterMeshFactory.rightArmMesh(rig, 1920, 1080)!!
+        val withMesh = rig.copy(meshes = listOf(mesh))
+        val project = StudioProject(title = "Weighted skin", scenes = listOf(
+            StudioScene(title = "Character", characterRigs = listOf(withMesh)),
+        ))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(format.encodeToString(StudioProject.serializer(), project))
+        assertEquals(mesh, restored.scenes.single().characterRigs.single().meshes.single())
+    }
+
+    @Test
     fun assetProvenanceRoundTrips() {
         val asset = AssetRecord(
             title = "Nebula",

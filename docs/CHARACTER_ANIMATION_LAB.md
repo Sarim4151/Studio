@@ -7,6 +7,9 @@
 - Optional two-bone IK constraints link a root bone to its direct child and store a normalized target point.
 - Analytic law-of-cosines solver computes both local rotations and supports mirrored bend direction.
 - Canvas preview displays the IK target marker and clamps unreachable targets to the nearest reachable distance.
+- Serializable triangle meshes store normalized bind-pose vertices and up to four per-vertex bone influences.
+- CPU linear-blend skinning maps each weighted vertex from bind transforms into the sampled animated pose, including IK.
+- The starter humanoid can add/remove a two-bone right-arm polygon skin; its elbow vertices blend upper-arm and forearm weights.
 
 ## Remaining
-This is still a stick-rig prototype. Canvas dragging, mesh/weighted skin deformation, sprite-part attachment, retargeting, walk/run cycles, arbitrary creature templates, onion-skinning and export integration are not implemented yet.
+The mesh system is an initial skinning foundation, not yet a complete character-art import workflow. Arbitrary mesh authoring, an interactive vertex/weight painter, image-to-mesh decomposition, sprite-part attachment, retargeting, walk/run cycles, arbitrary creature templates, onion-skinning and export integration remain future work.

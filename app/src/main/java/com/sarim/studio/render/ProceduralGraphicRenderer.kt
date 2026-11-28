@@ -2,8 +2,10 @@ package com.sarim.studio.render
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
@@ -90,6 +92,9 @@ class ProceduralGraphicRenderer {
 
     private fun drawRig(canvas: Canvas, rig: CharacterRig, width: Int, height: Int, frame: Float, ikTargetOverride: Pair<Float, Float>?) {
         if (!rig.visible) return
+        rig.meshes.filter { it.visible && it.opacity > 0f }.forEach { mesh ->
+            drawMesh(canvas, mesh, rig, frame, width, height, ikTargetOverride)
+        }
         val children = rig.bones.groupBy { it.parentId }
         val rootX = rig.rootX * width
         val rootY = rig.rootY * height
@@ -136,6 +141,26 @@ class ProceduralGraphicRenderer {
             canvas.drawLine(x-13f, y, x+13f, y, paint)
             canvas.drawLine(x, y-13f, x, y+13f, paint)
         }
+    }
+
+    private fun drawMesh(canvas: Canvas, mesh: CharacterMesh, rig: CharacterRig, frame: Float,
+                         width: Int, height: Int, ikTargetOverride: Pair<Float, Float>?) {
+        val points = CharacterMeshSkinner.skin(mesh, rig, frame, width, height, ikTargetOverride)
+        if (points.isEmpty()) return
+        val path = Path()
+        mesh.triangleIndices.chunked(3).forEach { triangle ->
+            val a = points[triangle[0]]
+            val b = points[triangle[1]]
+            val c = points[triangle[2]]
+            path.moveTo(a.x * width, a.y * height)
+            path.lineTo(b.x * width, b.y * height)
+            path.lineTo(c.x * width, c.y * height)
+            path.close()
+        }
+        paint.color = mesh.colorArgb
+        paint.alpha = (mesh.opacity * 255f).toInt().coerceIn(0, 255)
+        paint.style = Paint.Style.FILL
+        canvas.drawPath(path, paint)
     }
 
     private fun random01(seed: Int, index: Int, channel: Int): Float {

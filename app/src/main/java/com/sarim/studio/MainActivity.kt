@@ -63,6 +63,7 @@ import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.CharacterIKConstraint
+import com.sarim.studio.render.CharacterMeshFactory
 import com.sarim.studio.model.RigKeyframe
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
@@ -363,6 +364,7 @@ private fun ProjectEditor(
     val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
         ?: activeRig?.bones?.firstOrNull()
     val armIk = activeRig?.ikConstraints?.firstOrNull()
+    val sampleArmMesh = activeRig?.meshes?.firstOrNull { it.name == "Right Arm Skin" }
 
     LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.keyframes, safeFrame) {
         boneRotationDraft = selectedBone?.let { CharacterRigSampler.rotationAt(it, safeFrame) } ?: 0f
@@ -647,6 +649,29 @@ private fun ProjectEditor(
                         }
                     }
                 }
+        }
+        if (activeRig != null) {
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
+                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                    Text("WEIGHTED MESH SKINNING", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    if (sampleArmMesh == null) {
+                        Text("Add a polygon skin to the right arm. Its elbow vertices blend upper-arm and forearm transforms.",
+                            color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = {
+                            val mesh = CharacterMeshFactory.rightArmMesh(activeRig, current.width, current.height)
+                            if (mesh != null) updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                                if (rig.id == activeRig.id) rig.copy(meshes = rig.meshes + mesh) else rig
+                            }) } else Toast.makeText(context, "Right-arm chain not found", Toast.LENGTH_SHORT).show()
+                        }) { Text("＋ Add right-arm skin") }
+                    } else {
+                        Text("${sampleArmMesh.vertices.size} vertices · ${sampleArmMesh.triangleIndices.size / 3} triangles · 2-bone blended weights",
+                            color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { rig ->
+                            if (rig.id == activeRig.id) rig.copy(meshes = rig.meshes.filterNot { it.id == sampleArmMesh.id }) else rig
+                        }) } }) { Text("Remove sample skin") }
+                    }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
