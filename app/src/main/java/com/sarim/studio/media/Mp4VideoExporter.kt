@@ -89,7 +89,7 @@ object Mp4VideoExporter {
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_COLOR_STANDARD,
                 if (yuvStandard == Yuv420Converter.Standard.BT709) MediaFormat.COLOR_STANDARD_BT709
-                else MediaFormat.COLOR_STANDARD_BT601)
+                else MediaFormat.COLOR_STANDARD_BT601_NTSC)
             setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
