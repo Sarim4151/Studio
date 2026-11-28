@@ -1,0 +1,239 @@
+package com.sarim.studio.media
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.AtomicFile
+import com.sarim.studio.model.RenderCheckpoint
+import com.sarim.studio.model.RenderSegment
+import com.sarim.studio.model.RenderSegmentStatus
+import com.sarim.studio.model.SegmentedRenderManifest
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.render.RenderSegmentPlanner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
+
+data class SegmentedRenderResult(
+    val finalUri: Uri,
+    val totalFrames: Int,
+    val framesPerSecond: Int,
+    val segmentCount: Int,
+    val resumedSegmentCount: Int,
+)
+
+/**
+ * Creates scene-aware MP4 segments, verifies and checkpoints each one, resumes valid outputs,
+ * then stream-copy stitches the segments into the user-selected final document.
+ */
+object SegmentedRenderCoordinator {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    suspend fun renderAndStitch(
+        context: Context,
+        project: StudioProject,
+        directoryTreeUri: Uri,
+        finalOutputUri: Uri,
+        targetSegmentFrames: Int = 5 * 60 * project.framesPerSecond,
+        onProgress: (completedSegments: Int, totalSegments: Int, segmentFrame: Int, segmentFrames: Int) -> Unit = { _, _, _, _ -> },
+    ): SegmentedRenderResult = withContext(Dispatchers.IO) {
+        val preflight = VideoExportValidator.inspect(project)
+        require(preflight.canExport) { preflight.errors.joinToString("\n") }
+        require(targetSegmentFrames > 0)
+        val fingerprint = fingerprint(project)
+        val checkpointFile = AtomicFile(File(context.filesDir, "render-sessions/${project.id}.json").apply {
+            parentFile?.mkdirs()
+        })
+        var manifest = loadManifest(checkpointFile)?.takeIf {
+            it.projectId == project.id && it.projectFingerprint == fingerprint &&
+                it.framesPerSecond == project.framesPerSecond && it.width == project.width &&
+                it.height == project.height && it.totalFrames == preflight.totalFrames &&
+                it.targetSegmentFrames == targetSegmentFrames
+        } ?: createManifest(project, fingerprint, preflight.totalFrames, targetSegmentFrames)
+        saveManifest(checkpointFile, manifest)
+
+        val parentDocument = DocumentsContract.buildDocumentUriUsingTree(
+            directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
+        )
+        var resumed = 0
+        manifest.segments.forEachIndexed { index, originalSegment ->
+            currentCoroutineContext().ensureActive()
+            var segment = manifest.segments[index]
+            val existingUri = segment.outputUri.takeIf { it.isNotBlank() }?.let(Uri::parse)
+            if (segment.status == RenderSegmentStatus.COMPLETE && existingUri != null &&
+                segment.checksum.isNotBlank() &&
+                runCatching {
+                    checksum(context, existingUri) == segment.checksum &&
+                        validateVideo(context, existingUri, project.width, project.height,
+                            segment.frameCount, project.framesPerSecond)
+                }.getOrDefault(false)
+            ) {
+                resumed++
+                onProgress(index + 1, manifest.segments.size, segment.frameCount, segment.frameCount)
+                return@forEachIndexed
+            }
+
+            val outputUri = existingUri ?: (DocumentsContract.createDocument(
+                context.contentResolver,
+                parentDocument,
+                "video/mp4",
+                "segment_${(index + 1).toString().padStart(3, '0')}_${segment.startFrame}-${segment.endFrameExclusive}.mp4",
+            ) ?: error("Could not create MP4 for segment ${index + 1}"))
+            segment = segment.copy(status = RenderSegmentStatus.RENDERING, outputUri = outputUri.toString(), checksum = "")
+            manifest = updateSegment(manifest, index, segment)
+            saveManifest(checkpointFile, manifest)
+
+            try {
+                Mp4VideoExporter.exportSegment(
+                    context, project, segment.startFrame, segment.endFrameExclusive, outputUri,
+                ) { completed, total ->
+                    onProgress(index, manifest.segments.size, completed, total)
+                }
+                require(validateVideo(context, outputUri, project.width, project.height,
+                    segment.frameCount, project.framesPerSecond)) {
+                    "Segment ${index + 1} failed MP4 validation"
+                }
+                val digest = checksum(context, outputUri)
+                segment = segment.copy(
+                    status = RenderSegmentStatus.COMPLETE,
+                    checksum = digest,
+                )
+                manifest = updateSegment(manifest, index, segment)
+                saveManifest(checkpointFile, manifest)
+                onProgress(index + 1, manifest.segments.size, segment.frameCount, segment.frameCount)
+            } catch (error: Throwable) {
+                segment = segment.copy(status = RenderSegmentStatus.FAILED)
+                manifest = updateSegment(manifest, index, segment)
+                saveManifest(checkpointFile, manifest)
+                if (error is CancellationException) throw error
+                throw error
+            }
+        }
+
+        check(manifest.segments.all { it.status == RenderSegmentStatus.COMPLETE }) {
+            "One or more render segments are incomplete"
+        }
+        val inputs = manifest.segments.map { segment ->
+            Mp4SegmentInput(Uri.parse(segment.outputUri), segment.frameCount, project.framesPerSecond)
+        }
+        val stitched = Mp4SegmentStitcher.stitch(context, inputs, finalOutputUri)
+        require(validateVideo(context, stitched.uri, project.width, project.height,
+            stitched.totalFrames, stitched.framesPerSecond)) {
+            "Final stitched MP4 failed validation"
+        }
+        SegmentedRenderResult(
+            stitched.uri, stitched.totalFrames, stitched.framesPerSecond,
+            manifest.segments.size, resumed,
+        )
+    }
+
+    private fun createManifest(
+        project: StudioProject,
+        fingerprint: String,
+        totalFrames: Int,
+        targetSegmentFrames: Int,
+    ): SegmentedRenderManifest {
+        var cursor = 0
+        val boundaries = project.scenes.dropLast(1).map { scene ->
+            cursor += scene.durationFrames
+            cursor
+        }
+        val segments = RenderSegmentPlanner.plan(totalFrames, targetSegmentFrames, boundaries)
+        val planId = java.util.UUID.randomUUID().toString()
+        return SegmentedRenderManifest(
+            projectId = project.id,
+            projectFingerprint = fingerprint,
+            planId = planId,
+            width = project.width,
+            height = project.height,
+            framesPerSecond = project.framesPerSecond,
+            totalFrames = totalFrames,
+            targetSegmentFrames = targetSegmentFrames,
+            segments = segments,
+            checkpoint = RenderCheckpoint(project.id, planId),
+        )
+    }
+
+    private fun updateSegment(
+        manifest: SegmentedRenderManifest,
+        index: Int,
+        segment: RenderSegment,
+    ): SegmentedRenderManifest {
+        val segments = manifest.segments.toMutableList().also { it[index] = segment }
+        val completed = segments.filter { it.status == RenderSegmentStatus.COMPLETE }.map { it.index }
+        return manifest.copy(
+            segments = segments,
+            checkpoint = manifest.checkpoint.copy(
+                completedSegmentIndices = completed,
+                lastUpdatedEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun loadManifest(file: AtomicFile): SegmentedRenderManifest? =
+        runCatching { file.openRead().bufferedReader().use { json.decodeFromString<SegmentedRenderManifest>(it.readText()) } }
+            .getOrNull()
+
+    private fun saveManifest(file: AtomicFile, manifest: SegmentedRenderManifest) {
+        val stream = file.startWrite()
+        try {
+            stream.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
+            file.finishWrite(stream)
+        } catch (error: Throwable) {
+            file.failWrite(stream)
+            throw error
+        }
+    }
+
+    private fun fingerprint(project: StudioProject): String {
+        val bytes = json.encodeToString(StudioProject.serializer(), project).toByteArray(Charsets.UTF_8)
+        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun checksum(context: Context, uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: error("Could not read rendered segment for checksum")
+        input.use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun validateVideo(
+        context: Context,
+        uri: Uri,
+        expectedWidth: Int,
+        expectedHeight: Int,
+        expectedFrames: Int,
+        fps: Int,
+    ): Boolean {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            val expectedDuration = expectedFrames.toLong() * 1000L / fps
+            width == expectedWidth && height == expectedHeight && duration != null &&
+                kotlin.math.abs(duration - expectedDuration) <= maxOf(100L, 2_000L / fps)
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+}
