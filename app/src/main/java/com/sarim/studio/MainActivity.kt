@@ -1307,7 +1307,10 @@ private fun ProjectEditor(
                 Text("＋ Decompose artwork · trace a part and bind it to a bone")
             }
         }
-        Button(onClick = { showAutoGenerator = true }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = {
+            autoGenerationStatus = null
+            showAutoGenerator = true
+        }, modifier = Modifier.fillMaxWidth()) {
             Text("✦  Auto-generate Motion Graphics Video")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
