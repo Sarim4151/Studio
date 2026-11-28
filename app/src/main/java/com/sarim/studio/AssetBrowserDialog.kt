@@ -100,7 +100,8 @@ fun AssetBrowserDialog(
                     enabled = query.isNotBlank() && !searching,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (searching) "Searching…" else if (selectedProvider == "all") "Search all sources" else "Search source") }
-                Text("Powered by Poly Haven · CC0 HDRIs, PBR textures and 3D models", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)\n                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Powered by Poly Haven · CC0 HDRIs, PBR textures and 3D models", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(results, key = { "${it.provider}:${it.id}" }) { asset ->
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -108,7 +109,8 @@ fun AssetBrowserDialog(
                                 Text(asset.title, style = MaterialTheme.typography.titleSmall)
                                 Text("${asset.provider}  ·  ${asset.assetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text("By: ${asset.creator.ifBlank { "Creator not supplied" }}", style = MaterialTheme.typography.bodySmall)
-                                Text("Rights: ${asset.licenseId}", style = MaterialTheme.typography.bodySmall)\n                                Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
+                                Text("Rights: ${asset.licenseId}", style = MaterialTheme.typography.bodySmall)
+                                Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
                                 if (asset.restrictions.isNotBlank()) {
                                     Text(asset.restrictions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
