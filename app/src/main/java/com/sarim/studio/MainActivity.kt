@@ -65,6 +65,7 @@ import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
+import com.sarim.studio.media.VideoPreviewDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -186,6 +187,7 @@ private fun ProjectEditor(
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
+    var previewVideoUri by remember { mutableStateOf<String?>(null) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -247,6 +249,33 @@ private fun ProjectEditor(
 
     fun addGraphic(element: GraphicElement) {
         updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+                val mimeType = context.contentResolver.getType(uri) ?: "video/*"
+                val scene = current.scenes.firstOrNull() ?: return@runCatching
+                val layer = StudioLayer(name = "Video " + (scene.tracks.size + 1), kind = LayerKind.VIDEO)
+                val clip = TimelineClip(
+                    layerId = layer.id,
+                    durationFrames = scene.durationFrames,
+                    sourceUri = uri.toString(),
+                    sourceMimeType = mimeType,
+                )
+                val track = TimelineTrack(name = layer.name, kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
+                updateFirstScene { target ->
+                    TimelineEditor.addTrack(TimelineEditor.addLayer(target, layer), track)
+                }
+                previewVideoUri = uri.toString()
+            }.onFailure {
+                Toast.makeText(context, "Could not add video: " + it.message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     fun addTrack(kind: TimelineTrackKind) {
@@ -386,6 +415,7 @@ private fun ProjectEditor(
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
                 Text("Import  ·  $assetCount")
             }
@@ -481,6 +511,10 @@ private fun ProjectEditor(
                 }
             }
         }
+    }
+
+    if (previewVideoUri != null) {
+        VideoPreviewDialog(uri = previewVideoUri!!, onDismiss = { previewVideoUri = null })
     }
 
     if (showDirector) {
