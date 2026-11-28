@@ -1,5 +1,6 @@
 package com.sarim.studio.model
 
+import com.sarim.studio.data.RemoteAssetResult
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,10 +56,27 @@ class StudioProjectTest {
             sha256 = "a".repeat(64),
             provider = "NASA",
             sourceUrl = "https://example.org/nebula",
-            licenseId = "NASA-MEDIA",
+            licenseId = "NASA-MEDIA-TERMS-REVIEW",
         )
         val encoded = Json.encodeToString(AssetRecord.serializer(), asset)
         val restored = Json.decodeFromString(AssetRecord.serializer(), encoded)
         assertEquals(asset, restored)
+    }
+
+    @Test
+    fun remoteAssetSearchResultCanBePersistedForBackgroundDownload() {
+        val result = RemoteAssetResult(
+            id = "commons-file-1",
+            title = "Galaxy",
+            provider = "Wikimedia Commons",
+            previewUrl = "https://example.org/thumb.jpg",
+            downloadUrl = "https://example.org/original.jpg",
+            sourcePageUrl = "https://example.org/source",
+            mimeType = "image/jpeg",
+            creator = "Example creator",
+            licenseId = "CC BY-SA 4.0",
+        )
+        val encoded = Json.encodeToString(RemoteAssetResult.serializer(), result)
+        assertEquals(result, Json.decodeFromString(RemoteAssetResult.serializer(), encoded))
     }
 }
