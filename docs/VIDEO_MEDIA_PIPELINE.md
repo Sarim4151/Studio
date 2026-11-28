@@ -33,3 +33,8 @@ The initial target is 720p preview and 1080p export at 24 fps on the CMF Phone 1
 ## Honest capability boundary
 
 Video import, project persistence and single-video playback preview are implemented. Timeline-synchronized multi-track playback, audio mixing, effects compositing and actual video export are not implemented by this milestone.
+
+
+## Timeline playback update
+
+The main scene preview now has a Play/Pause clock that advances the playhead at the project's frame rate and loops at the end. Vector elements, particles, skeletal poses, frame drawings, camera motion, and timed colour effects update from that playhead. This is **scene animation playback**, not yet synchronized multi-track video playback: imported video clips still open in their dedicated ExoPlayer preview, and audio mixing/video compositing/export remain unimplemented.
