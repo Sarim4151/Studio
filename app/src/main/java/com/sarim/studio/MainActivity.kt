@@ -1303,8 +1303,10 @@ private fun ProjectEditor(
                 Text("＋ Decompose artwork · trace a part and bind it to a bone")
             }
         }
+        Button(onClick = { showAutoGenerator = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("✦  Auto-generate Motion Graphics Video")
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(modifier = Modifier.weight(1.2f), onClick = { showAutoGenerator = true }) { Text("Auto Motion Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
