@@ -77,8 +77,8 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.scale(width.toFloat(), height.toFloat())
         elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds) }
         images.forEach { drawSceneImage(canvas, it, frame, width, height) }
-        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
+        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
         drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
         characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
