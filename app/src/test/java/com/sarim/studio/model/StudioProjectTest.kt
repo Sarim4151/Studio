@@ -1,0 +1,166 @@
+package com.sarim.studio.model
+
+import com.sarim.studio.data.RemoteAssetResult
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StudioProjectTest {
+    @Test
+    fun projectRoundTripsThroughJson() {
+        val project = StudioProject(
+            title = "MWI Documentary",
+            scenes = listOf(
+                StudioScene(
+                    title = "Quantum Superposition",
+                    graphics = listOf(
+                        GraphicElement(
+                            kind = GraphicElementKind.ELLIPSE,
+                            x = 0.2f,
+                            y = 0.3f,
+                            width = 0.4f,
+                            height = 0.4f,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val format = Json { encodeDefaults = true }
+        val encoded = format.encodeToString(StudioProject.serializer(), project)
+        val restored = format.decodeFromString(StudioProject.serializer(), encoded)
+        assertEquals(project, restored)
+    }
+
+    @Test
+    fun projectDefaultsToLandscapeAndTwentyFourFps() {
+        val project = StudioProject(title = "Test")
+        assertEquals(1920, project.width)
+        assertEquals(1080, project.height)
+        assertEquals(24, project.framesPerSecond)
+    }
+
+    @Test
+    fun olderSceneDocumentsCanOmitGraphics() {
+        val scene = Json.decodeFromString<StudioScene>("""{"title":"Legacy scene"}""")
+        assertTrue(scene.graphics.isEmpty())
+    }
+
+    @Test
+    fun assetProvenanceRoundTrips() {
+        val asset = AssetRecord(
+            title = "Nebula",
+            type = AssetType.IMAGE,
+            mimeType = "image/jpeg",
+            relativePath = "originals/nebula.jpg",
+            byteSize = 1234,
+            sha256 = "a".repeat(64),
+            provider = "NASA",
+            sourceUrl = "https://example.org/nebula",
+            licenseId = "NASA-MEDIA-TERMS-REVIEW",
+        )
+        val encoded = Json.encodeToString(AssetRecord.serializer(), asset)
+        val restored = Json.decodeFromString(AssetRecord.serializer(), encoded)
+        assertEquals(asset, restored)
+    }
+
+    @Test
+    fun remoteAssetSearchResultCanBePersistedForBackgroundDownload() {
+        val result = RemoteAssetResult(
+            id = "commons-file-1",
+            title = "Galaxy",
+            provider = "Wikimedia Commons",
+            previewUrl = "https://example.org/thumb.jpg",
+            downloadUrl = "https://example.org/original.jpg",
+            sourcePageUrl = "https://example.org/source",
+            mimeType = "image/jpeg",
+            creator = "Example creator",
+            licenseId = "CC BY-SA 4.0",
+        )
+        val encoded = Json.encodeToString(RemoteAssetResult.serializer(), result)
+        assertEquals(result, Json.decodeFromString(RemoteAssetResult.serializer(), encoded))
+    }
+    @Test
+    fun projectPersistsContinuityProfileAndRenderPlan() {
+        val profile = VideoContinuityProfile(
+            narratorVoiceId = "narrator-main",
+            speechModelId = "local-voice-v1",
+            visualStyleId = "documentary-cinematic",
+            paletteId = "quantum-indigo",
+            typographyId = "studio-sans",
+            soundtrackId = "mwi-score",
+        )
+        val segments = com.sarim.studio.render.RenderSegmentPlanner.plan(21_600, 7_200)
+        val plan = MasterRenderPlan(
+            projectId = "project-1",
+            totalFrames = 21_600,
+            framesPerSecond = 24,
+            width = 1920,
+            height = 1080,
+            targetSegmentFrames = 7_200,
+            continuity = profile,
+            segments = segments,
+        )
+        val project = StudioProject(title = "Long documentary", continuityProfile = profile, renderPlan = plan)
+        val restored = Json.decodeFromString<StudioProject>(
+            Json.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(profile, restored.continuityProfile)
+        assertEquals(plan, restored.renderPlan)
+    }
+
+    @Test
+    fun importedVideoClipSourcePersistsWithProject() {
+        val clip = TimelineClip(
+            layerId = "video-layer",
+            durationFrames = 240,
+            sourceUri = "content://media/external/video/media/42",
+            sourceMimeType = "video/mp4",
+            sourceDurationMs = 10_000L,
+        )
+        val track = TimelineTrack(name = "Video 1", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
+        val scene = StudioScene(title = "Opening", tracks = listOf(track))
+        val project = StudioProject(title = "Video edit", scenes = listOf(scene))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(clip, restored.scenes.single().tracks.single().clips.single())
+    }
+
+    @Test
+    fun legacyTimelineClipDefaultsMediaSourceToNull() {
+        val clip = Json.decodeFromString<TimelineClip>(
+            """{"layerId":"legacy-layer","durationFrames":48}""",
+        )
+        assertEquals(null, clip.sourceUri)
+        assertEquals(null, clip.sourceMimeType)
+        assertEquals(null, clip.sourceDurationMs)
+    }
+
+    @Test
+    fun legacyProjectDefaultsContinuityAndRenderPlanToNull() {
+        val restored = Json.decodeFromString<StudioProject>("""{"title":"Legacy project"}""")
+        assertEquals(null, restored.continuityProfile)
+        assertEquals(null, restored.renderPlan)
+    }
+
+
+    @Test
+    fun directorBriefPersistsInsideProject() {
+        val brief = com.sarim.studio.ai.ProductionBrief(
+            topic = "Many-Worlds Interpretation",
+            audience = "Curious beginners",
+            targetDurationSeconds = 900,
+            visualDirection = "Layered cinematic diagrams",
+        )
+        val plan = com.sarim.studio.ai.DirectorPlan(brief = brief)
+        val format = Json { encodeDefaults = true }
+        val project = StudioProject(title = "Quantum documentary", directorPlan = plan)
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project),
+        )
+        assertEquals(plan, restored.directorPlan)
+    }
+
+}

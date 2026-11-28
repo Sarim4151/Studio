@@ -1,0 +1,599 @@
+package com.sarim.studio
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.sarim.studio.data.AssetDownloadManager
+import com.sarim.studio.data.AssetStore
+import com.sarim.studio.data.ProjectStore
+import com.sarim.studio.data.ProjectEditHistory
+import com.sarim.studio.ai.DirectorPlan
+import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.AnimatedProperty
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.StudioScene
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
+import com.sarim.studio.render.ProceduralGraphicRenderer
+import com.sarim.studio.media.VideoPreviewDialog
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val projectStore = ProjectStore(applicationContext)
+        val assetStore = AssetStore(applicationContext)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFB8A6FF),
+                secondary = Color(0xFF83D9C4),
+                background = Color(0xFF0B0B10),
+                surface = Color(0xFF171720),
+            )) {
+                StudioApp(projectStore, assetStore)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
+    val scope = rememberCoroutineScope()
+    var projects by remember { mutableStateOf<List<StudioProject>>(emptyList()) }
+    var selected by remember { mutableStateOf<StudioProject?>(null) }
+    var showCreate by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+
+    suspend fun refresh() {
+        projects = projectStore.listProjects()
+        loading = false
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0B10)) {
+        if (selected == null) {
+            Column(Modifier.fillMaxSize().padding(22.dp)) {
+                Text("STUDIO", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Text("Make something\nextraordinary.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Your motion graphics workspace", color = Color(0xFFAAAAB8))
+                Spacer(Modifier.height(24.dp))
+                Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("＋  New project")
+                }
+                Spacer(Modifier.height(24.dp))
+                Text("RECENT PROJECTS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(10.dp))
+                when {
+                    loading -> Text("Loading projects…", color = Color.LightGray)
+                    projects.isEmpty() -> Text("Your projects will appear here.", color = Color.Gray)
+                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(projects, key = StudioProject::id) { project ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { selected = project },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(project.title, fontWeight = FontWeight.SemiBold)
+                                    Text("${project.width} × ${project.height}  •  ${project.framesPerSecond} fps  •  ${project.scenes.size} scenes",
+                                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            ProjectEditor(
+                project = selected!!,
+                assetStore = assetStore,
+                onBack = { selected = null },
+                onSave = { updated ->
+                    projectStore.save(updated)
+                    selected = updated
+                    refresh()
+                },
+            )
+        }
+    }
+
+    if (showCreate) {
+        var title by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New project") },
+            text = {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project name") }, singleLine = true)
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showCreate = false
+                    scope.launch {
+                        selected = projectStore.create(title)
+                        refresh()
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { OutlinedButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ProjectEditor(
+    project: StudioProject,
+    assetStore: AssetStore,
+    onBack: () -> Unit,
+    onSave: suspend (StudioProject) -> Unit,
+) {
+    var current by remember(project.id) { mutableStateOf(project) }
+    var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
+    var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
+    var currentFrame by remember(project.id) { mutableStateOf(0f) }
+    var assetCount by remember { mutableStateOf(0) }
+    var pendingCount by remember { mutableStateOf(0) }
+    var showAssetBrowser by remember { mutableStateOf(false) }
+    var showDirector by remember { mutableStateOf(false) }
+    var previewVideoUri by remember { mutableStateOf<String?>(null) }
+    val renderer = remember { ProceduralGraphicRenderer() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val downloadManager = remember(context) { AssetDownloadManager(context) }
+    val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching { assetStore.importUri(uri) }
+                    .onSuccess {
+                        assetCount = assetStore.list().size
+                        Toast.makeText(context, "Asset added to library", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure {
+                        Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+        }
+    }
+
+    LaunchedEffect(current) {
+        saveStatus = "Unsaved changes"
+        delay(900)
+        runCatching { onSave(current) }
+            .onSuccess { saveStatus = "All changes saved" }
+            .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+    }
+
+    fun applyEdit(updated: StudioProject) {
+        history = history.record(current, updated)
+        current = updated
+    }
+
+    fun undoEdit() {
+        val (nextHistory, restored) = history.undo(current)
+        history = nextHistory
+        current = restored
+    }
+
+    fun redoEdit() {
+        val (nextHistory, restored) = history.redo(current)
+        history = nextHistory
+        current = restored
+    }
+
+    LaunchedEffect(assetStore) {
+        assetCount = assetStore.list().size
+        pendingCount = downloadManager.pendingDownloadIds().size
+        val imported = downloadManager.importCompletedDownloads(assetStore)
+        if (imported.isNotEmpty()) assetCount = assetStore.list().size
+        pendingCount = downloadManager.pendingDownloadIds().size
+    }
+
+    fun updateFirstScene(update: (StudioScene) -> StudioScene) {
+        val firstScene = current.scenes.firstOrNull() ?: return
+        applyEdit(current.copy(
+            scenes = current.scenes.map { scene -> if (scene.id == firstScene.id) update(scene) else scene },
+        ))
+    }
+
+    fun addGraphic(element: GraphicElement) {
+        updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+                val mimeType = context.contentResolver.getType(uri) ?: "video/*"
+                val scene = current.scenes.firstOrNull() ?: return@runCatching
+                val layer = StudioLayer(name = "Video " + (scene.tracks.size + 1), kind = LayerKind.VIDEO)
+                val clip = TimelineClip(
+                    layerId = layer.id,
+                    durationFrames = scene.durationFrames,
+                    sourceUri = uri.toString(),
+                    sourceMimeType = mimeType,
+                )
+                val track = TimelineTrack(name = layer.name, kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
+                updateFirstScene { target ->
+                    TimelineEditor.addTrack(TimelineEditor.addLayer(target, layer), track)
+                }
+                previewVideoUri = uri.toString()
+            }.onFailure {
+                Toast.makeText(context, "Could not add video: " + it.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun addTrack(kind: TimelineTrackKind) {
+        val firstScene = current.scenes.firstOrNull() ?: return
+        val layerKind = when (kind) {
+            TimelineTrackKind.VIDEO -> LayerKind.VIDEO
+            TimelineTrackKind.IMAGE -> LayerKind.IMAGE
+            TimelineTrackKind.TEXT -> LayerKind.TEXT
+            TimelineTrackKind.AUDIO -> LayerKind.AUDIO
+            TimelineTrackKind.DRAWING -> LayerKind.DRAWING
+            TimelineTrackKind.CHARACTER -> LayerKind.CHARACTER
+            TimelineTrackKind.EFFECT, TimelineTrackKind.VECTOR -> LayerKind.VECTOR
+        }
+        val label = kind.name.lowercase().replaceFirstChar { it.uppercase() }
+        val track = TimelineTrack(name = "$label ${firstScene.tracks.size + 1}", kind = kind)
+        val layer = StudioLayer(id = track.id, name = track.name, kind = layerKind)
+        val clip = TimelineClip(layerId = layer.id, durationFrames = firstScene.durationFrames)
+        updateFirstScene { scene ->
+            val withLayer = TimelineEditor.addLayer(scene, layer)
+            TimelineEditor.addTrack(withLayer, track.copy(clips = listOf(clip)))
+        }
+    }
+
+    fun editClip(sceneId: String, trackId: String, clipId: String, edit: (StudioScene) -> StudioScene) {
+        val scene = current.scenes.firstOrNull { it.id == sceneId } ?: return
+        applyEdit(current.copy(scenes = current.scenes.map { if (it.id == sceneId) edit(scene) else it }))
+    }
+
+    fun addClipKeyframe(scene: StudioScene, track: TimelineTrack, clip: TimelineClip) {
+        editClip(scene.id, track.id, clip.id) { target ->
+            TimelineEditor.setKeyframe(target, track.id, clip.id, currentFrame.toInt().coerceAtLeast(0),
+                AnimatedProperty.OPACITY, clip.opacity)
+        }
+    }
+
+    val firstScene = current.scenes.firstOrNull()
+    val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
+    val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = {
+                scope.launch {
+                    saveStatus = "Saving…"
+                    runCatching { onSave(current) }
+                        .onSuccess {
+                            saveStatus = "All changes saved"
+                            onBack()
+                        }
+                        .onFailure {
+                            saveStatus = "Save failed · ${it.message ?: "Unknown error"}"
+                        }
+                }
+            }) { Text("Back") }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) { Text("Undo") }
+            OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) { Text("Redo") }
+            Button(onClick = {
+                scope.launch {
+                    saveStatus = "Saving…"
+                    runCatching { onSave(current) }
+                        .onSuccess { saveStatus = "All changes saved" }
+                        .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                }
+            }) { Text("Save") }
+        }
+        Text(saveStatus, color = if (saveStatus.startsWith("Save failed")) Color(0xFFFF8A80) else Color.Gray,
+            style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(16.dp))
+        Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("${current.width} × ${current.height}  •  ${current.framesPerSecond} fps", color = Color.Gray)
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171720), RoundedCornerShape(16.dp)).padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(12.dp))
+                Canvas(
+                    modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                ) {
+                    drawIntoCanvas { composeCanvas ->
+                        renderer.render(
+                            canvas = composeCanvas.nativeCanvas,
+                            elements = firstScene?.graphics.orEmpty(),
+                            width = size.width.toInt(),
+                            height = size.height.toInt(),
+                            timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
+                        )
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        }
+        Slider(
+            value = safeFrame,
+            onValueChange = { currentFrame = it },
+            valueRange = 0f..maxFrame.toFloat(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    addGraphic(
+                        GraphicElement(
+                            kind = GraphicElementKind.ELLIPSE,
+                            x = 0.32f, y = 0.22f, width = 0.36f, height = 0.36f,
+                            startX = 0.08f, startY = 0.22f, endX = 0.58f, endY = 0.22f,
+                            durationSeconds = 2f,
+                            colorArgb = 0xFF83D9C4.toInt(),
+                        ),
+                    )
+                },
+            ) { Text("＋ Circle") }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    addGraphic(
+                        GraphicElement(
+                            kind = GraphicElementKind.TEXT,
+                            x = 0.12f, y = 0.62f,
+                            startAlpha = 0f, endAlpha = 1f,
+                            durationSeconds = 1f,
+                            text = "Studio",
+                            textSize = 0.075f,
+                            colorArgb = 0xFFB8A6FF.toInt(),
+                        ),
+                    )
+                },
+            ) { Text("＋ Text") }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
+                Text("Import  ·  $assetCount")
+            }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetBrowser = true }) {
+                Text("Browse online")
+            }
+        }
+        if (pendingCount > 0) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        val imported = downloadManager.importCompletedDownloads(assetStore)
+                        assetCount = assetStore.list().size
+                        pendingCount = downloadManager.pendingDownloadIds().size
+                        Toast.makeText(context, "${imported.size} downloaded assets added", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Check downloads  ·  $pendingCount") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SCENES / TRACKS", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }) { Text("＋ Vector") }
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.AUDIO) }) { Text("＋ Audio") }
+            OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }) { Text("＋ Text track") }
+            OutlinedButton(onClick = {
+                applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
+            }) { Text("＋ Scene") }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(0.65f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(current.scenes, key = StudioScene::id) { scene ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(scene.title, modifier = Modifier.weight(1f))
+                            Text("${scene.graphics.size} graphics", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        scene.tracks.forEach { track ->
+                            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${track.name}  ·  ${track.clips.size} clips", modifier = Modifier.weight(1f),
+                                        color = if (track.muted) Color.Gray else Color(0xFFAAAAB8),
+                                        style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = {
+                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
+                                            TimelineEditor.setTrackMuted(target, track.id, !track.muted)
+                                        }
+                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.muted) "Unmute" else "Mute") }
+                                    OutlinedButton(onClick = {
+                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
+                                            TimelineEditor.setTrackLocked(target, track.id, !track.locked)
+                                        }
+                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.locked) "Unlock" else "Lock") }
+                                }
+                                track.clips.forEach { clip ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Canvas(Modifier.fillMaxWidth().height(18.dp).background(Color(0xFF101018), RoundedCornerShape(5.dp))) {
+                                            val total = scene.durationFrames.coerceAtLeast(1).toFloat()
+                                            val left = (clip.startFrame / total).coerceIn(0f, 1f) * size.width
+                                            val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width
+                                            drawRoundRect(
+                                                color = if (clip.visible && !track.muted) Color(0xFF83D9C4) else Color(0xFF555563),
+                                                topLeft = androidx.compose.ui.geometry.Offset(left, 2f),
+                                                size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(3f), size.height - 4f),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f),
+                                            )
+                                            val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
+                                            drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
+                                                androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 2f)
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f),
+                                                color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                            OutlinedButton(onClick = {
+                                                editClip(scene.id, track.id, clip.id) { target ->
+                                                    TimelineEditor.setClipVisible(target, track.id, clip.id, !clip.visible)
+                                                }
+                                            }) { Text(if (clip.visible) "Hide" else "Show") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
+                                            OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (previewVideoUri != null) {
+        VideoPreviewDialog(uri = previewVideoUri!!, onDismiss = { previewVideoUri = null })
+    }
+
+    if (showDirector) {
+        DirectorBriefDialog(
+            existing = current.directorPlan?.brief,
+            onDismiss = { showDirector = false },
+            onSaveBrief = { brief ->
+                applyEdit(current.copy(directorPlan = DirectorPlan(brief = brief)))
+                showDirector = false
+                Toast.makeText(context, "Production brief saved to project", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showAssetBrowser) {
+        AssetBrowserDialog(
+            downloadManager = downloadManager,
+            onDismiss = { showAssetBrowser = false },
+            onDownloadQueued = { pendingCount = downloadManager.pendingDownloadIds().size },
+        )
+    }
+}
+
+@Composable
+private fun DirectorBriefDialog(
+    existing: ProductionBrief?,
+    onDismiss: () -> Unit,
+    onSaveBrief: (ProductionBrief) -> Unit,
+) {
+    var topic by remember { mutableStateOf(existing?.topic.orEmpty()) }
+    var audience by remember { mutableStateOf(existing?.audience ?: "General audience") }
+    var duration by remember { mutableStateOf((existing?.targetDurationSeconds ?: 600).toString()) }
+    var language by remember { mutableStateOf(existing?.language ?: "English") }
+    var tone by remember { mutableStateOf(existing?.tone ?: "Clear, engaging documentary") }
+    var visual by remember { mutableStateOf(existing?.visualDirection ?: "Cinematic 2D motion graphics") }
+    var research by remember { mutableStateOf(existing?.factualResearchRequired ?: true) }
+    val durationValue = duration.toIntOrNull()
+    val valid = !topic.isBlank() && !language.isBlank() && durationValue != null && durationValue in 15..7200
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI Director · Production brief") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text("Define your production brief. It will be saved with the project. Script generation requires a real AI model provider, which is not connected yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                item { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(audience, { audience = it }, label = { Text("Audience") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(duration, { duration = it.filter { ch -> ch.isDigit() }.take(4) }, label = { Text("Target duration (seconds)") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(language, { language = it }, label = { Text("Language") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(tone, { tone = it }, label = { Text("Tone") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(visual, { visual = it }, label = { Text("Visual direction") }, modifier = Modifier.fillMaxWidth()) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Require factual research", modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
+                    }
+                }
+                item {
+                    Text(
+                        if (valid) "Brief is ready to save." else "Enter a topic, language and duration from 15 to 7200 seconds.",
+                        color = if (valid) Color(0xFF83D9C4) else Color(0xFFFF8A80),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid, onClick = {
+                onSaveBrief(ProductionBrief(
+                    topic = topic.trim(),
+                    audience = audience.trim().ifBlank { "General audience" },
+                    targetDurationSeconds = durationValue!!,
+                    language = language.trim(),
+                    tone = tone.trim().ifBlank { "Clear, engaging documentary" },
+                    visualDirection = visual.trim().ifBlank { "Cinematic 2D motion graphics" },
+                    factualResearchRequired = research,
+                ))
+            }) { Text("Save brief") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
