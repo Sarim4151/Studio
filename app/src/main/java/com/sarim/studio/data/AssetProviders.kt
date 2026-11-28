@@ -320,7 +320,7 @@ class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
                     val creator = item["photographer"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     RemoteAssetResult(
                         id = "pexels-photo-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
-                        title = item["alt"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                        title = item["alt"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: query,
                         provider = providerName, previewUrl = src["medium"]?.jsonPrimitive?.contentOrNull ?: url,
                         downloadUrl = url, sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://www.pexels.com/",
                         mimeType = "image/jpeg", creator = creator, licenseId = "PEXELS-CONTENT-LICENSE",
@@ -373,7 +373,7 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
                 val creator = item["user"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 RemoteAssetResult(
                     id = "pixabay-image-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
-                    title = item["tags"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                    title = item["tags"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: query,
                     provider = providerName, previewUrl = item["previewURL"]?.jsonPrimitive?.contentOrNull ?: url,
                     downloadUrl = url, sourcePageUrl = item["pageURL"]?.jsonPrimitive?.contentOrNull ?: "https://pixabay.com/",
                     mimeType = "image/jpeg", creator = creator, licenseId = "PIXABAY-CONTENT-LICENSE",
@@ -392,7 +392,7 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
                     val creator = item["user"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     RemoteAssetResult(
                         id = "pixabay-video-${item["id"]?.jsonPrimitive?.contentOrNull ?: url}",
-                        title = item["tags"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: query,
+                        title = item["tags"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: query,
                         provider = providerName, previewUrl = "", downloadUrl = url,
                         sourcePageUrl = item["pageURL"]?.jsonPrimitive?.contentOrNull ?: "https://pixabay.com/videos/",
                         mimeType = "video/mp4", creator = creator, licenseId = "PIXABAY-CONTENT-LICENSE",
