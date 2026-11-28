@@ -144,6 +144,8 @@ object AutoMotionGraphicsGenerator {
             durationFrames = totalFrames,
             framesPerSecond = fps,
             scenes = scenes,
+            continuityProfile = null,
+            renderPlan = null,
             directorPlan = savedPlan,
         )
     }
