@@ -449,7 +449,7 @@ private fun ProjectEditor(
     }
 
     val firstScene = current.scenes.firstOrNull()
-    val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
+    val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1) - 1
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
         ?: firstScene?.drawingTracks?.firstOrNull()
