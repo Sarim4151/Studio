@@ -1,6 +1,7 @@
 package com.sarim.studio
 
 import android.os.Bundle
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.Toast
@@ -119,6 +120,7 @@ import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
 import com.sarim.studio.media.VideoExportValidator
+import com.sarim.studio.media.SegmentedRenderCoordinator
 import com.sarim.studio.media.AudioPreviewDialog
 import com.sarim.studio.media.TimelineAudioResolver
 import com.sarim.studio.media.readAudioSourceMetadata
@@ -286,6 +288,8 @@ private fun ProjectEditor(
     var previewAudioRequest by remember { mutableStateOf<AudioPreviewRequest?>(null) }
     var exportProgress by remember { mutableStateOf<Float?>(null) }
     var exportJob by remember { mutableStateOf<Job?>(null) }
+    var pendingSegmentTreeUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingSegmentProject by remember { mutableStateOf<StudioProject?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
@@ -311,6 +315,65 @@ private fun ProjectEditor(
                     exportJob = null
                 }
             }
+        }
+    }
+
+    val segmentedFinalPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { finalUri ->
+        val treeUri = pendingSegmentTreeUri
+        val exportProject = pendingSegmentProject
+        if (finalUri != null && treeUri != null && exportProject != null) {
+            exportProgress = 0f
+            exportJob = scope.launch {
+                try {
+                    val result = SegmentedRenderCoordinator.renderAndStitch(
+                        context, exportProject, treeUri, finalUri,
+                    ) { completedSegments, totalSegments, segmentFrame, segmentFrames ->
+                        val fraction = (completedSegments + segmentFrame.toFloat() / segmentFrames.coerceAtLeast(1)) /
+                            totalSegments.coerceAtLeast(1)
+                        exportProgress = fraction.coerceIn(0f, 1f)
+                    }
+                    Toast.makeText(
+                        context,
+                        "Segmented MP4 complete · ${result.segmentCount} sections · ${result.framesPerSecond} fps",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } catch (cancelled: CancellationException) {
+                    Toast.makeText(context, "Segmented render cancelled; completed sections are checkpointed", Toast.LENGTH_LONG).show()
+                    throw cancelled
+                } catch (error: Throwable) {
+                    Toast.makeText(context, "Segmented render failed: ${error.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    exportProgress = null
+                    exportJob = null
+                    pendingSegmentTreeUri = null
+                    pendingSegmentProject = null
+                }
+            }
+        } else {
+            pendingSegmentTreeUri = null
+            pendingSegmentProject = null
+        }
+    }
+
+    val segmentFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                pendingSegmentTreeUri = treeUri
+                val safeName = pendingSegmentProject?.title
+                    ?.replace(Regex("[^A-Za-z0-9 _-]"), "")?.trim()?.ifBlank { "Studio" } ?: "Studio"
+                segmentedFinalPicker.launch("${safeName}_final.mp4")
+            }.onFailure {
+                pendingSegmentTreeUri = null
+                pendingSegmentProject = null
+                Toast.makeText(context, "Could not access the selected folder: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            pendingSegmentProject = null
         }
     }
 
@@ -1287,6 +1350,19 @@ private fun ProjectEditor(
                 },
                 enabled = exportProgress == null,
             ) { Text(if (exportProgress == null) "Export MP4" else "Exporting…") }
+            OutlinedButton(
+                onClick = {
+                    val preflight = VideoExportValidator.inspect(current)
+                    if (preflight.canExport) {
+                        pendingSegmentProject = current
+                        val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
+                        segmentFolderPicker.launch(null)
+                    } else {
+                        Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
+                    }
+                },
+                enabled = exportProgress == null,
+            ) { Text("Segmented render") }
             if (exportProgress != null) {
                 OutlinedButton(onClick = { exportJob?.cancel() }) { Text("Cancel export") }
             }
