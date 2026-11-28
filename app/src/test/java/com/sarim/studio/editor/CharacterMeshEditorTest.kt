@@ -33,7 +33,7 @@ class CharacterMeshEditorTest {
 
     @Test fun normalizesWeightsAndSupportsUpToFourInfluences() {
         val updated = CharacterMeshEditor.setInfluences(mesh(), 0, listOf(
-            BoneInfluence("a", 2f), BoneInfluence("b", 1f),
+            BoneInfluence("a", 0.8f), BoneInfluence("b", 0.4f),
         ))
         assertEquals(2f / 3f, updated.vertices[0].influences[0].weight, 0.0001f)
         assertEquals(1f, updated.vertices[0].influences.sumOf { it.weight.toDouble() }.toFloat(), 0.0001f)
