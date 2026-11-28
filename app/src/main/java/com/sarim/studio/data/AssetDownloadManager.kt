@@ -7,7 +7,6 @@ import android.os.Environment
 import com.sarim.studio.model.AssetRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** Uses Android's system download service so downloads continue outside the editor process. */
@@ -21,13 +20,14 @@ class AssetDownloadManager(context: Context) {
         val uri = Uri.parse(asset.downloadUrl)
         require(uri.scheme == "https") { "Only HTTPS asset downloads are accepted" }
         require(uri.host != null) { "Invalid asset download URL" }
-        val extension = asset.mimeType.substringAfter('/', "").substringBefore(';')
-            .lowercase().takeIf { it.matches(Regex("[a-z0-9.+-]{1,12}")) } ?: "bin"
+        val extension = asset.title.substringAfterLast('.', "")
+            .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
+            ?: asset.mimeType.substringAfter('/', "").substringBefore(';')
+                .lowercase().takeIf { it.matches(Regex("[a-z0-9.+-]{1,12}")) } ?: "bin"
         val safeName = asset.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(72).ifBlank { "asset" }
         val request = DownloadManager.Request(uri)
             .setTitle(asset.title)
             .setDescription("Downloading from ${asset.provider}")
-            .setMimeType(asset.mimeType.takeIf { it != "image/*" })
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
@@ -83,11 +83,6 @@ class AssetDownloadManager(context: Context) {
             }
         }
     }
-
-    @Serializable
-    private data class DownloadMetadata(
-        val unused: String = "",
-    )
 
     enum class DownloadState { UNKNOWN, PENDING, RUNNING, PAUSED, COMPLETE, FAILED }
 }
