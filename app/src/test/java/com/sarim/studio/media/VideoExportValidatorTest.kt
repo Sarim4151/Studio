@@ -6,8 +6,6 @@ import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.SceneImage
-import com.sarim.studio.model.LayerKind
-import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
