@@ -50,6 +50,10 @@ object FrameDrawingAssistant {
     fun validateResponse(request: FrameDrawingRequest, response: FrameDrawingResponse) {
         require(response.frame.frame == request.targetFrame) { "Provider returned a different frame number" }
         require(response.providerId.isNotBlank() && response.modelId.isNotBlank()) { "Model provenance is required" }
+        require(response.frame.generatedByModel == "${response.providerId}/${response.modelId}") {
+            "Generated frame must retain provider/model provenance"
+        }
+        require(response.frame.prompt == request.prompt) { "Generated frame must retain the generation prompt" }
         require(response.frame.strokes.size <= 2000) { "Generated frame exceeds stroke budget" }
     }
 }
