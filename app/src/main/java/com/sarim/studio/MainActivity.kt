@@ -121,6 +121,7 @@ import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.editor.AutoMotionBrief
+import com.sarim.studio.editor.AutoMotionDataPoint
 import com.sarim.studio.editor.AutoMotionStyle
 import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
@@ -1855,6 +1856,7 @@ private fun AutoMotionGraphicsDialog(
 ) {
     var topic by remember { mutableStateOf("") }
     var keyPoints by remember { mutableStateOf("") }
+    var chartData by remember { mutableStateOf("") }
     var duration by remember { mutableStateOf("60") }
     var style by remember { mutableStateOf(AutoMotionStyle.MIDNIGHT) }
     var styleMenu by remember { mutableStateOf(false) }
@@ -1864,8 +1866,17 @@ private fun AutoMotionGraphicsDialog(
     var autoExport by remember { mutableStateOf(true) }
     val seconds = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
+    val chartLines = chartData.lines().map(String::trim).filter(String::isNotEmpty)
+    val dataPoints = chartLines.mapNotNull { line ->
+        val parts = line.split(Regex("[,;]"), limit = 2)
+        val value = parts.getOrNull(1)?.trim()?.toFloatOrNull()
+        if (parts.size == 2 && parts[0].trim().length in 1..24 && value != null &&
+            value.isFinite() && value >= 0f
+        ) AutoMotionDataPoint(parts[0].trim(), value) else null
+    }
     val valid = topic.isNotBlank() && seconds != null && seconds in 15..7200 &&
-        points.size <= 24 && points.all { it.length <= 180 }
+        points.size <= 24 && points.all { it.length <= 180 } &&
+        chartLines.size <= 8 && dataPoints.size == chartLines.size
 
     AlertDialog(
         onDismissRequest = { if (!isGenerating) onDismiss() },
@@ -1891,6 +1902,17 @@ private fun AutoMotionGraphicsDialog(
                         label = { Text("Key points · one per line (optional)") },
                         minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
                     )
+                }
+                item {
+                    OutlinedTextField(
+                        value = chartData, onValueChange = { chartData = it.take(1200) },
+                        label = { Text("Infographic data · label,value per line (optional)") },
+                        minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    Text("For the Infographic format, add up to eight rows such as “Earth, 5” or “Mars, 2”. Values become animated bars.",
+                        color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                 }
                 item {
                     OutlinedTextField(
@@ -1965,7 +1987,7 @@ private fun AutoMotionGraphicsDialog(
                 item {
                     Text(
                         if (valid) "Creates an editable ${preset.name.lowercase().replace('_', ' ')} sequence with animated typography, diagrams, shapes and motion accents."
-                        else "Enter a topic, a duration from 15 to 7200 seconds, and no more than 24 key points (180 characters each).",
+                        else "Enter a topic, a duration from 15 to 7200 seconds, and no more than 24 key points, and valid chart rows if supplied.",
                         color = if (valid) Color(0xFF83D9C4) else Color(0xFFFFB4A9),
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1976,7 +1998,7 @@ private fun AutoMotionGraphicsDialog(
             Button(
                 enabled = valid && !isGenerating,
                 onClick = {
-                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset), includeOnlineAssets, autoExport)
+                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset, dataPoints), includeOnlineAssets, autoExport)
                 },
             ) { Text(if (isGenerating) "Generating…" else "Generate editable video") }
         },
