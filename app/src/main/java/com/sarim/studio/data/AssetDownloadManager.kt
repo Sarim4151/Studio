@@ -1,0 +1,93 @@
+package com.sarim.studio.data
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import com.sarim.studio.model.AssetRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Uses Android's system download service so downloads continue outside the editor process. */
+class AssetDownloadManager(context: Context) {
+    private val appContext = context.applicationContext
+    private val manager = appContext.getSystemService(DownloadManager::class.java)
+    private val preferences = appContext.getSharedPreferences("asset_downloads", Context.MODE_PRIVATE)
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+    fun enqueue(asset: RemoteAssetResult): Long {
+        val uri = Uri.parse(asset.downloadUrl)
+        require(uri.scheme == "https") { "Only HTTPS asset downloads are accepted" }
+        require(uri.host != null) { "Invalid asset download URL" }
+        val extension = asset.mimeType.substringAfter('/', "").substringBefore(';')
+            .lowercase().takeIf { it.matches(Regex("[a-z0-9.+-]{1,12}")) } ?: "bin"
+        val safeName = asset.title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(72).ifBlank { "asset" }
+        val request = DownloadManager.Request(uri)
+            .setTitle(asset.title)
+            .setDescription("Downloading from ${asset.provider}")
+            .setMimeType(asset.mimeType.takeIf { it != "image/*" })
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalFilesDir(
+                appContext,
+                Environment.DIRECTORY_DOWNLOADS,
+                "$safeName-${System.currentTimeMillis()}.$extension",
+            )
+        val id = manager.enqueue(request)
+        preferences.edit().putString(id.toString(), json.encodeToString(asset)).apply()
+        return id
+    }
+
+    suspend fun importCompleted(downloadId: Long, assetStore: AssetStore): AssetRecord? =
+        withContext(Dispatchers.IO) {
+            val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId)) ?: return@withContext null
+            cursor.use {
+                if (!it.moveToFirst()) return@withContext null
+                val status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                if (status != DownloadManager.STATUS_SUCCESSFUL) return@withContext null
+                val localUri = manager.getUriForDownloadedFile(downloadId) ?: return@withContext null
+                val metadata = preferences.getString(downloadId.toString(), null)
+                    ?.let { value -> runCatching { json.decodeFromString<RemoteAssetResult>(value) }.getOrNull() }
+                    ?: return@withContext null
+                val record = assetStore.importUri(
+                    localUri,
+                    AssetStore.AssetProvenance(
+                        sourceUrl = metadata.sourcePageUrl,
+                        provider = metadata.provider,
+                        creator = metadata.creator,
+                        licenseId = metadata.licenseId,
+                        licenseUrl = metadata.licenseUrl,
+                        attribution = metadata.attribution,
+                        restrictions = metadata.restrictions,
+                    ),
+                )
+                preferences.edit().remove(downloadId.toString()).apply()
+                record
+            }
+        }
+
+    fun status(downloadId: Long): DownloadState {
+        val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId)) ?: return DownloadState.UNKNOWN
+        cursor.use {
+            if (!it.moveToFirst()) return DownloadState.UNKNOWN
+            return when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                DownloadManager.STATUS_PENDING -> DownloadState.PENDING
+                DownloadManager.STATUS_RUNNING -> DownloadState.RUNNING
+                DownloadManager.STATUS_PAUSED -> DownloadState.PAUSED
+                DownloadManager.STATUS_SUCCESSFUL -> DownloadState.COMPLETE
+                DownloadManager.STATUS_FAILED -> DownloadState.FAILED
+                else -> DownloadState.UNKNOWN
+            }
+        }
+    }
+
+    @Serializable
+    private data class DownloadMetadata(
+        val unused: String = "",
+    )
+
+    enum class DownloadState { UNKNOWN, PENDING, RUNNING, PAUSED, COMPLETE, FAILED }
+}
