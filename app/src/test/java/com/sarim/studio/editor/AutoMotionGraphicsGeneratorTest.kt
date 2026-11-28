@@ -57,6 +57,23 @@ class AutoMotionGraphicsGeneratorTest {
         assertFalse(generatedText.contains("confirmed separate universes"))
     }
 
+    @Test fun supportsDistinctAutomaticVideoFormats() {
+        val promo = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("New product", durationSeconds = 30, preset = AutoMotionPreset.SOCIAL_PROMO),
+        )
+        assertEquals("Hook", promo.scenes.first().title)
+        assertEquals("Call to action", promo.scenes.last().title)
+        assertTrue(promo.directorPlan?.brief?.visualDirection?.contains("social promo") == true)
+
+        val kinetic = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("A short poem", durationSeconds = 30, preset = AutoMotionPreset.KINETIC_TYPE),
+        )
+        assertEquals("Title sequence", kinetic.scenes.first().title)
+        assertEquals("Sign off", kinetic.scenes.last().title)
+    }
+
     @Test fun longUnbrokenWordsAreWrappedWithoutExceedingTextLineLimit() {
         val longWord = "x".repeat(180)
         val generated = AutoMotionGraphicsGenerator.generateInto(
