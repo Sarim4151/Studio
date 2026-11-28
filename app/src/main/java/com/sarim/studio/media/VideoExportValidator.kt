@@ -12,7 +12,7 @@ data class VideoExportPreflight(
 
 /** Honest feature gate: never silently drop media types the current renderer cannot composite. */
 object VideoExportValidator {
-    fun inspect(project: StudioProject): VideoExportPreflight {
+    fun inspect(project: StudioProject, allowAudioTracks: Boolean = false): VideoExportPreflight {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
         if (project.scenes.isEmpty()) errors += "The project has no scenes."
@@ -27,8 +27,11 @@ object VideoExportValidator {
         }
         project.scenes.forEachIndexed { index, scene ->
             scene.tracks.forEach { track ->
-                if (track.clips.isNotEmpty()) {
-                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; full timeline clip compositing is not yet part of this export path."
+                val unsupportedClips = track.clips.filter { clip ->
+                    !(allowAudioTracks && track.kind == com.sarim.studio.model.TimelineTrackKind.AUDIO && clip.sourceUri != null)
+                }
+                if (unsupportedClips.isNotEmpty()) {
+                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path only supports separately mixed audio clips."
                 }
             }
         }
