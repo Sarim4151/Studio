@@ -47,6 +47,8 @@ class StudioProjectTest {
         assertTrue(scene.particleEmitters.isEmpty())
         assertTrue(scene.characterRigs.isEmpty())
         assertTrue(scene.drawingTracks.isEmpty())
+        assertTrue(scene.camera.keyframes.isEmpty())
+        assertTrue(scene.effects.isEmpty())
     }
 
     @Test
@@ -87,6 +89,22 @@ class StudioProjectTest {
         val restored = format.decodeFromString<StudioProject>(
             format.encodeToString(StudioProject.serializer(), project))
         assertEquals(track, restored.scenes.single().drawingTracks.single())
+    }
+
+    @Test
+    fun sceneCameraAndEffectsPersist() {
+        val camera = SceneCamera(listOf(
+            CameraKeyframe(frame = 0, zoom = 1f),
+            CameraKeyframe(frame = 24, offsetX = 0.2f, zoom = 1.5f, rotationDegrees = 12f),
+        ))
+        val effect = SceneEffect(type = SceneEffectType.SEPIA, startFrame = 10, endFrame = 80, intensity = 0.6f)
+        val project = StudioProject(title = "Camera and effects",
+            scenes = listOf(StudioScene(title = "Scene", camera = camera, effects = listOf(effect))))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project))
+        assertEquals(camera, restored.scenes.single().camera)
+        assertEquals(effect, restored.scenes.single().effects.single())
     }
 
     @Test
