@@ -1,7 +1,6 @@
 package com.sarim.studio.media
 
 import com.sarim.studio.model.StudioProject
-import com.sarim.studio.model.TimelineTrackKind
 
 data class VideoExportPreflight(
     val totalFrames: Int,
@@ -28,11 +27,8 @@ object VideoExportValidator {
         }
         project.scenes.forEachIndexed { index, scene ->
             scene.tracks.forEach { track ->
-                if (track.clips.isNotEmpty() && track.kind in setOf(
-                        TimelineTrackKind.AUDIO, TimelineTrackKind.VIDEO, TimelineTrackKind.IMAGE,
-                    )
-                ) {
-                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} clips; audio/video/image track compositing is not yet part of this export path."
+                if (track.clips.isNotEmpty()) {
+                    errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; full timeline clip compositing is not yet part of this export path."
                 }
             }
         }
