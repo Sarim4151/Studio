@@ -76,7 +76,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
         elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds) }
-        images.forEach { drawSceneImage(canvas, it, frame, width, height) }
+        images.forEach { drawSceneImage(canvas, it, frame) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
@@ -180,7 +180,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
     }
 
     /** Image layers sit above the scene background and below vector/text overlays. */
-    private fun drawSceneImage(canvas: Canvas, image: SceneImage, frame: Float, width: Int, height: Int) {
+    private fun drawSceneImage(canvas: Canvas, image: SceneImage, frame: Float) {
         if (!image.visible || frame < image.startFrame || frame >= image.endFrameExclusive || image.opacity <= 0f) return
         val bitmap = loadTexture(image.textureRelativePath) ?: return
         val progress = ((frame - image.startFrame) / (image.endFrameExclusive - image.startFrame).toFloat()).coerceIn(0f, 1f)
