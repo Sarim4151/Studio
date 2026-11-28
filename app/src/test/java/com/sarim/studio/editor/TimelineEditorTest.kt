@@ -1,5 +1,6 @@
 package com.sarim.studio.editor
 
+import com.sarim.studio.model.AudioClipMixSettings
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
@@ -77,6 +78,15 @@ class TimelineEditorTest {
         }
         val unlocked = TimelineEditor.setTrackLocked(locked, "track-1", false)
         assertEquals(40, TimelineEditor.moveClip(unlocked, "track-1", clip.id, 40).tracks.single().clips.single().startFrame)
+    }
+
+    @Test fun audioMixSettingsArePersistedAsImmutableClipEdits() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val settings = AudioClipMixSettings(volume = 0.7f, pan = -0.4f, fadeInFrames = 12, fadeOutFrames = 24)
+        val updated = TimelineEditor.setAudioMix(original, "track-1", clip.id, settings)
+        assertEquals(settings, updated.tracks.single().clips.single().audioMix)
+        assertEquals(AudioClipMixSettings(), original.tracks.single().clips.single().audioMix)
     }
 
     @Test fun missingClipFailsClearly() {
