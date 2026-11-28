@@ -12,7 +12,7 @@ class StudioPluginRegistryTest {
         val all = registry.all()
         assertEquals(all.size, all.map { it.id }.distinct().size)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.timeline")?.maturity)
-        assertEquals(PluginMaturity.PLANNED, registry.find("studio.particle-lab")?.maturity)
+        assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.particle-lab")?.maturity)
     }
 
     @Test fun filtersByCategoryAndCapability() {

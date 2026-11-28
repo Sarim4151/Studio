@@ -41,9 +41,22 @@ class StudioProjectTest {
     }
 
     @Test
-    fun olderSceneDocumentsCanOmitGraphics() {
+    fun olderSceneDocumentsCanOmitGraphicsAndParticles() {
         val scene = Json.decodeFromString<StudioScene>("""{"title":"Legacy scene"}""")
         assertTrue(scene.graphics.isEmpty())
+        assertTrue(scene.particleEmitters.isEmpty())
+    }
+
+    @Test
+    fun particleEmittersRoundTripInsideScene() {
+        val emitter = ParticleEmitter(name = "Dust", x = 0.42f, y = 0.78f,
+            emissionRate = 18f, lifetimeSeconds = 2.4f, seed = 99)
+        val project = StudioProject(title = "Particle test",
+            scenes = listOf(StudioScene(title = "Scene", particleEmitters = listOf(emitter))))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project))
+        assertEquals(emitter, restored.scenes.single().particleEmitters.single())
     }
 
     @Test

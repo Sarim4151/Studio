@@ -73,7 +73,7 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                 StudioPluginDescriptor("studio.particle-lab", "Particle Lab",
                     "GPU-conscious particle emitters, trails and procedural motion presets.",
                     PluginCategory.VISUALS, capabilities = setOf(PluginCapability.PARTICLE_EFFECTS,
-                        PluginCapability.PROCEDURAL_GRAPHICS), maturity = PluginMaturity.PLANNED, worksOffline = true),
+                        PluginCapability.PROCEDURAL_GRAPHICS), maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.character-animation", "Character Animation",
                     "2D rigs, skeletal animation, inverse kinematics and reusable motion.",
                     PluginCategory.ANIMATION, capabilities = setOf(PluginCapability.SKELETAL_ANIMATION,

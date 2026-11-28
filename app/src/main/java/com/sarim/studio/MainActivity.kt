@@ -56,6 +56,7 @@ import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
@@ -392,6 +393,7 @@ private fun ProjectEditor(
                         renderer.render(
                             canvas = composeCanvas.nativeCanvas,
                             elements = firstScene?.graphics.orEmpty(),
+                            particleEmitters = firstScene?.particleEmitters.orEmpty(),
                             width = size.width.toInt(),
                             height = size.height.toInt(),
                             timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
@@ -443,6 +445,20 @@ private fun ProjectEditor(
             ) { Text("＋ Text") }
         }
         Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                updateFirstScene { scene ->
+                    scene.copy(particleEmitters = scene.particleEmitters + ParticleEmitter(
+                        name = "Floating particles", x = 0.5f, y = 0.72f,
+                        angleDegrees = -90f, spreadDegrees = 55f, emissionRate = 10f,
+                        lifetimeSeconds = 2.2f, speed = 0.10f, colorArgb = 0xFF83D9C4.toInt(),
+                    ))
+                }
+            }) { Text("＋ Particles") }
+            Text("${firstScene?.particleEmitters?.size ?: 0} emitters · deterministic preview",
+                modifier = Modifier.align(Alignment.CenterVertically), color = Color.Gray,
+                style = MaterialTheme.typography.labelSmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
