@@ -29,7 +29,10 @@ suspend fun readVideoSourceMetadata(context: Context, uri: Uri): VideoSourceMeta
                 rotationDegrees = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                     ?.toIntOrNull()?.let { ((it % 360) + 360) % 360 },
             )
+        } catch (_: Exception) {
+            // Some document providers expose playable media but do not support metadata extraction.
+            VideoSourceMetadata()
         } finally {
-            retriever.release()
+            runCatching { retriever.release() }
         }
     }
