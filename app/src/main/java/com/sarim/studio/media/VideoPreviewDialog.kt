@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 
@@ -21,14 +22,16 @@ import androidx.media3.ui.PlayerView
 fun VideoPreviewDialog(
     uri: String,
     initialPositionMs: Long = 0L,
+    playbackRate: Float = 1f,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val player = remember(uri) {
+    val player = remember(uri, initialPositionMs, playbackRate) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
             seekTo(initialPositionMs.coerceAtLeast(0L))
+            setPlaybackParameters(PlaybackParameters(playbackRate.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.1f, 8f) ?: 1f))
         }
     }
     DisposableEffect(player) {
