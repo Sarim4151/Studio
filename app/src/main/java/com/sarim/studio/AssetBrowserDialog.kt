@@ -51,6 +51,7 @@ fun AssetBrowserDialog(
     var showApiKeys by remember { mutableStateOf(false) }
     var pexelsKey by remember { mutableStateOf("") }
     var pixabayKey by remember { mutableStateOf("") }
+    var freesoundKey by remember { mutableStateOf("") }
     var keysMessage by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -155,7 +156,7 @@ fun AssetBrowserDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter your own keys. They are encrypted with Android Keystore and kept on this device.", style = MaterialTheme.typography.bodySmall)
-                    Text("Pexels: ${if (providers.first { it.providerName == "Pexels" }.isConfigured) "configured" else "not configured"} · Pixabay: ${if (providers.first { it.providerName == "Pixabay" }.isConfigured) "configured" else "not configured"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("Pexels: ${if (providers.first { it.providerName == "Pexels" }.isConfigured) "configured" else "not configured"} · Pixabay: ${if (providers.first { it.providerName == "Pixabay" }.isConfigured) "configured" else "not configured"} · Freesound: ${if (providers.first { it.providerName == "Freesound" }.isConfigured) "configured" else "not configured"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
                         value = pexelsKey, onValueChange = { pexelsKey = it },
                         label = { Text("Pexels API key") }, singleLine = true,
@@ -168,6 +169,12 @@ fun AssetBrowserDialog(
                     )
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.pexels.com/api/"))) }) { Text("Get Pexels API key") }
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pixabay.com/api/docs/"))) }) { Text("Get Pixabay API key") }
+                    OutlinedTextField(
+                        value = freesoundKey, onValueChange = { freesoundKey = it },
+                        label = { Text("Freesound API token") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://freesound.org/apiv2/apply"))) }) { Text("Get Freesound API token") }
                     if (keysMessage.isNotBlank()) Text(keysMessage, style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -176,6 +183,7 @@ fun AssetBrowserDialog(
                     runCatching {
                         if (pexelsKey.isNotBlank()) AssetProviderCatalog.saveApiKey("Pexels", pexelsKey)
                         if (pixabayKey.isNotBlank()) AssetProviderCatalog.saveApiKey("Pixabay", pixabayKey)
+                        if (freesoundKey.isNotBlank()) AssetProviderCatalog.saveApiKey("Freesound", freesoundKey)
                     }.onSuccess { keysMessage = "Encrypted keys saved."; showApiKeys = false }
                         .onFailure { keysMessage = "Could not save keys: ${it.message}" }
                 }) { Text("Save keys") }
@@ -186,6 +194,7 @@ fun AssetBrowserDialog(
                         runCatching {
                             AssetProviderCatalog.saveApiKey("Pexels", "")
                             AssetProviderCatalog.saveApiKey("Pixabay", "")
+                            AssetProviderCatalog.saveApiKey("Freesound", "")
                         }.onSuccess { pexelsKey = ""; pixabayKey = ""; keysMessage = "Both API keys cleared." }
                             .onFailure { keysMessage = "Could not clear keys: ${it.message}" }
                     }) { Text("Clear keys") }

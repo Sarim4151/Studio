@@ -406,6 +406,53 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
     }
 }
 
+/** Freesound search limited to CC0 recordings; downloads use the official token-authenticated endpoint. */
+class FreesoundProvider(private val apiKey: () -> String?) : AssetProvider {
+    override val providerName = "Freesound"
+    override val requiresApiKey = true
+    override val isConfigured get() = !apiKey().isNullOrBlank()
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val token = apiKey()?.takeIf { it.isNotBlank() } ?: error("Freesound API key is not configured")
+        val fields = "id,name,username,license,previews,url,download,filesize"
+        val url = "https://freesound.org/apiv2/search/text/?query=${encode(query)}" +
+            "&fields=${encode(fields)}&page_size=${limit.coerceIn(1,20)}&token=${encode(token)}"
+        val items = getJsonObject(url)["results"]?.jsonArray.orEmpty()
+        return items.mapNotNull { raw ->
+            runCatching {
+                val item = raw.jsonObject
+                val license = item["license"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (!license.contains("publicdomain/zero", ignoreCase = true) &&
+                    !license.contains("creativecommons.org/publicdomain/zero", ignoreCase = true)
+                ) return@runCatching null
+                val id = item["id"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val downloadBase = item["download"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                val download = if (downloadBase.contains("?")) "$downloadBase&token=${encode(token)}"
+                    else "$downloadBase?token=${encode(token)}"
+                val previews = item["previews"]?.jsonObject
+                val preview = previews?.get("preview-hq-mp3")?.jsonPrimitive?.contentOrNull.orEmpty()
+                val creator = item["username"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                RemoteAssetResult(
+                    id = "freesound-$id",
+                    title = item["name"]?.jsonPrimitive?.contentOrNull ?: "Freesound recording",
+                    provider = providerName,
+                    previewUrl = preview,
+                    downloadUrl = download,
+                    sourcePageUrl = item["url"]?.jsonPrimitive?.contentOrNull ?: "https://freesound.org/",
+                    mimeType = "audio/mpeg",
+                    creator = creator,
+                    licenseId = "CC0-1.0",
+                    licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
+                    attribution = "Freesound recording by $creator (CC0)",
+                    restrictions = "Filtered to Freesound items whose API licence URL identifies CC0/public-domain dedication. Confirm the source page and any identifiable third-party material before publication.",
+                    assetType = "Audio",
+                )
+            }.getOrNull()
+        }
+    }
+}
+
 /** Registry for official stock APIs and open asset catalogues. */
 object AssetProviderCatalog {
     @Volatile private var appContext: android.content.Context? = null
@@ -419,6 +466,7 @@ object AssetProviderCatalog {
         get() = listOf(
             PexelsProvider { apiKey("Pexels") },
             PixabayProvider { apiKey("Pixabay") },
+            FreesoundProvider { apiKey("Freesound") },
             WikimediaCommonsProvider(), OpenverseImagesProvider(), NasaImagesProvider(),
             LibraryOfCongressProvider(), ArtInstituteProvider(), MetropolitanMuseumProvider(),
             ClevelandMuseumProvider(), PolyHavenProvider(),

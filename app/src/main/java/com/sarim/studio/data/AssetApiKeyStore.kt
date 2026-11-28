@@ -57,5 +57,5 @@ class AssetApiKeyStore(context: Context) {
         return generator.generateKey()
     }
 
-    companion object { private val SUPPORTED = setOf("Pexels", "Pixabay") }
+    companion object { private val SUPPORTED = setOf("Pexels", "Pixabay", "Freesound") }
 }
