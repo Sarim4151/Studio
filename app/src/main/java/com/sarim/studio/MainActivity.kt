@@ -1718,7 +1718,7 @@ private fun ProjectEditor(
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (error: Throwable) {
+                        } catch (error: Exception) {
                             autoGenerationStatus = "Generation failed · ${error.message ?: "Unknown error"}"
                             Toast.makeText(context, error.message ?: "Could not generate motion graphics", Toast.LENGTH_LONG).show()
                         } finally {
