@@ -1689,7 +1689,7 @@ private fun AutoMotionGraphicsDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 item {
                     Text(
-                        "Turn a topic and your key points into an editable multi-scene animated video project. This generator creates visual layouts and animation; it does not invent research or narration.",
+                        "Turn a topic and your key points into an editable multi-scene animated video project. This generator replaces the current scene sequence with a new editable composition. It creates visual layouts and animation; it does not invent research or narration.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
