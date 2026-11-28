@@ -18,7 +18,12 @@ class LocomotionAnimationGeneratorTest {
         val rightLeg = animated.bones.first { it.id == "thigh_r" }
         assertEquals(17, leftLeg.keyframes.size)
         assertEquals(17, rightLeg.keyframes.size)
-        assertTrue(leftLeg.keyframes.first().rotationDegrees != rightLeg.keyframes.first().rotationDegrees)
+        val original = rig.bones.associateBy { it.id }
+        val leftDelta = leftLeg.keyframes.first { it.frame == 15 }.rotationDegrees -
+            original.getValue("thigh_l").restRotationDegrees
+        val rightDelta = rightLeg.keyframes.first { it.frame == 15 }.rotationDegrees -
+            original.getValue("thigh_r").restRotationDegrees
+        assertTrue(leftDelta > 0f && rightDelta < 0f)
     }
 
     @Test fun cyclePreservesKeysOutsideItsTimeRange() {
