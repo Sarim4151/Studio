@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
+import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.LayerKind
@@ -61,6 +62,7 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,11 +137,9 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
                 assetStore = assetStore,
                 onBack = { selected = null },
                 onSave = { updated ->
-                    scope.launch {
-                        projectStore.save(updated)
-                        selected = updated
-                        refresh()
-                    }
+                    projectStore.save(updated)
+                    selected = updated
+                    refresh()
                 },
             )
         }
@@ -172,9 +172,11 @@ private fun ProjectEditor(
     project: StudioProject,
     assetStore: AssetStore,
     onBack: () -> Unit,
-    onSave: (StudioProject) -> Unit,
+    onSave: suspend (StudioProject) -> Unit,
 ) {
     var current by remember(project.id) { mutableStateOf(project) }
+    var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
+    var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
@@ -198,6 +200,31 @@ private fun ProjectEditor(
         }
     }
 
+    LaunchedEffect(current) {
+        saveStatus = "Unsaved changes"
+        delay(900)
+        runCatching { onSave(current) }
+            .onSuccess { saveStatus = "All changes saved" }
+            .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+    }
+
+    fun applyEdit(updated: StudioProject) {
+        history = history.record(current, updated)
+        current = updated
+    }
+
+    fun undoEdit() {
+        val (nextHistory, restored) = history.undo(current)
+        history = nextHistory
+        current = restored
+    }
+
+    fun redoEdit() {
+        val (nextHistory, restored) = history.redo(current)
+        history = nextHistory
+        current = restored
+    }
+
     LaunchedEffect(assetStore) {
         assetCount = assetStore.list().size
         pendingCount = downloadManager.pendingDownloadIds().size
@@ -208,9 +235,9 @@ private fun ProjectEditor(
 
     fun updateFirstScene(update: (StudioScene) -> StudioScene) {
         val firstScene = current.scenes.firstOrNull() ?: return
-        current = current.copy(
+        applyEdit(current.copy(
             scenes = current.scenes.map { scene -> if (scene.id == firstScene.id) update(scene) else scene },
-        )
+        ))
     }
 
     fun addGraphic(element: GraphicElement) {
@@ -239,10 +266,26 @@ private fun ProjectEditor(
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onBack) { Text("Back") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    runCatching { onSave(current) }
+                    onBack()
+                }
+            }) { Text("Back") }
             Spacer(Modifier.weight(1f))
-            Button(onClick = { onSave(current) }) { Text("Save") }
+            OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) { Text("Undo") }
+            OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) { Text("Redo") }
+            Button(onClick = {
+                scope.launch {
+                    saveStatus = "Saving…"
+                    runCatching { onSave(current) }
+                        .onSuccess { saveStatus = "All changes saved" }
+                        .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                }
+            }) { Text("Save") }
         }
+        Text(saveStatus, color = if (saveStatus.startsWith("Save failed")) Color(0xFFFF8A80) else Color.Gray,
+            style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(16.dp))
         Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${current.width} × ${current.height}  •  ${current.framesPerSecond} fps", color = Color.Gray)
@@ -338,7 +381,7 @@ private fun ProjectEditor(
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { addVectorTrack() }) { Text("＋ Track") }
             OutlinedButton(onClick = {
-                current = current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}"))
+                applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
         }
         LazyColumn(
