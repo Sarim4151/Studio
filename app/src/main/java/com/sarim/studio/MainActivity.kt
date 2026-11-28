@@ -119,6 +119,7 @@ import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.editor.AutoMotionBrief
 import com.sarim.studio.editor.AutoMotionStyle
+import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
@@ -1674,6 +1675,8 @@ private fun AutoMotionGraphicsDialog(
     var duration by remember { mutableStateOf("60") }
     var style by remember { mutableStateOf(AutoMotionStyle.MIDNIGHT) }
     var styleMenu by remember { mutableStateOf(false) }
+    var preset by remember { mutableStateOf(AutoMotionPreset.EXPLAINER) }
+    var presetMenu by remember { mutableStateOf(false) }
     val seconds = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
     val valid = topic.isNotBlank() && seconds != null && seconds in 15..7200 &&
@@ -1714,6 +1717,21 @@ private fun AutoMotionGraphicsDialog(
                 }
                 item {
                     Box {
+                        OutlinedButton(onClick = { presetMenu = true }) {
+                            Text("Video format · ${preset.name.lowercase().replace('_', ' ')}")
+                        }
+                        DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+                            AutoMotionPreset.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase)) },
+                                    onClick = { preset = option; presetMenu = false },
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Box {
                         OutlinedButton(onClick = { styleMenu = true }) { Text("Visual style · ${style.name.lowercase().replace('_', ' ')}") }
                         DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
                             AutoMotionStyle.entries.forEach { option ->
@@ -1727,7 +1745,7 @@ private fun AutoMotionGraphicsDialog(
                 }
                 item {
                     Text(
-                        if (valid) "Creates a fully editable sequence with animated typography, shapes, chapter cards and visual accents."
+                        if (valid) "Creates an editable ${preset.name.lowercase().replace('_', ' ')} sequence with animated typography, diagrams, shapes and motion accents."
                         else "Enter a topic, a duration from 15 to 7200 seconds, and no more than 24 key points (180 characters each).",
                         color = if (valid) Color(0xFF83D9C4) else Color(0xFFFFB4A9),
                         style = MaterialTheme.typography.bodySmall,
@@ -1739,7 +1757,7 @@ private fun AutoMotionGraphicsDialog(
             Button(
                 enabled = valid,
                 onClick = {
-                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style))
+                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset))
                 },
             ) { Text("Generate editable video") }
         },
