@@ -59,6 +59,21 @@ class AutoMotionGraphicsGeneratorTest {
         assertFalse(generatedText.contains("confirmed separate universes"))
     }
 
+    @Test fun localAutomaticAssetSelectionRequiresExplicitCc0AndTopicRelevance() {
+        val matchingCc0 = AssetRecord(
+            id = "cc0-ocean", title = "Ocean currents", type = AssetType.IMAGE,
+            mimeType = "image/jpeg", relativePath = "originals/ocean.jpg",
+            byteSize = 100, sha256 = "b".repeat(64), licenseId = "CC0-1.0",
+        )
+        val matchingUnknown = matchingCc0.copy(id = "unknown", licenseId = "UNKNOWN")
+        val unrelatedCc0 = matchingCc0.copy(id = "unrelated", title = "Portrait painting")
+        val selected = AutoMotionAssetPlanner.selectRelevantLocalAssets(
+            AutoMotionBrief("Ocean currents", durationSeconds = 30),
+            listOf(matchingUnknown, unrelatedCc0, matchingCc0),
+        )
+        assertEquals(listOf("cc0-ocean"), selected.map { it.id })
+    }
+
     @Test fun attachesImportedImagesAsEditableProvenanceLinkedLayers() {
         val generated = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
