@@ -77,7 +77,7 @@ object SegmentedRenderCoordinator {
                 }.getOrDefault(false)
             ) {
                 resumed++
-                onProgress(index + 1, manifest.segments.size, segment.frameCount, segment.frameCount)
+                onProgress(index, manifest.segments.size, segment.frameCount, segment.frameCount)
                 return@forEachIndexed
             }
 
@@ -108,7 +108,7 @@ object SegmentedRenderCoordinator {
                 )
                 manifest = updateSegment(manifest, index, segment)
                 saveManifest(checkpointFile, manifest)
-                onProgress(index + 1, manifest.segments.size, segment.frameCount, segment.frameCount)
+                onProgress(index, manifest.segments.size, segment.frameCount, segment.frameCount)
             } catch (error: Throwable) {
                 segment = segment.copy(status = RenderSegmentStatus.FAILED)
                 manifest = updateSegment(manifest, index, segment)
