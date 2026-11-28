@@ -6,7 +6,7 @@ The Android app now has a first real video-media path:
 
 1. The editor opens Android's Storage Access Framework document picker filtered to `video/*`.
 2. It requests a persistable read grant for the selected content URI.
-3. It reads duration, encoded dimensions and rotation with MediaMetadataRetriever on an IO dispatcher, releasing the native retriever after use. Metadata failures are non-fatal; unknown values remain null.
+3. It reads duration, encoded dimensions and rotation with MediaMetadataRetriever on an IO dispatcher, releasing the native retriever after use. Metadata extraction failures are non-fatal; unknown values remain null and the scene duration is used as a safe fallback.
 4. It creates a VIDEO layer and VIDEO timeline track with a clip referencing that URI. The clip duration is derived from the source duration at the project's frame rate, rounded up so the final partial frame is retained; the first scene and project duration are extended when needed.
 5. The clip stores its source URI, MIME type, duration, dimensions and rotation. These metadata fields are optional so older `.studio` files remain readable.
 6. A Media3 ExoPlayer preview dialog plays the selected source using Android's media playback stack and releases the player when the dialog closes.
