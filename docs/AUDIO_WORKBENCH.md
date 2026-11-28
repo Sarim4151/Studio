@@ -8,7 +8,9 @@
 - Per-clip mix settings are persisted in the project: linear volume (0–200%), constant-power stereo pan (-100% left to +100% right), mute, fade-in and fade-out frame counts.
 - Timeline controls edit volume, pan, mute and one-second fade presets. Edits participate in undo/redo and autosave.
 - `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling.
-- The PCM core is independent of Android decoding/encoding, making its behavior testable without media hardware.
+- `AudioPcmDecoder` streams document-provider audio through Android `MediaExtractor` + `MediaCodec`, releases native resources in `finally`, checks cancellation, and delivers bounded Float PCM chunks instead of allocating a whole-track buffer.
+- `PcmFormatConverter` provides mono/stereo/multichannel-to-stereo conversion and linear sample-rate conversion for decoded PCM blocks.
+- The PCM mix core is independent of Android decoding/encoding, making its behavior testable without media hardware.
 
 ## Important current limits
 
@@ -18,8 +20,8 @@ The `targetLufs` and `duckingGroup` model fields are metadata only at this stage
 
 ## Next integration steps
 
-1. Add a bounded MediaExtractor/MediaCodec decoder adapter that streams audio from persistable content URIs into PCM without loading whole tracks into memory.
-2. Add sample-rate/channel conversion and timeline-synchronous multi-track preview.
+1. Connect the streaming decoder and format converter to bounded chunked mixing without allocating whole tracks.
+2. Add timeline-synchronous multi-track preview and robust resampler state across chunk boundaries.
 3. Implement loudness measurement/normalization and optional side-chain ducking with explicit attack/release settings.
 4. Feed mixed PCM into the segmented render/export pipeline and mux it with video while preserving a single global soundtrack timeline across segments.
 5. Validate A/V sync, peak levels, fades and segment seams on-device.
