@@ -10,6 +10,8 @@
 - `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling. Long-form work uses `mixChunk` in bounded blocks of at most ten seconds; the convenience whole-buffer helper is capped at 30 seconds to prevent accidental master-length allocations.
 - `AudioPcmDecoder` streams document-provider audio through Android `MediaExtractor` + `MediaCodec`, releases native resources in `finally`, checks cancellation, and delivers bounded Float PCM chunks instead of allocating a whole-track buffer.
 - `PcmFormatConverter` provides mono/stereo/multichannel-to-stereo conversion and linear sample-rate conversion for decoded PCM blocks.
+- `AudioLoudnessProcessor` measures RMS dBFS and can normalize toward a target RMS level subject to a sample-peak ceiling. It explicitly does **not** claim EBU R128 integrated LUFS compliance.
+- `SidechainDucker` applies attack/release-smoothed ducking to a stereo bed from a mono or multichannel voice side-chain.
 - The PCM mix core is independent of Android decoding/encoding, making its behavior testable without media hardware.
 
 ## Important current limits
@@ -22,7 +24,7 @@ The `targetLufs` and `duckingGroup` model fields are metadata only at this stage
 
 1. Connect the streaming decoder and format converter to bounded chunked mixing without allocating whole tracks.
 2. Add timeline-synchronous multi-track preview and robust resampler state across chunk boundaries.
-3. Implement loudness measurement/normalization and optional side-chain ducking with explicit attack/release settings.
+3. Replace the current RMS-only loudness helper with a verified K-weighted EBU R128 integrated loudness meter and gating/true-peak limiter if broadcast-grade loudness is required; the current RMS helper and side-chain ducking foundation are not a substitute.
 4. Feed mixed PCM into the segmented render/export pipeline and mux it with video while preserving a single global soundtrack timeline across segments.
 5. Validate A/V sync, peak levels, fades and segment seams on-device.
 
