@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
+import com.sarim.studio.data.AssetProviderCatalog
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.ai.DirectorPlan

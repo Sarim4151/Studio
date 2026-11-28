@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetProviderCatalog
 import com.sarim.studio.data.RemoteAssetResult
@@ -47,6 +48,10 @@ fun AssetBrowserDialog(
     var results by remember { mutableStateOf<List<RemoteAssetResult>>(emptyList()) }
     var message by remember { mutableStateOf("Search across free image collections and open-media catalogues.") }
     var searching by remember { mutableStateOf(false) }
+    var showApiKeys by remember { mutableStateOf(false) }
+    var pexelsKey by remember { mutableStateOf("") }
+    var pixabayKey by remember { mutableStateOf("") }
+    var keysMessage by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -73,13 +78,20 @@ fun AssetBrowserDialog(
                         }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { showApiKeys = true }, modifier = Modifier.weight(1f)) { Text("API keys") }
+                    Text("Pexels and Pixabay require free API keys", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                }
                 Button(
                     onClick = {
                         searching = true
                         results = emptyList()
                         message = "Searching selected free catalogues…"
                         scope.launch {
-                            val sources = if (selectedProvider == "all") providers else providers.filter { it.providerName == selectedProvider }
+                            val requested = if (selectedProvider == "all") providers else providers.filter { it.providerName == selectedProvider }
+                            val sources = requested.filter { !it.requiresApiKey || it.isConfigured }
+                            val missingKeys = requested.filter { it.requiresApiKey && !it.isConfigured }
                             val merged = mutableListOf<RemoteAssetResult>()
                             val failures = mutableListOf<String>()
                             // Query sources one at a time to respect provider rate limits and keep phone networking modest.
@@ -90,7 +102,8 @@ fun AssetBrowserDialog(
                             }
                             results = merged.distinctBy { "${it.provider}:${it.id}" }
                             message = buildString {
-                                append("${results.size} results from ${sources.size} selected sources")
+                                append("${results.size} results from ${sources.size} available sources")
+                                if (missingKeys.isNotEmpty()) append(" · API key needed: ${missingKeys.joinToString { it.providerName }}")
                                 if (failures.isNotEmpty()) append(" · ${failures.size} sources unavailable")
                                 if (results.isEmpty() && failures.isEmpty()) append(" · Try a broader search")
                             }
@@ -135,4 +148,38 @@ fun AssetBrowserDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+    if (showApiKeys) {
+        AlertDialog(
+            onDismissRequest = { showApiKeys = false },
+            title = { Text("Stock library API keys") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter your own keys. They are encrypted with Android Keystore and kept on this device.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = pexelsKey, onValueChange = { pexelsKey = it },
+                        label = { Text("Pexels API key") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pixabayKey, onValueChange = { pixabayKey = it },
+                        label = { Text("Pixabay API key") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.pexels.com/api/"))) }) { Text("Get Pexels API key") }
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pixabay.com/api/docs/"))) }) { Text("Get Pixabay API key") }
+                    if (keysMessage.isNotBlank()) Text(keysMessage, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        if (pexelsKey.isNotBlank()) AssetProviderCatalog.saveApiKey("Pexels", pexelsKey)
+                        if (pixabayKey.isNotBlank()) AssetProviderCatalog.saveApiKey("Pixabay", pixabayKey)
+                    }.onSuccess { keysMessage = "Encrypted keys saved."; showApiKeys = false }
+                        .onFailure { keysMessage = "Could not save keys: ${it.message}" }
+                }) { Text("Save keys") }
+            },
+            dismissButton = { TextButton(onClick = { showApiKeys = false }) { Text("Cancel") } },
+        )
+    }
 }
