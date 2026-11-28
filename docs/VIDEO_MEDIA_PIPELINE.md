@@ -9,7 +9,8 @@ The Android app now has a first real video-media path:
 3. It reads duration, encoded dimensions and rotation with MediaMetadataRetriever on an IO dispatcher, releasing the native retriever after use. Metadata extraction failures are non-fatal; unknown values remain null and the scene duration is used as a safe fallback.
 4. It creates a VIDEO layer and VIDEO timeline track with a clip referencing that URI. The clip duration is derived from the source duration at the project's frame rate, rounded up so the final partial frame is retained; the first scene and project duration are extended when needed.
 5. The clip stores its source URI, MIME type, duration, dimensions and rotation. These metadata fields are optional so older `.studio` files remain readable.
-6. A Media3 ExoPlayer preview dialog plays the selected source using Android's media playback stack and releases the player when the dialog closes.
+6. A pure timeline resolver identifies active video clips at a scene-local playhead frame, respecting clip bounds, source duration, clip/layer visibility, track mute, source-in frame and playback rate.
+7. Each imported video clip has a Preview action that seeks its Media3 preview to the source position corresponding to the current playhead and applies the clip playback rate. The player is released when the dialog closes.
 
 The preview is intentionally separate from the procedural composition Canvas. It does not yet composite video with graphics, effects, or other timeline tracks. Source metadata is now available for the upcoming timeline-aware playback and source-trimming work.
 
@@ -20,11 +21,10 @@ The preview is intentionally separate from the procedural composition Canvas. It
 
 ## Next integration stages
 
-1. Replace the temporary single-source preview with a timeline-aware playback controller.
-2. Resolve clip source-in, playback rate, visibility, opacity, track mute and clip placement at the project playhead.
-3. Add audio-track playback and synchronized preview.
-4. Add Media3 Transformer export for supported trim, scale, rotate, overlay and filter operations.
-5. Add a compositor path for multi-track graphics/video, then a segmented render coordinator and validated stitch/mux stage.
+1. Replace the per-clip preview action with continuous timeline playback that advances the project playhead and switches sources at clip boundaries.
+2. Add audio-track playback and synchronized preview.
+3. Add Media3 Transformer export for supported trim, scale, rotate, overlay and filter operations.
+4. Add a compositor path for multi-track graphics/video, then a segmented render coordinator and validated stitch/mux stage.
 
 ## Device constraints
 
