@@ -15,6 +15,8 @@ import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.SceneImage
+import com.sarim.studio.model.SceneImageFit
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.FrameDrawingTrack
 import com.sarim.studio.model.DrawingFrame
@@ -41,6 +43,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
 
     fun render(
         canvas: Canvas, elements: List<GraphicElement>, width: Int, height: Int, timeSeconds: Float,
+        images: List<SceneImage> = emptyList(),
         particleEmitters: List<ParticleEmitter> = emptyList(),
         characterRigs: List<CharacterRig> = emptyList(),
         drawingTracks: List<FrameDrawingTrack> = emptyList(),
@@ -72,7 +75,9 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.translate(-width * 0.5f + cameraPose.offsetX * width, -height * 0.5f + cameraPose.offsetY * height)
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
-        elements.forEach { drawElement(canvas, it, timeSeconds) }
+        elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds) }
+        images.forEach { drawSceneImage(canvas, it, frame, width, height) }
+        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         canvas.restoreToCount(saveCount)
         drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
@@ -172,6 +177,57 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             canvas.drawPath(normalizedPath, paint)
         }
         paint.alpha = 255
+    }
+
+    /** Image layers sit above the scene background and below vector/text overlays. */
+    private fun drawSceneImage(canvas: Canvas, image: SceneImage, frame: Float, width: Int, height: Int) {
+        if (!image.visible || frame < image.startFrame || frame >= image.endFrameExclusive || image.opacity <= 0f) return
+        val bitmap = loadTexture(image.textureRelativePath) ?: return
+        val progress = ((frame - image.startFrame) / (image.endFrameExclusive - image.startFrame).toFloat()).coerceIn(0f, 1f)
+        val eased = AnimationMath.easeOut(progress)
+        val x = AnimationMath.lerp(image.startX, image.endX, eased)
+        val y = AnimationMath.lerp(image.startY, image.endY, eased)
+        val scale = AnimationMath.lerp(image.startScale, image.endScale, eased)
+        val targetWidth = image.width * scale
+        val targetHeight = image.height * scale
+        val targetAspect = targetWidth / targetHeight
+        val bitmapAspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+        val destination = RectF(-targetWidth * 0.5f, -targetHeight * 0.5f,
+            targetWidth * 0.5f, targetHeight * 0.5f)
+        val source = when (image.fit) {
+            SceneImageFit.STRETCH -> null
+            SceneImageFit.CONTAIN -> {
+                if (bitmapAspect > targetAspect) {
+                    destination.top = -targetWidth / bitmapAspect * 0.5f
+                    destination.bottom = -destination.top
+                } else {
+                    destination.left = -targetHeight * bitmapAspect * 0.5f
+                    destination.right = -destination.left
+                }
+                null
+            }
+            SceneImageFit.COVER -> {
+                if (bitmapAspect > targetAspect) {
+                    val cropWidth = (bitmap.height * targetAspect).toInt().coerceIn(1, bitmap.width)
+                    val left = (bitmap.width - cropWidth) / 2
+                    android.graphics.Rect(left, 0, left + cropWidth, bitmap.height)
+                } else {
+                    val cropHeight = (bitmap.width / targetAspect).toInt().coerceIn(1, bitmap.height)
+                    val top = (bitmap.height - cropHeight) / 2
+                    android.graphics.Rect(0, top, bitmap.width, top + cropHeight)
+                }
+            }
+        }
+        val save = canvas.save()
+        canvas.translate(x + targetWidth * 0.5f, y + targetHeight * 0.5f)
+        canvas.rotate(image.rotationDegrees)
+        paint.color = android.graphics.Color.WHITE
+        paint.alpha = (image.opacity * 255f).toInt().coerceIn(0, 255)
+        paint.style = Paint.Style.FILL
+        paint.isFilterBitmap = true
+        canvas.drawBitmap(bitmap, source, destination, paint)
+        paint.alpha = 255
+        canvas.restoreToCount(save)
     }
 
     private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
