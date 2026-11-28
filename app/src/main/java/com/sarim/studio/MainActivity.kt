@@ -127,6 +127,8 @@ import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.plugins.PluginBrowserDialog
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -281,6 +283,7 @@ private fun ProjectEditor(
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var previewAudioRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var exportProgress by remember { mutableStateOf<Float?>(null) }
+    var exportJob by remember { mutableStateOf<Job?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
@@ -289,18 +292,22 @@ private fun ProjectEditor(
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
         if (uri != null) {
             val exportProject = current
-            scope.launch {
-                exportProgress = 0f
-                runCatching {
-                    Mp4VideoExporter.export(context, exportProject, uri) { completed, total ->
+            exportProgress = 0f
+            exportJob = scope.launch {
+                try {
+                    val result = Mp4VideoExporter.export(context, exportProject, uri) { completed, total ->
                         exportProgress = completed.toFloat() / total.coerceAtLeast(1)
                     }
-                }.onSuccess {
-                    Toast.makeText(context, "MP4 exported · ${it.width}×${it.height} · ${it.framesPerSecond} fps", Toast.LENGTH_LONG).show()
-                }.onFailure {
-                    Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "MP4 exported · ${result.width}×${result.height} · ${result.framesPerSecond} fps", Toast.LENGTH_LONG).show()
+                } catch (cancelled: CancellationException) {
+                    Toast.makeText(context, "Export cancelled", Toast.LENGTH_SHORT).show()
+                    throw cancelled
+                } catch (error: Throwable) {
+                    Toast.makeText(context, "Export failed: ${error.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    exportProgress = null
+                    exportJob = null
                 }
-                exportProgress = null
             }
         }
     }
@@ -1278,6 +1285,9 @@ private fun ProjectEditor(
                 },
                 enabled = exportProgress == null,
             ) { Text(if (exportProgress == null) "Export MP4" else "Exporting…") }
+            if (exportProgress != null) {
+                OutlinedButton(onClick = { exportJob?.cancel() }) { Text("Cancel export") }
+            }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }) { Text("＋ Text track") }
             OutlinedButton(onClick = {
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
