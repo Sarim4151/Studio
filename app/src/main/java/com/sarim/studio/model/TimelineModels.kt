@@ -27,6 +27,9 @@ data class TimelineClip(
     val sourceUri: String? = null,
     val sourceMimeType: String? = null,
     val sourceDurationMs: Long? = null,
+    val sourceWidth: Int? = null,
+    val sourceHeight: Int? = null,
+    val sourceRotationDegrees: Int? = null,
     val keyframes: List<TimelineKeyframe> = emptyList(),
 )
 
