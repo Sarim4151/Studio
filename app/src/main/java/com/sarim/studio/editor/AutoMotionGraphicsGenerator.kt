@@ -245,8 +245,9 @@ object AutoMotionGraphicsGenerator {
         if (rawWords.isEmpty()) return listOf(" ")
         val words = rawWords.flatMap { word ->
             if (word.length <= maxChars) listOf(word)
-            else word.chunked((maxChars - 1).coerceAtLeast(1)).mapIndexed { index, part ->
-                if (index < word.length / (maxChars - 1)) "$part-" else part
+            else {
+                val chunks = word.chunked((maxChars - 1).coerceAtLeast(1))
+                chunks.mapIndexed { index, part -> if (index < chunks.lastIndex) "$part-" else part }
             }
         }
         val lines = mutableListOf<String>()
