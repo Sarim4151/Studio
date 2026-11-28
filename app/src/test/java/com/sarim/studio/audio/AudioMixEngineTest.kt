@@ -9,11 +9,11 @@ class AudioMixEngineTest {
     @Test fun mixesAtTimelineOffsetAndLeavesSilenceBeforeClip() {
         val clip = AudioMixEngine.PcmClip(
             startFrame = 1, durationFrames = 2, sourceStartSample = 0,
-            interleavedStereo = FloatArray(16) { 0.25f },
+            interleavedStereo = FloatArray(200) { 0.25f },
         )
-        val result = AudioMixEngine.mix(listOf(clip), sampleRate = 8_000, framesPerSecond = 8, totalFrames = 4)
+        val result = AudioMixEngine.mix(listOf(clip), sampleRate = 8_000, framesPerSecond = 240, totalFrames = 4)
         assertEquals(0f, result.interleavedStereo[0], 0f)
-        assertTrue(result.interleavedStereo[2] > 0f)
+        assertTrue(result.interleavedStereo[66] > 0f)
     }
 
     @Test fun muteAndTrackMuteProduceSilence() {
