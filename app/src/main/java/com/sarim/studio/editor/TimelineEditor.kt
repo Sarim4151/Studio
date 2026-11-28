@@ -20,6 +20,30 @@ object TimelineEditor {
     fun trimClip(scene: StudioScene, trackId: String, clipId: String, newDurationFrames: Int): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(durationFrames = newDurationFrames.coerceAtLeast(1)) }
 
+    fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
+        updateClip(scene, trackId, clipId) { it.copy(visible = visible) }
+
+    fun setTrackMuted(scene: StudioScene, trackId: String, muted: Boolean): StudioScene =
+        updateTrack(scene, trackId) { it.copy(muted = muted) }
+
+    fun setTrackLocked(scene: StudioScene, trackId: String, locked: Boolean): StudioScene =
+        updateTrack(scene, trackId) { it.copy(locked = locked) }
+
+    fun setLayerState(scene: StudioScene, layerId: String, visible: Boolean? = null, locked: Boolean? = null): StudioScene {
+        require(scene.layers.any { it.id == layerId }) { "Layer not found" }
+        return scene.copy(layers = scene.layers.map { layer ->
+            if (layer.id == layerId) layer.copy(
+                visible = visible ?: layer.visible,
+                locked = locked ?: layer.locked,
+            ) else layer
+        })
+    }
+
+    private fun updateTrack(scene: StudioScene, trackId: String, update: (TimelineTrack) -> TimelineTrack): StudioScene {
+        require(scene.tracks.any { it.id == trackId }) { "Track not found" }
+        return scene.copy(tracks = scene.tracks.map { if (it.id == trackId) update(it) else it })
+    }
+
     fun setKeyframe(
         scene: StudioScene,
         trackId: String,
