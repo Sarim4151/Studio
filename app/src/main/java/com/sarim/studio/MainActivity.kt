@@ -1,0 +1,203 @@
+package com.sarim.studio
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.sarim.studio.data.ProjectStore
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.StudioScene
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val store = ProjectStore(applicationContext)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFB8A6FF),
+                secondary = Color(0xFF83D9C4),
+                background = Color(0xFF0B0B10),
+                surface = Color(0xFF171720),
+            )) {
+                StudioApp(store)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioApp(store: ProjectStore) {
+    val scope = rememberCoroutineScope()
+    var projects by remember { mutableStateOf<List<StudioProject>>(emptyList()) }
+    var selected by remember { mutableStateOf<StudioProject?>(null) }
+    var showCreate by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+
+    suspend fun refresh() {
+        projects = store.listProjects()
+        loading = false
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0B10)) {
+        if (selected == null) {
+            Column(Modifier.fillMaxSize().padding(22.dp)) {
+                Text("STUDIO", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Text("Make something\nextraordinary.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Your motion graphics workspace", color = Color(0xFFAAAAB8))
+                Spacer(Modifier.height(24.dp))
+                Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("＋  New project")
+                }
+                Spacer(Modifier.height(24.dp))
+                Text("RECENT PROJECTS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(10.dp))
+                when {
+                    loading -> Text("Loading projects…", color = Color.LightGray)
+                    projects.isEmpty() -> Text("Your projects will appear here.", color = Color.Gray)
+                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(projects, key = StudioProject::id) { project ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { selected = project },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(project.title, fontWeight = FontWeight.SemiBold)
+                                    Text("${project.width} × ${project.height}  •  ${project.framesPerSecond} fps  •  ${project.scenes.size} scenes",
+                                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            ProjectEditor(
+                project = selected!!,
+                onBack = { selected = null },
+                onSave = { updated ->
+                    scope.launch {
+                        store.save(updated)
+                        selected = updated
+                        refresh()
+                    }
+                },
+            )
+        }
+    }
+
+    if (showCreate) {
+        var title by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New project") },
+            text = {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project name") }, singleLine = true)
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showCreate = false
+                    scope.launch {
+                        selected = store.create(title)
+                        refresh()
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { OutlinedButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ProjectEditor(
+    project: StudioProject,
+    onBack: () -> Unit,
+    onSave: (StudioProject) -> Unit,
+) {
+    var current by remember(project.id) { mutableStateOf(project) }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { onSave(current) }) { Text("Save") }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("${current.width} × ${current.height}  •  ${current.framesPerSecond} fps", color = Color.Gray)
+        Spacer(Modifier.height(18.dp))
+        Box(
+            Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171720), RoundedCornerShape(16.dp)).padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Your scene", color = Color(0xFF777783)) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SCENES", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = {
+                current = current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}"))
+            }) { Text("＋ Add scene") }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(0.8f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(current.scenes, key = StudioScene::id) { scene ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(scene.title, modifier = Modifier.weight(1f))
+                        Text("${scene.durationFrames} frames", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
