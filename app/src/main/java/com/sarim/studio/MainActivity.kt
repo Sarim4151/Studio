@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1496,5 +1497,114 @@ private fun ArtworkPartMaskDialog(
             ) { Text("Create mesh part") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+
+
+@Composable
+private fun FrameDrawingDialog(
+    track: FrameDrawingTrack,
+    frameIndex: Int,
+    onDismiss: () -> Unit,
+    onSave: (DrawingFrame) -> Unit,
+) {
+    val existing = remember(track.id, frameIndex) {
+        track.frames.firstOrNull { it.frame == frameIndex } ?: DrawingFrame(frame = frameIndex)
+    }
+    var strokes by remember(track.id, frameIndex) { mutableStateOf(existing.strokes) }
+    var activePoints by remember(track.id, frameIndex) { mutableStateOf<List<DrawingPoint>>(emptyList()) }
+    var colourArgb by remember(track.id) { mutableStateOf(track.paletteArgb.first()) }
+    var brushWidth by remember(track.id) { mutableStateOf(0.004f) }
+    var exposureFrames by remember(track.id, frameIndex) { mutableStateOf(existing.exposureFrames.toFloat()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Frame drawing · $frameIndex") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Draw directly on this frame. Each saved stroke is vector data and remains editable.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Canvas(
+                    Modifier.fillMaxWidth().height(280.dp)
+                        .background(Color(0xFF0A0B12), RoundedCornerShape(8.dp))
+                        .pointerInput(frameIndex, colourArgb, brushWidth) {
+                            detectDragGestures(
+                                onDragStart = { start ->
+                                    activePoints = listOf(
+                                        DrawingPoint(
+                                            (start.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                            (start.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        ),
+                                    )
+                                },
+                                onDragEnd = {
+                                    if (activePoints.isNotEmpty()) {
+                                        strokes = strokes + DrawingStroke(
+                                            points = activePoints,
+                                            colorArgb = colourArgb,
+                                            width = brushWidth,
+                                        )
+                                    }
+                                    activePoints = emptyList()
+                                },
+                                onDragCancel = { activePoints = emptyList() },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val point = DrawingPoint(
+                                        (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                    )
+                                    activePoints = activePoints + point
+                                },
+                            )
+                        },
+                ) {
+                    val minDimension = minOf(size.width, size.height)
+                    fun drawStroke(points: List<DrawingPoint>, argb: Int, width: Float, opacity: Float = 1f) {
+                        if (points.isEmpty()) return
+                        val colour = Color(argb).copy(alpha = opacity)
+                        val pixelWidth = width * minDimension
+                        if (points.size == 1) {
+                            drawCircle(colour, radius = pixelWidth * 0.5f,
+                                center = Offset(points.first().x * size.width, points.first().y * size.height))
+                        } else {
+                            points.zipWithNext().forEach { (a, b) ->
+                                drawLine(
+                                    color = colour,
+                                    start = Offset(a.x * size.width, a.y * size.height),
+                                    end = Offset(b.x * size.width, b.y * size.height),
+                                    strokeWidth = pixelWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+                    }
+                    strokes.forEach { drawStroke(it.points, it.colorArgb, it.width, it.opacity) }
+                    drawStroke(activePoints, colourArgb, brushWidth)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    track.paletteArgb.forEach { colour ->
+                        OutlinedButton(onClick = { colourArgb = colour }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text("●", color = Color(colour))
+                        }
+                    }
+                }
+                Text("Brush width · ${"%.3f".format(brushWidth)}", style = MaterialTheme.typography.labelSmall)
+                Slider(value = brushWidth, onValueChange = { brushWidth = it }, valueRange = 0.001f..0.03f)
+                Text("Exposure · ${exposureFrames.toInt()} frames", style = MaterialTheme.typography.labelSmall)
+                Slider(value = exposureFrames, onValueChange = { exposureFrames = it }, valueRange = 1f..24f, steps = 22)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { strokes = strokes.dropLast(1) }, enabled = strokes.isNotEmpty()) { Text("Undo stroke") }
+                    OutlinedButton(onClick = { strokes = emptyList(); activePoints = emptyList() }) { Text("Clear frame") }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(existing.copy(exposureFrames = exposureFrames.toInt().coerceIn(1, 600), strokes = strokes))
+            }) { Text("Save drawing") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
