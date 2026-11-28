@@ -7,7 +7,7 @@
 - Audio clips are placed on their own timeline track and extend the scene/project duration when their known source duration is longer.
 - Per-clip mix settings are persisted in the project: linear volume (0–200%), constant-power stereo pan (-100% left to +100% right), mute, fade-in and fade-out frame counts.
 - Timeline controls edit volume, pan, mute and one-second fade presets. Edits participate in undo/redo and autosave.
-- `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling.
+- `AudioMixEngine` is a deterministic, pure Kotlin stereo PCM mixer. It mixes decoded interleaved stereo buffers at the master sample rate, aligns clips by timeline frame, supports source-in sample offsets, applies per-clip gain/pan/fades and track/clip mute, reports pre-limiter peak, and optionally applies a hard sample ceiling. Long-form work uses `mixChunk` in bounded blocks of at most ten seconds; the convenience whole-buffer helper is capped at 30 seconds to prevent accidental master-length allocations.
 - `AudioPcmDecoder` streams document-provider audio through Android `MediaExtractor` + `MediaCodec`, releases native resources in `finally`, checks cancellation, and delivers bounded Float PCM chunks instead of allocating a whole-track buffer.
 - `PcmFormatConverter` provides mono/stereo/multichannel-to-stereo conversion and linear sample-rate conversion for decoded PCM blocks.
 - The PCM mix core is independent of Android decoding/encoding, making its behavior testable without media hardware.
@@ -28,7 +28,7 @@ The `targetLufs` and `duckingGroup` model fields are metadata only at this stage
 
 ## Resource safeguards
 
-- Keep decode and mix buffers bounded; use short chunks rather than whole-song arrays for long-form productions.
+- Keep decode and mix buffers bounded; the mixer accepts at most ten seconds per chunk and callers must write/release each block before requesting the next. Never allocate a whole-song PCM array for long-form productions.
 - Run decoding/mixing off the main thread.
 - Respect Android document-provider permissions and release every extractor/codec on success, cancellation or failure.
 - Do not silently substitute missing or unsupported audio. Report the source and the fallback to the user.
