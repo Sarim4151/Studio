@@ -1,5 +1,8 @@
 package com.sarim.studio.media
 
+import android.graphics.ImageFormat
+import android.media.Image
+
 /** Converts ARGB pixels to 8-bit 4:2:0 YUV for Android H.264 encoders. */
 object Yuv420Converter {
     enum class Layout { PLANAR, SEMI_PLANAR }
@@ -10,6 +13,39 @@ object Yuv420Converter {
         }
         val ySize = width * height
         return convertInto(argb, width, height, layout, ByteArray(ySize + ySize / 2))
+    }
+
+    /** Copies planar Y/U/V bytes into an Image acquired from a flexible YUV420 codec input. */
+    fun writePlanarToImage(planar: ByteArray, width: Int, height: Int, image: Image) {
+        require(image.format == ImageFormat.YUV_420_888) { "Codec input image is not YUV_420_888" }
+        require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
+        val ySize = width * height
+        val chromaSize = ySize / 4
+        require(planar.size == ySize + chromaSize * 2)
+        val planes = image.planes
+        require(planes.size == 3)
+        copyPlane(planar, 0, width, height, planes[0].buffer, planes[0].rowStride, planes[0].pixelStride)
+        copyPlane(planar, ySize, width / 2, height / 2, planes[1].buffer, planes[1].rowStride, planes[1].pixelStride)
+        copyPlane(planar, ySize + chromaSize, width / 2, height / 2, planes[2].buffer, planes[2].rowStride, planes[2].pixelStride)
+    }
+
+    private fun copyPlane(
+        source: ByteArray,
+        sourceOffset: Int,
+        width: Int,
+        height: Int,
+        destination: java.nio.ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+    ) {
+        val base = destination.position()
+        for (row in 0 until height) {
+            for (column in 0 until width) {
+                val index = base + row * rowStride + column * pixelStride
+                require(index < destination.limit()) { "Codec input image plane buffer is too small" }
+                destination.put(index, source[sourceOffset + row * width + column])
+            }
+        }
     }
 
     fun convertInto(argb: IntArray, width: Int, height: Int, layout: Layout, output: ByteArray) {
