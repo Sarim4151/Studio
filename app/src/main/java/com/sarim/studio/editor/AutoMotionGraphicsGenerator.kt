@@ -87,30 +87,19 @@ object AutoMotionGraphicsGenerator {
                 fps = fps,
             )
         }
+        val savedBrief = ProductionBrief(
+            topic = brief.topic.trim(),
+            targetDurationSeconds = brief.durationSeconds,
+            visualDirection = "${brief.style.name.lowercase()} motion graphics",
+            factualResearchRequired = false,
+        )
+        val savedPlan = project.directorPlan?.copy(brief = savedBrief)
+            ?: DirectorPlan(brief = savedBrief)
         return project.copy(
             title = brief.topic.trim().take(80),
             durationFrames = totalFrames,
             scenes = scenes,
-            directorPlan = (project.directorPlan ?: DirectorPlan(
-                brief = ProductionBrief(
-                    topic = brief.topic.trim(),
-                    targetDurationSeconds = brief.durationSeconds,
-                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
-                    factualResearchRequired = false,
-                ),
-            )).copy(
-                brief = (project.directorPlan?.brief ?: ProductionBrief(
-                    topic = brief.topic.trim(),
-                    targetDurationSeconds = brief.durationSeconds,
-                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
-                    factualResearchRequired = false,
-                )).copy(
-                    topic = brief.topic.trim(),
-                    targetDurationSeconds = brief.durationSeconds,
-                    visualDirection = "${brief.style.name.lowercase()} motion graphics",
-                    factualResearchRequired = false,
-                ),
-            ),
+            directorPlan = savedPlan,
         )
     }
 
