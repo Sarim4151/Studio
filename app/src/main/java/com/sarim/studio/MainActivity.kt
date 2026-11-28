@@ -1947,9 +1947,9 @@ private fun ProjectEditor(
                             )
                             var selectedAssets = localAssets
                             if (includeOnlineAssets) {
-                                autoGenerationStatus = "Searching CC0 image libraries…"
+                                autoGenerationStatus = "Searching open-licence image libraries…"
                                 val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
-                                selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(3)
+                                selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(6)
                             }
                             if (selectedAssets.isNotEmpty()) {
                                 generated = AutoMotionGraphicsGenerator.attachAssets(generated, selectedAssets)
@@ -2149,8 +2149,8 @@ private fun AutoMotionGraphicsDialog(
                             enabled = !isGenerating,
                         )
                         Column(Modifier.weight(1f)) {
-                            Text("Find relevant CC0 images online")
-                            Text("Uses selected public-domain / CC0 libraries; attribution is retained. Falls back to procedural visuals if none match.",
+                            Text("Find and download open-licence images online")
+                            Text("Downloads matching CC0, public-domain and attribution-required CC BY / CC BY-SA images. Non-commercial and no-derivatives licences are excluded; source and attribution are retained.",
                                 color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
                     }

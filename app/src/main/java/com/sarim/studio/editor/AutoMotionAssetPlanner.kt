@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 object AutoMotionAssetPlanner {
     private val allowedProviders = setOf(
         "Openverse",
+        "Wikimedia Commons",
         "Art Institute of Chicago",
         "The Metropolitan Museum of Art",
         "Cleveland Museum of Art",
@@ -20,11 +21,11 @@ object AutoMotionAssetPlanner {
     fun selectRelevantLocalAssets(
         brief: AutoMotionBrief,
         assets: List<AssetRecord>,
-        maxAssets: Int = 3,
+        maxAssets: Int = 6,
     ): List<AssetRecord> {
         require(maxAssets in 1..6)
         return assets.asSequence()
-            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE && isExplicitCc0(it.licenseId) }
+            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE && isAutoUsableOpenLicense(it.licenseId) }
             .map { asset -> asset to relevance(asset.title, brief) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
@@ -36,7 +37,7 @@ object AutoMotionAssetPlanner {
     suspend fun discoverAndImport(
         brief: AutoMotionBrief,
         assetStore: AssetStore,
-        maxAssets: Int = 3,
+        maxAssets: Int = 6,
     ): List<AssetRecord> = coroutineScope {
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders }
@@ -58,7 +59,7 @@ object AutoMotionAssetPlanner {
             .filter { asset ->
                 asset.mimeType.startsWith("image/", ignoreCase = true) &&
                     asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                    isExplicitCc0(asset.licenseId)
+                    isAutoUsableOpenLicense(asset.licenseId)
             }
             .distinctBy { it.downloadUrl }
             .map { asset -> asset to relevance(asset.title, brief) }
@@ -77,10 +78,29 @@ object AutoMotionAssetPlanner {
         }
     }
 
-    private fun isExplicitCc0(license: String): Boolean {
-        val normalized = license.lowercase().trim().replace(Regex("\\s+"), "-").replace("_", "-")
-        return normalized == "cc0" || normalized == "cc0-1.0" ||
-            normalized.contains("creativecommons.org/publicdomain/zero")
+    /**
+     * Automatic placement accepts only licences that permit reuse and adaptation.
+     * NC and ND variants are deliberately excluded; BY/BY-SA attribution is retained
+     * in AssetRecord and remains visible for the creator to review before publication.
+     */
+    internal fun isAutoUsableOpenLicense(license: String): Boolean {
+        val normalized = license.lowercase().trim()
+            .replace("_", "-")
+            .replace(Regex("\\s+"), "-")
+        if (normalized.isBlank() || normalized == "unknown" ||
+            normalized.contains("noncommercial") || normalized.contains("-nc") ||
+            normalized.contains("no-derivatives") || normalized.contains("-nd")
+        ) return false
+
+        return normalized in setOf(
+            "cc0", "cc0-1.0", "pdm", "public-domain", "public-domain-mark",
+            "by", "cc-by", "by-4.0", "cc-by-4.0",
+            "by-sa", "cc-by-sa", "by-sa-4.0", "cc-by-sa-4.0",
+        ) ||
+            normalized.contains("creativecommons.org/publicdomain/zero") ||
+            normalized.contains("creativecommons.org/publicdomain/mark") ||
+            normalized.contains("creativecommons.org/licenses/by/") ||
+            normalized.contains("creativecommons.org/licenses/by-sa/")
     }
 
     private fun relevance(title: String, brief: AutoMotionBrief): Int {
