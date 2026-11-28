@@ -17,7 +17,9 @@
 
 ## Important current limits
 
-The audition dialog plays one selected source clip; it is not yet a synchronized multi-track timeline monitor. This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet decode imported URI sources into PCM for the mixer, play all timeline audio tracks in sync during preview, resample differing source rates, encode/mux the mixed result into exported video, or perform EBU R128/ITU loudness measurement and normalization.
+The audition dialog plays one selected source clip; it is not yet a synchronized multi-track timeline monitor. AacAudioExporter now encodes the file-backed master timeline in bounded PCM chunks to AAC-LC, and Mp4AudioMuxer combines that audio track with the stitched video without re-encoding. SegmentedRenderCoordinator invokes this after all video sections complete, preserving one continuous soundtrack across the master timeline.
+
+This is not yet a complete audio export pipeline. The application currently imports audio and stores editable mix settings, but it does not yet play all timeline audio tracks in sync during preview, perform stateful high-quality sample-rate conversion across decoder chunk boundaries, integrate EBU R128/ITU loudness measurement and normalization, or apply side-chain ducking automatically during export.
 
 The `targetLufs` and `duckingGroup` model fields are metadata only at this stage; no loudness normalizer or side-chain compressor is claimed. The PCM mixer expects stereo buffers already decoded and resampled to the requested output sample rate. Its limiter is a safety ceiling, not a mastering limiter.
 
