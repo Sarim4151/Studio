@@ -47,6 +47,29 @@ class TimelineEditorTest {
         }
     }
 
+    @Test fun trackMuteLockAndClipVisibilityAreImmutableEdits() {
+        val original = scene()
+        val clip = original.tracks.first().clips.first()
+        val muted = TimelineEditor.setTrackMuted(original, "track-1", true)
+        val locked = TimelineEditor.setTrackLocked(muted, "track-1", true)
+        val hidden = TimelineEditor.setClipVisible(locked, "track-1", clip.id, false)
+        assertEquals(true, hidden.tracks.single().muted)
+        assertEquals(true, hidden.tracks.single().locked)
+        assertEquals(false, hidden.tracks.single().clips.single().visible)
+        assertEquals(false, original.tracks.single().muted)
+        assertEquals(true, original.tracks.single().clips.single().visible)
+    }
+
+    @Test fun layerVisibilityAndLockCanBeChanged() {
+        val original = scene().copy(layers = listOf(
+            com.sarim.studio.model.StudioLayer(id = "layer-1", name = "Layer", kind = com.sarim.studio.model.LayerKind.VECTOR),
+        ))
+        val updated = TimelineEditor.setLayerState(original, "layer-1", visible = false, locked = true)
+        assertEquals(false, updated.layers.single().visible)
+        assertEquals(true, updated.layers.single().locked)
+        assertEquals(true, original.layers.single().visible)
+    }
+
     @Test fun missingClipFailsClearly() {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineEditor.moveClip(scene(), "track-1", "missing", 0)
