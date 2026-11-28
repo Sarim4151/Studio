@@ -79,12 +79,19 @@ object Mp4VideoExporter {
         val codecInfo = choice.info
         val colorFormat = choice.colorFormat
         val yuvLayout = choice.layout
+        val yuvStandard = if (width >= 1280 || height >= 720) Yuv420Converter.Standard.BT709
+            else Yuv420Converter.Standard.BT601
         val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
             val bitrate = (width.toLong() * height * fps / 5L).coerceIn(1_000_000L, MAX_BITRATE.toLong()).toInt()
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_COLOR_STANDARD,
+                if (yuvStandard == Yuv420Converter.Standard.BT709) MediaFormat.COLOR_STANDARD_BT709
+                else MediaFormat.COLOR_STANDARD_BT601)
+            setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+            setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
         }
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -183,7 +190,7 @@ object Mp4VideoExporter {
                     frame = localFrame.toFloat(),
                 )
                 bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-                Yuv420Converter.convertInto(pixels, width, height, yuvLayout, yuv)
+                Yuv420Converter.convertInto(pixels, width, height, yuvLayout, yuv, yuvStandard)
 
                 var inputIndex = activeEncoder.dequeueInputBuffer(10_000)
                 while (inputIndex < 0) {
