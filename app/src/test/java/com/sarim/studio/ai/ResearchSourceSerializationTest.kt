@@ -1,0 +1,31 @@
+package com.sarim.studio.ai
+
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ResearchSourceSerializationTest {
+    @Test fun researchSourcesRoundTripWithOlderOptionalDefaults() {
+        val script = ProductionScript(
+            title = "Test",
+            logline = "Test logline",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            researchSources = listOf(
+                ResearchSource("Paper", "https://doi.org/10.1234/example", "OpenAlex", "Published 2024", 2024, "https://doi.org/10.1234/example"),
+            ),
+            factCheckStatus = FactCheckStatus.IN_PROGRESS,
+        )
+        val json = Json { encodeDefaults = true }
+        val restored = json.decodeFromString<ProductionScript>(
+            json.encodeToString(ProductionScript.serializer(), script),
+        )
+        assertEquals(script, restored)
+        val legacy = json.decodeFromString<ProductionScript>(
+            """{"title":"Legacy","logline":"Old","narration":[],"estimatedDurationSeconds":10}""",
+        )
+        assertTrue(legacy.researchSources.isEmpty())
+        assertTrue(legacy.factCheckStatus == FactCheckStatus.NOT_REVIEWED)
+    }
+}

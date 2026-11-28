@@ -1,6 +1,7 @@
 package com.sarim.studio
 
 import android.os.Bundle
+import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -75,6 +76,7 @@ import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.ResearchRepository
 import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.editor.TimelinePlaybackClock
 import com.sarim.studio.model.AssetRecord
@@ -1793,6 +1795,33 @@ private fun ProjectEditor(
                                 Text(beat.narrationText)
                             }
                         }
+                        item {
+                            Text(
+                                "RESEARCH SOURCES · ${script?.researchSources?.size ?: 0}",
+                                color = Color(0xFF83D9C4),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        items(script?.researchSources.orEmpty(), key = { it.sourceUrl }) { source ->
+                            Column {
+                                Text(source.title, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${source.provider}${source.publishedYear?.let { " · $it" } ?: ""}",
+                                    color = Color(0xFFAAAAB8),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                if (source.snippet.isNotBlank()) {
+                                    Text(source.snippet, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
+                                    }.onFailure {
+                                        Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
+                                    }
+                                }) { Text("Open source") }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -1861,6 +1890,29 @@ private fun ProjectEditor(
                         try {
                             var generated = withContext(Dispatchers.Default) {
                                 AutoMotionGraphicsGenerator.generateInto(current, brief)
+                            }
+                            autoGenerationStatus = "Finding relevant research sources…"
+                            val researchSources = runCatching {
+                                ResearchRepository.search(brief.topic, brief.keyPoints)
+                            }.getOrDefault(emptyList())
+                            val currentScript = generated.directorPlan?.script
+                            if (currentScript != null) {
+                                val researchNotes = if (researchSources.isEmpty()) {
+                                    currentScript.researchNotes + "Automatic source discovery returned no results; all narration remains unverified."
+                                } else {
+                                    currentScript.researchNotes + "Discovered ${researchSources.size} source leads. Compare each claim against primary sources before publication."
+                                }
+                                generated = generated.copy(
+                                    directorPlan = generated.directorPlan?.copy(
+                                        script = currentScript.copy(
+                                            researchSources = researchSources,
+                                            researchNotes = researchNotes,
+                                            factCheckStatus = if (researchSources.isEmpty())
+                                                com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED
+                                            else com.sarim.studio.ai.FactCheckStatus.IN_PROGRESS,
+                                        ),
+                                    ),
+                                )
                             }
                             val localAssets = AutoMotionAssetPlanner.selectRelevantLocalAssets(
                                 brief, assetStore.list(),

@@ -29,6 +29,17 @@ data class ProductionScript(
     val estimatedDurationSeconds: Int,
     val researchNotes: List<String> = emptyList(),
     val factCheckStatus: FactCheckStatus = FactCheckStatus.NOT_REVIEWED,
+    val researchSources: List<ResearchSource> = emptyList(),
+)
+
+@Serializable
+data class ResearchSource(
+    val title: String,
+    val sourceUrl: String,
+    val provider: String,
+    val snippet: String = "",
+    val publishedYear: Int? = null,
+    val doi: String? = null,
 )
 
 @Serializable

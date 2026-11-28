@@ -98,7 +98,7 @@ class OnDeviceNarrationSynthesizer(private val context: Context) {
                     results += NarrationAudioFile(
                         sceneId = beat.sceneId,
                         fileUri = android.net.Uri.fromFile(target).toString(),
-                        durationMs = readDurationMs(target).coerceAtLeast(1L),
+                        durationMs = readDurationMs(target, beat.narrationText).coerceAtLeast(1L),
                         text = beat.narrationText,
                     )
                 } catch (error: Throwable) {
@@ -116,15 +116,18 @@ class OnDeviceNarrationSynthesizer(private val context: Context) {
         }
     }
 
-    private suspend fun readDurationMs(file: File): Long = withContext(Dispatchers.IO) {
+    private fun estimatedDurationMs(text: String): Long =
+        (text.trim().split(Regex("\\s+")).size / 2.5 * 1000.0).toLong().coerceAtLeast(1_000L)
+
+    private suspend fun readDurationMs(file: File, narrationText: String): Long = withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(file.absolutePath)
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()?.takeIf { it > 0L }
-                ?: 1L
+                ?: estimatedDurationMs(narrationText)
         } catch (_: Exception) {
-            1L
+            estimatedDurationMs(narrationText)
         } finally {
             runCatching { retriever.release() }
         }

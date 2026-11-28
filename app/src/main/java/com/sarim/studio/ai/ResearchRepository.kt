@@ -1,0 +1,119 @@
+package com.sarim.studio.ai
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+
+/**
+ * Free, keyless research discovery from Wikimedia and OpenAlex.
+ * Results are source leads, not proof that a narration claim is correct.
+ */
+object ResearchRepository {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun search(topic: String, keyPoints: List<String> = emptyList()): List<ResearchSource> =
+        withContext(Dispatchers.IO) {
+            require(topic.isNotBlank())
+            val queries = (listOf(topic) + keyPoints.take(2))
+                .map(String::trim).filter(String::isNotBlank).distinct().take(3)
+            val collected = linkedMapOf<String, ResearchSource>()
+            queries.forEach { query ->
+                runCatching { wikipedia(query) }.getOrDefault(emptyList()).forEach {
+                    collected.putIfAbsent(it.sourceUrl, it)
+                }
+                runCatching { openAlex(query) }.getOrDefault(emptyList()).forEach {
+                    collected.putIfAbsent(it.sourceUrl, it)
+                }
+            }
+            collected.values.take(12)
+        }
+
+    private fun wikipedia(query: String): List<ResearchSource> {
+        val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
+        val root = getJson(
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=4",
+        ).jsonObject
+        val results = root["query"]?.jsonObject?.get("search")?.jsonArray ?: return emptyList()
+        return results.mapNotNull { element ->
+            val item = element.jsonObject
+            val title = item["title"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val pageId = item["pageid"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val snippet = item["snippet"]?.jsonPrimitive?.content.orEmpty()
+                .replace(Regex("<[^>]+>"), " ")
+                .replace("&quot;", "\"").replace("&#039;", "'")
+                .replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
+            ResearchSource(
+                title = title,
+                sourceUrl = "https://en.wikipedia.org/?curid=$pageId",
+                provider = "Wikipedia",
+                snippet = snippet.take(600),
+            )
+        }
+    }
+
+    private fun openAlex(query: String): List<ResearchSource> {
+        val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
+        val root = getJson(
+            "https://api.openalex.org/works?search=$encoded&per-page=4&select=id,doi,title,publication_year,authorships",
+        ).jsonObject
+        val results = root["results"]?.jsonArray ?: return emptyList()
+        return results.mapNotNull { element ->
+            val item = element.jsonObject
+            val title = item["title"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val id = item["id"]?.jsonPrimitive?.content.orEmpty()
+            if (title.isBlank() || id.isBlank()) return@mapNotNull null
+            val doi = item["doi"]?.jsonPrimitive?.content
+            val year = item["publication_year"]?.jsonPrimitive?.content?.toIntOrNull()
+            val authors = item["authorships"]?.jsonArray.orEmpty().take(3).mapNotNull { author ->
+                author.jsonObject["author"]?.jsonObject?.get("display_name")?.jsonPrimitive?.content
+            }
+            ResearchSource(
+                title = title,
+                sourceUrl = doi ?: id,
+                provider = "OpenAlex",
+                snippet = buildString {
+                    if (year != null) append("Published $year")
+                    if (authors.isNotEmpty()) append(if (isEmpty()) "Authors: " else " · Authors: ").append(authors.joinToString(", "))
+                },
+                publishedYear = year,
+                doi = doi,
+            )
+        }
+    }
+
+    private fun getJson(address: String): kotlinx.serialization.json.JsonElement {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 12_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (research source discovery)")
+        connection.setRequestProperty("Accept", "application/json")
+        try {
+            check(connection.responseCode in 200..299) { "Research provider returned HTTP ${connection.responseCode}" }
+            require(connection.url.protocol.equals("https", true)) { "Research provider redirected to an insecure URL" }
+            val body = connection.inputStream.use { input ->
+                val output = StringBuilder()
+                val reader = input.bufferedReader()
+                val buffer = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 1_500_000) { "Research response exceeded the size limit" }
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
+            }
+            return json.parseToJsonElement(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
