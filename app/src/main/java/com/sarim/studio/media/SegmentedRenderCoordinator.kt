@@ -77,7 +77,7 @@ object SegmentedRenderCoordinator {
                 }.getOrDefault(false)
             ) {
                 resumed++
-                onProgress(index, manifest.segments.size, segment.frameCount, segment.frameCount)
+                withContext(Dispatchers.Main) { onProgress(index, manifest.segments.size, segment.frameCount, segment.frameCount) }
                 return@forEachIndexed
             }
 
