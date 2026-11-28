@@ -1,0 +1,56 @@
+package com.sarim.studio.editor
+
+import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.TimelineTrackKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AutoMotionGraphicsGeneratorTest {
+    @Test fun createsEditableScenesAndPreservesExactRequestedDuration() {
+        val base = StudioProject(title = "Draft", width = 1280, height = 720, framesPerSecond = 30)
+        val result = AutoMotionGraphicsGenerator.generateInto(
+            base,
+            AutoMotionBrief(
+                topic = "Ocean currents",
+                keyPoints = listOf("Warm water moves energy", "Cold water sinks"),
+                durationSeconds = 61,
+                style = AutoMotionStyle.SCIENCE,
+            ),
+        )
+        assertEquals("Ocean currents", result.title)
+        assertEquals(61 * 30, result.durationFrames)
+        assertEquals(1280, result.width)
+        assertEquals(720, result.height)
+        assertTrue(result.scenes.size >= 2)
+        assertEquals(result.durationFrames, result.scenes.sumOf { it.durationFrames })
+        assertTrue(result.scenes.all { scene ->
+            scene.graphics.isNotEmpty() &&
+                scene.layers.isNotEmpty() &&
+                scene.tracks.any { it.kind == TimelineTrackKind.VECTOR }
+        })
+        assertTrue(result.scenes.any { scene ->
+            scene.graphics.any { it.kind == GraphicElementKind.TEXT && it.text.contains("Warm") }
+        })
+    }
+
+    @Test fun usesNeutralPlaceholdersRatherThanInventingFactsWhenNoPointsAreProvided() {
+        val result = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Many-Worlds Interpretation", durationSeconds = 30),
+        )
+        val generatedText = result.scenes.flatMap { it.graphics }.filter { it.kind == GraphicElementKind.TEXT }
+            .joinToString(" ") { it.text }
+        assertTrue(generatedText.contains("Many-Worlds Interpretation"))
+        assertTrue(generatedText.contains("The central question") || generatedText.contains("The main idea"))
+        assertFalse(generatedText.contains("confirmed separate universes"))
+    }
+
+    @Test fun rejectsInvalidBriefs() {
+        assertTrue(runCatching { AutoMotionBrief(" ", durationSeconds = 20) }.isFailure)
+        assertTrue(runCatching { AutoMotionBrief("Topic", durationSeconds = 10) }.isFailure)
+        assertTrue(runCatching { AutoMotionBrief("Topic", keyPoints = listOf("x".repeat(181))) }.isFailure)
+    }
+}
