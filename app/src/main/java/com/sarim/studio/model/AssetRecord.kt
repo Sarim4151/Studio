@@ -24,5 +24,5 @@ data class AssetRecord(
 
 @Serializable
 enum class AssetType {
-    IMAGE, VIDEO, AUDIO, MODEL_3D, FONT, OTHER
+    IMAGE, VIDEO, AUDIO, MODEL_3D, TEXTURE, HDRI, ARCHIVE, FONT, OTHER
 }
