@@ -104,6 +104,16 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(VideoExportValidator.inspect(attached).canExport)
     }
 
+    @Test fun clampsGeneratedFrameRateToSupportedExportLimit() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft", framesPerSecond = 120),
+            AutoMotionBrief("Motion test", durationSeconds = 30),
+        )
+        assertEquals(60, generated.framesPerSecond)
+        assertEquals(30 * 60, generated.durationFrames)
+        assertTrue(VideoExportValidator.inspect(generated).canExport)
+    }
+
     @Test fun supportsDistinctAutomaticVideoFormats() {
         val promo = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
