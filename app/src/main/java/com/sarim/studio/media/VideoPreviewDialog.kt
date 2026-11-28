@@ -20,6 +20,7 @@ import androidx.media3.ui.PlayerView
 @Composable
 fun VideoPreviewDialog(
     uri: String,
+    initialPositionMs: Long = 0L,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -27,6 +28,7 @@ fun VideoPreviewDialog(
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
+            seekTo(initialPositionMs.coerceAtLeast(0L))
         }
     }
     DisposableEffect(player) {
