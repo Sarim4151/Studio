@@ -29,6 +29,23 @@ class AutoMotionNarrationAudioTest {
         assertEquals(project.scenes.drop(1), updated.scenes.drop(1))
     }
 
+    @Test fun longSpeechExpandsItsSceneInsteadOfTruncatingTheAudioClip() {
+        val project = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft", framesPerSecond = 24),
+            AutoMotionBrief("Orbital motion", durationSeconds = 30),
+        )
+        val scene = project.scenes.first()
+        val updated = AutoMotionNarrationAudio.attach(
+            project,
+            listOf(NarrationAudioFile(scene.id, "file:///long.wav", 30_000, "Long narration")),
+        )
+        val expanded = updated.scenes.first()
+        val clip = expanded.tracks.single { it.kind == TimelineTrackKind.AUDIO }.clips.single()
+        assertEquals(720, clip.durationFrames)
+        assertEquals(720, expanded.durationFrames)
+        assertEquals(project.durationFrames + (720 - scene.durationFrames), updated.durationFrames)
+    }
+
     @Test fun repeatedGenerationReplacesRatherThanDuplicatesGeneratedNarration() {
         val project = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),

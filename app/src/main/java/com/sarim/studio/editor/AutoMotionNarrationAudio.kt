@@ -15,11 +15,16 @@ object AutoMotionNarrationAudio {
         if (audioFiles.isEmpty()) return project
         val byScene = audioFiles.associateBy { it.sceneId }
         val fps = project.framesPerSecond.coerceIn(1, 60)
+        var addedFrames = 0
         val scenes = project.scenes.map { scene ->
             val audio = byScene[scene.id] ?: return@map scene
             val layer = StudioLayer(name = "Generated narration", kind = LayerKind.AUDIO)
+            // Never shorten synthesized speech to fit a scene. Extend the scene instead,
+            // preserving the complete spoken sentence and reporting the longer project.
             val durationFrames = ceil(audio.durationMs * fps / 1000.0)
-                .toInt().coerceAtLeast(1).coerceAtMost(scene.durationFrames.coerceAtLeast(1))
+                .toInt().coerceAtLeast(1)
+            val expandedDuration = maxOf(scene.durationFrames, durationFrames)
+            addedFrames += expandedDuration - scene.durationFrames
             val clip = TimelineClip(
                 layerId = layer.id,
                 startFrame = 0,
@@ -32,6 +37,7 @@ object AutoMotionNarrationAudio {
                 it.kind == TimelineTrackKind.AUDIO && it.name == "Generated narration"
             }
             scene.copy(
+                durationFrames = expandedDuration,
                 layers = scene.layers.filterNot { it.name == "Generated narration" } + layer,
                 tracks = retainedTracks + TimelineTrack(
                     name = "Generated narration",
@@ -40,6 +46,6 @@ object AutoMotionNarrationAudio {
                 ),
             )
         }
-        return project.copy(scenes = scenes)
+        return project.copy(scenes = scenes, durationFrames = project.durationFrames + addedFrames)
     }
 }
