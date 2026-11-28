@@ -24,7 +24,7 @@ object AutoMotionAssetPlanner {
     ): List<AssetRecord> {
         require(maxAssets in 1..6)
         return assets.asSequence()
-            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE }
+            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE && isExplicitCc0(it.licenseId) }
             .map { asset -> asset to relevance(asset.title, brief) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
