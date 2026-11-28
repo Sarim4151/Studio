@@ -1,6 +1,7 @@
 package com.sarim.studio.data
 
 import android.content.Context
+import android.system.Os
 import com.sarim.studio.model.StudioProject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +29,7 @@ class ProjectStore(context: Context) {
         val destination = File(directory, "${project.id}.studio")
         val temporary = File(directory, "${project.id}.studio.tmp")
         temporary.writeText(json.encodeToString(StudioProject.serializer(), project))
-        check(temporary.renameTo(destination)) { "Could not atomically save project" }
+        Os.rename(temporary.absolutePath, destination.absolutePath)
     }
 
     suspend fun create(title: String): StudioProject {
