@@ -268,8 +268,15 @@ private fun ProjectEditor(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
                 scope.launch {
+                    saveStatus = "Saving…"
                     runCatching { onSave(current) }
-                    onBack()
+                        .onSuccess {
+                            saveStatus = "All changes saved"
+                            onBack()
+                        }
+                        .onFailure {
+                            saveStatus = "Save failed · ${it.message ?: "Unknown error"}"
+                        }
                 }
             }) { Text("Back") }
             Spacer(Modifier.weight(1f))
