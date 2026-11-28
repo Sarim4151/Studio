@@ -73,6 +73,7 @@ import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.ArtworkMaskPoint
 import com.sarim.studio.model.ArtworkPartDefinition
 import com.sarim.studio.editor.ArtworkDecomposer
+import com.sarim.studio.editor.ColorRegionSegmenter
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
@@ -1129,11 +1130,16 @@ private fun ArtworkPartMaskDialog(
     onCreate: (String, String, List<ArtworkMaskPoint>) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var bitmap by remember(asset.id) { mutableStateOf<Bitmap?>(null) }
     var points by remember(asset.id) { mutableStateOf<List<ArtworkMaskPoint>>(emptyList()) }
     var partName by remember(asset.id) { mutableStateOf("Artwork part") }
     var boneId by remember(rig.id) { mutableStateOf(rig.bones.firstOrNull()?.id.orEmpty()) }
     var loadError by remember(asset.id) { mutableStateOf<String?>(null) }
+    var magicSelect by remember(asset.id) { mutableStateOf(false) }
+    var isSelecting by remember(asset.id) { mutableStateOf(false) }
+    var colourTolerance by remember(asset.id) { mutableStateOf(36f) }
+    var selectionMessage by remember(asset.id) { mutableStateOf("") }
 
     DisposableEffect(bitmap) {
         onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() }
@@ -1161,7 +1167,7 @@ private fun ArtworkPartMaskDialog(
         title = { Text("Decompose artwork · ${asset.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tap around one visible part to trace its boundary. The polygon becomes a textured, bone-bound mesh. Repeat for other parts.",
+                Text("Create a deformable textured mesh from one artwork part. Use Magic select for an offline colour-connected region, or Trace polygon for precise manual boundaries.",
                     style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
                 val image = bitmap
                 if (image != null) {
@@ -1176,12 +1182,49 @@ private fun ArtworkPartMaskDialog(
                             modifier = Modifier.fillMaxSize(),
                         )
                         Canvas(
-                            Modifier.fillMaxSize().pointerInput(image, points) {
+                            Modifier.fillMaxSize().pointerInput(image, points, magicSelect, isSelecting, colourTolerance) {
                                 detectTapGestures { tap ->
-                                    if (points.size < 500) points = points + ArtworkMaskPoint(
-                                        (tap.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                        (tap.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                    )
+                                    if (isSelecting) return@detectTapGestures
+                                    if (!magicSelect) {
+                                        if (points.size < 500) points = points + ArtworkMaskPoint(
+                                            (tap.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                            (tap.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        )
+                                    } else {
+                                        val targetWidth = minOf(512, image.width)
+                                        val targetHeight = minOf(512, image.height)
+                                        val seedX = (tap.x / size.width.coerceAtLeast(1) * targetWidth)
+                                            .toInt().coerceIn(0, targetWidth - 1)
+                                        val seedY = (tap.y / size.height.coerceAtLeast(1) * targetHeight)
+                                            .toInt().coerceIn(0, targetHeight - 1)
+                                        scope.launch {
+                                            isSelecting = true
+                                            selectionMessage = "Selecting connected colour region…"
+                                            val result = runCatching {
+                                                withContext(Dispatchers.Default) {
+                                                    val scaled = if (image.width == targetWidth && image.height == targetHeight) image
+                                                        else Bitmap.createScaledBitmap(image, targetWidth, targetHeight, true)
+                                                    try {
+                                                        val pixels = IntArray(targetWidth * targetHeight)
+                                                        scaled.getPixels(pixels, 0, targetWidth, 0, 0, targetWidth, targetHeight)
+                                                        ColorRegionSegmenter.selectRegion(
+                                                            targetWidth, targetHeight, pixels, seedX, seedY,
+                                                            tolerance = colourTolerance.toInt(),
+                                                        )
+                                                    } finally {
+                                                        if (scaled !== image && !scaled.isRecycled) scaled.recycle()
+                                                    }
+                                                }
+                                            }
+                                            result.onSuccess {
+                                                points = it.polygon
+                                                selectionMessage = "Selected ${it.selectedPixelCount} connected pixels · ${it.polygon.size} boundary points"
+                                            }.onFailure {
+                                                selectionMessage = it.message ?: "Magic select failed; use Trace polygon"
+                                            }
+                                            isSelecting = false
+                                        }
+                                    }
                                 }
                             },
                         ) {
@@ -1198,6 +1241,24 @@ private fun ArtworkPartMaskDialog(
                                     center = Offset(point.x * size.width, point.y * size.height))
                             }
                         }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { magicSelect = false }, enabled = magicSelect && !isSelecting) {
+                            Text("Trace polygon")
+                        }
+                        OutlinedButton(onClick = { magicSelect = true }, enabled = !magicSelect && !isSelecting) {
+                            Text("Magic select")
+                        }
+                    }
+                    if (magicSelect) {
+                        Text("Colour tolerance · ${colourTolerance.toInt()}", style = MaterialTheme.typography.labelSmall)
+                        Slider(value = colourTolerance, onValueChange = { colourTolerance = it }, valueRange = 4f..100f)
+                        Text("Tap inside a flat-colour region. Connected pixels are selected; disconnected matching areas are ignored.",
+                            style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    }
+                    if (isSelecting || selectionMessage.isNotBlank()) {
+                        Text(selectionMessage, style = MaterialTheme.typography.bodySmall,
+                            color = if (isSelecting) Color(0xFFFFC857) else Color.LightGray)
                     }
                 } else {
                     Text(loadError ?: "Loading artwork…", color = if (loadError != null) Color(0xFFFF8A80) else Color.Gray)
@@ -1222,7 +1283,7 @@ private fun ArtworkPartMaskDialog(
         confirmButton = {
             Button(
                 onClick = { onCreate(partName.trim(), boneId, points) },
-                enabled = bitmap != null && partName.isNotBlank() && boneId.isNotBlank() && points.size >= 3,
+                enabled = bitmap != null && !isSelecting && partName.isNotBlank() && boneId.isNotBlank() && points.size >= 3,
             ) { Text("Create mesh part") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
