@@ -428,15 +428,51 @@ private fun ProjectEditor(
                             Text("${scene.graphics.size} graphics", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                         }
                         scene.tracks.forEach { track ->
-                            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                                Text("${track.name}  ·  ${track.clips.size} clips", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${track.name}  ·  ${track.clips.size} clips", modifier = Modifier.weight(1f),
+                                        color = if (track.muted) Color.Gray else Color(0xFFAAAAB8),
+                                        style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = {
+                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
+                                            TimelineEditor.setTrackMuted(target, track.id, !track.muted)
+                                        }
+                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.muted) "Unmute" else "Mute") }
+                                    OutlinedButton(onClick = {
+                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
+                                            TimelineEditor.setTrackLocked(target, track.id, !track.locked)
+                                        }
+                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.locked) "Unlock" else "Lock") }
+                                }
                                 track.clips.forEach { clip ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
-                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
-                                        OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
-                                        OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Canvas(Modifier.fillMaxWidth().height(18.dp).background(Color(0xFF101018), RoundedCornerShape(5.dp))) {
+                                            val total = scene.durationFrames.coerceAtLeast(1).toFloat()
+                                            val left = (clip.startFrame / total).coerceIn(0f, 1f) * size.width
+                                            val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width
+                                            drawRoundRect(
+                                                color = if (clip.visible && !track.muted) Color(0xFF83D9C4) else Color(0xFF555563),
+                                                topLeft = androidx.compose.ui.geometry.Offset(left, 2f),
+                                                size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(3f), size.height - 4f),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f),
+                                            )
+                                            val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
+                                            drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
+                                                androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 2f)
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f),
+                                                color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                            OutlinedButton(onClick = {
+                                                editClip(scene.id, track.id, clip.id) { target ->
+                                                    TimelineEditor.setClipVisible(target, track.id, clip.id, !clip.visible)
+                                                }
+                                            }) { Text(if (clip.visible) "Hide" else "Show") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
+                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
+                                            OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
+                                        }
                                     }
                                 }
                             }
