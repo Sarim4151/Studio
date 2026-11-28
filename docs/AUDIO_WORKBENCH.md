@@ -23,7 +23,7 @@ The `targetLufs` and `duckingGroup` model fields are metadata only at this stage
 
 ## Next integration steps
 
-1. Connect the streaming decoder and format converter to bounded chunked mixing without allocating whole tracks.
+1. Wire AudioPcmFileStore and AudioTimelineMixer into the project-level audio render/export pipeline, with cache invalidation keyed by source URI and file metadata.
 2. Add timeline-synchronous multi-track preview and robust resampler state across chunk boundaries.
 3. Replace the current RMS-only loudness helper with a verified K-weighted EBU R128 integrated loudness meter and gating/true-peak limiter if broadcast-grade loudness is required; the current RMS helper and side-chain ducking foundation are not a substitute.
 4. Feed mixed PCM into the segmented render/export pipeline and mux it with video while preserving a single global soundtrack timeline across segments.
