@@ -190,7 +190,7 @@ private fun ProjectEditor(
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
-    var previewVideoRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -290,7 +290,7 @@ private fun ProjectEditor(
                         scenes = current.scenes.map { if (it.id == scene.id) updatedScene else it },
                         durationFrames = maxOf(current.durationFrames, clipFrames),
                     ))
-                    previewVideoRequest = uri.toString() to 0L
+                    previewVideoRequest = Triple(uri.toString(), 0L, 1f)
                     val dimensions = if (metadata.width != null && metadata.height != null) {
                         " · ${metadata.width}×${metadata.height}"
                     } else ""
@@ -528,7 +528,7 @@ private fun ProjectEditor(
                                                     ).firstOrNull { it.clip.id == clip.id }
                                                     val sourcePositionMs = resolved?.sourcePositionMs
                                                         ?: (clip.sourceInFrame.toLong() * 1_000L / current.framesPerSecond.coerceAtLeast(1))
-                                                    previewVideoRequest = clip.sourceUri to sourcePositionMs
+                                                    previewVideoRequest = Triple(clip.sourceUri, sourcePositionMs, clip.playbackRate)
                                                 }) { Text("Preview") }
                                             }
                                             OutlinedButton(onClick = {
@@ -555,6 +555,7 @@ private fun ProjectEditor(
         VideoPreviewDialog(
             uri = request.first,
             initialPositionMs = request.second,
+            playbackRate = request.third,
             onDismiss = { previewVideoRequest = null },
         )
     }
