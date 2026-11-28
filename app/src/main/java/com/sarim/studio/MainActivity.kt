@@ -130,6 +130,8 @@ import com.sarim.studio.editor.AutoMotionStyle
 import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
 import com.sarim.studio.editor.AutoMotionAssetPlanner
+import com.sarim.studio.editor.AutoMotionVideoAttachment
+import com.sarim.studio.editor.AutoMotionVideoSource
 import com.sarim.studio.editor.AutoMotionNarrationAudio
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
