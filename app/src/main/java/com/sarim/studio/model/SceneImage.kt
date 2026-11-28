@@ -11,6 +11,7 @@ enum class SceneImageFit { CONTAIN, COVER, STRETCH }
 data class SceneImage(
     val id: String = UUID.randomUUID().toString(),
     val assetId: String,
+    val layerId: String,
     val textureRelativePath: String,
     val x: Float,
     val y: Float,
@@ -30,7 +31,7 @@ data class SceneImage(
     val visible: Boolean = true,
 ) {
     init {
-        require(id.isNotBlank() && assetId.isNotBlank() && textureRelativePath.isNotBlank())
+        require(id.isNotBlank() && assetId.isNotBlank() && layerId.isNotBlank() && textureRelativePath.isNotBlank())
         require(x.isFinite() && y.isFinite() && width.isFinite() && height.isFinite())
         require(width > 0f && height > 0f && width <= 4f && height <= 4f)
         require(startFrame >= 0 && endFrameExclusive > startFrame)
