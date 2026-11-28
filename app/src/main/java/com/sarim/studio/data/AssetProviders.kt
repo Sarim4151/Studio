@@ -115,7 +115,10 @@ class NasaImagesProvider : AssetProvider {
     }
 }
 
-private suspend fun getJsonObject(\n    url: String,\n    userAgent: String = "StudioAndroid/0.1 (asset discovery)",\n): JsonObject = withContext(Dispatchers.IO) {
+private suspend fun getJsonObject(
+    url: String,
+    userAgent: String = "StudioAndroid/0.1 (asset discovery)",
+): JsonObject = withContext(Dispatchers.IO) {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 12_000
