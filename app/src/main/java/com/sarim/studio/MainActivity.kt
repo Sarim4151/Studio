@@ -857,6 +857,23 @@ private fun ProjectEditor(
             onValueChange = { currentFrame = it },
             valueRange = 0f..maxFrame.toFloat(),
         )
+        Text("SCENE SEQUENCE", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(current.scenes, key = StudioScene::id) { scene ->
+                val sceneStart = current.scenes.takeWhile { it.id != scene.id }.sumOf { it.durationFrames }
+                if (previewScene?.id == scene.id) {
+                    Button(
+                        onClick = { currentFrame = sceneStart.toFloat() },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) { Text(scene.title.take(18), maxLines = 1) }
+                } else {
+                    OutlinedButton(
+                        onClick = { currentFrame = sceneStart.toFloat() },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) { Text(scene.title.take(18), maxLines = 1) }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 modifier = Modifier.weight(1f),
