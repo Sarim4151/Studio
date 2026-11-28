@@ -6,13 +6,14 @@ import android.media.Image
 /** Converts ARGB pixels to 8-bit 4:2:0 YUV for Android H.264 encoders. */
 object Yuv420Converter {
     enum class Layout { PLANAR, SEMI_PLANAR }
+    enum class Standard { BT601, BT709 }
 
-    fun convert(argb: IntArray, width: Int, height: Int, layout: Layout): ByteArray {
+    fun convert(argb: IntArray, width: Int, height: Int, layout: Layout, standard: Standard = Standard.BT601): ByteArray {
         require(width > 0 && height > 0 && width <= Int.MAX_VALUE / height && width % 2 == 0 && height % 2 == 0) {
             "YUV420 width and height must be positive, even and safe"
         }
         val ySize = width * height
-        return convertInto(argb, width, height, layout, ByteArray(ySize + ySize / 2))
+        return convertInto(argb, width, height, layout, ByteArray(ySize + ySize / 2), standard)
     }
 
     /** Copies planar Y/U/V bytes into an Image acquired from a flexible YUV420 codec input. */
@@ -48,7 +49,14 @@ object Yuv420Converter {
         }
     }
 
-    fun convertInto(argb: IntArray, width: Int, height: Int, layout: Layout, output: ByteArray) {
+    fun convertInto(
+        argb: IntArray,
+        width: Int,
+        height: Int,
+        layout: Layout,
+        output: ByteArray,
+        standard: Standard = Standard.BT601,
+    ) {
         require(width > 0 && height > 0 && width <= Int.MAX_VALUE / height && width % 2 == 0 && height % 2 == 0) { "YUV420 width and height must be positive, even and safe" }
         require(argb.size == width * height)
         val ySize = width * height
@@ -62,7 +70,9 @@ object Yuv420Converter {
                 val red = (pixel shr 16) and 0xff
                 val green = (pixel shr 8) and 0xff
                 val blue = pixel and 0xff
-                val y = ((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16
+                val y = if (standard == Standard.BT709)
+                    ((47 * red + 157 * green + 16 * blue + 128) shr 8) + 16
+                else ((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16
                 output[row * width + column] = y.coerceIn(0, 255).toByte()
                 if (row % 2 == 0 && column % 2 == 0) {
                     val p1 = argb[row * width + column]
@@ -74,8 +84,12 @@ object Yuv420Converter {
                     val g = (((p1 shr 8) and 0xff) + ((p2 shr 8) and 0xff) +
                         ((p3 shr 8) and 0xff) + ((p4 shr 8) and 0xff)) / 4
                     val b = ((p1 and 0xff) + (p2 and 0xff) + (p3 and 0xff) + (p4 and 0xff)) / 4
-                    val u = ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
-                    val v = ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
+                    val u = if (standard == Standard.BT709)
+                        ((-26 * r - 87 * g + 112 * b + 128) shr 8) + 128
+                    else ((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128
+                    val v = if (standard == Standard.BT709)
+                        ((112 * r - 102 * g - 10 * b + 128) shr 8) + 128
+                    else ((112 * r - 94 * g - 18 * b + 128) shr 8) + 128
                     if (layout == Layout.PLANAR) {
                         output[chromaIndex] = u.coerceIn(0, 255).toByte()
                         output[chromaIndex + chromaSize] = v.coerceIn(0, 255).toByte()
