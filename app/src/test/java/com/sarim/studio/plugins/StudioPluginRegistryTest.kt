@@ -16,6 +16,9 @@ class StudioPluginRegistryTest {
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.character-animation")?.maturity)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.audio-workbench")?.maturity)
         assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.video-export")?.maturity)
+        assertEquals(PluginMaturity.INTEGRATED, registry.find("studio.auto-motion-generator")?.maturity)
+        assertEquals("studio.auto-motion-generator",
+            registry.supporting(PluginCapability.AUTO_MOTION_GENERATION).single().id)
     }
 
     @Test fun filtersByCategoryAndCapability() {
