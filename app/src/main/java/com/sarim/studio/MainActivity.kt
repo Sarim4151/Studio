@@ -205,11 +205,11 @@ private fun ProjectEditor(
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
-    var selectedMeshVertex by remember(project.id) { mutableIntStateOf(0) }
-    var meshVertexX by remember(project.id) { mutableFloatStateOf(0.5f) }
+    var selectedMeshVertex by remember(project.id) { mutableStateOf(0) }
+    var meshVertexX by remember(project.id) { mutableStateOf(0.5f) }
     var meshVertexY by remember(project.id) { mutableFloatStateOf(0.5f) }
     var meshWeightBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
-    var meshWeight by remember(project.id) { mutableFloatStateOf(1f) }
+    var meshWeight by remember(project.id) { mutableStateOf(1f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
