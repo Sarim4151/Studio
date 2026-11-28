@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,8 @@ import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
+import com.sarim.studio.render.CharacterRigSampler
+import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
@@ -190,6 +193,8 @@ private fun ProjectEditor(
     var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
+    var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
+    var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -347,6 +352,24 @@ private fun ProjectEditor(
     val firstScene = current.scenes.firstOrNull()
     val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
+    val activeRig = firstScene?.characterRigs?.firstOrNull()
+    val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
+        ?: activeRig?.bones?.firstOrNull()
+
+    LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.keyframes, safeFrame) {
+        boneRotationDraft = selectedBone?.let { CharacterRigSampler.rotationAt(it, safeFrame) } ?: 0f
+    }
+
+    fun editSelectedBone(update: (com.sarim.studio.model.RigBone) -> com.sarim.studio.model.RigBone) {
+        val rig = activeRig ?: return
+        val bone = selectedBone ?: return
+        updateFirstScene { scene ->
+            scene.copy(characterRigs = scene.characterRigs.map { existing ->
+                if (existing.id != rig.id) existing
+                else existing.copy(bones = existing.bones.map { if (it.id == bone.id) update(it) else it })
+            })
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -485,6 +508,58 @@ private fun ProjectEditor(
                     scene.copy(characterRigs = rigs)
                 }
             }) { Text("Keyframe Wave") }
+        }
+        if (activeRig != null && selectedBone != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("CHARACTER POSE", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.weight(1f))
+                        Text(activeRig.name, color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(activeRig.bones, key = { it.id }) { bone ->
+                            if (bone.id == selectedBone.id) {
+                                Button(onClick = { selectedBoneId = bone.id }) { Text(bone.name) }
+                            } else {
+                                OutlinedButton(onClick = { selectedBoneId = bone.id }) { Text(bone.name) }
+                            }
+                        }
+                    }
+                    Text(
+                        "${selectedBone.name} · ${"%.1f".format(boneRotationDraft)}°",
+                        color = Color(0xFFB8A6FF),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Slider(
+                        value = boneRotationDraft.coerceIn(-360f, 360f),
+                        onValueChange = { boneRotationDraft = it },
+                        valueRange = -360f..360f,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = {
+                            editSelectedBone { CharacterRigEditor.setRotationKeyframe(it, safeFrame.toInt(), boneRotationDraft) }
+                        }) { Text("◆ Key at ${safeFrame.toInt()}") }
+                        OutlinedButton(onClick = {
+                            editSelectedBone { CharacterRigEditor.setRotationKeyframe(it, safeFrame.toInt(), it.restRotationDegrees) }
+                            boneRotationDraft = selectedBone.restRotationDegrees
+                        }) { Text("Rest") }
+                        OutlinedButton(onClick = {
+                            editSelectedBone { CharacterRigEditor.removeRotationKeyframe(it, safeFrame.toInt()) }
+                        }, enabled = selectedBone.keyframes.any { it.frame == safeFrame.toInt() }) { Text("Remove key") }
+                    }
+                    Text(
+                        "${selectedBone.keyframes.size} rotation keys · changes are undoable and autosaved",
+                        color = Color.Gray,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        } else {
+            Text("Add a Humanoid Rig to edit bone poses.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
