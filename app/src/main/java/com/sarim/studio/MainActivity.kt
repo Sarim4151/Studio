@@ -80,6 +80,7 @@ import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.RigBone
 import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.BoneInfluence
 import com.sarim.studio.model.CharacterIKConstraint
