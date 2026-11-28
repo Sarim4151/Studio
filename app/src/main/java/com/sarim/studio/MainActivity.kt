@@ -89,6 +89,10 @@ import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.DrawingStroke
 import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.FrameDrawingTrack
+import com.sarim.studio.model.CameraKeyframe
+import com.sarim.studio.model.SceneCamera
+import com.sarim.studio.model.SceneEffect
+import com.sarim.studio.model.SceneEffectType
 import com.sarim.studio.editor.FrameDrawingEditor
 import com.sarim.studio.model.BoneInfluence
 import com.sarim.studio.model.CharacterIKConstraint
@@ -104,6 +108,7 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.CharacterRigSampler
+import com.sarim.studio.render.CameraSampler
 import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
@@ -240,6 +245,10 @@ private fun ProjectEditor(
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var boneLengthDraft by remember(project.id) { mutableStateOf(0.14f) }
     var boneRestRotationDraft by remember(project.id) { mutableStateOf(0f) }
+    var cameraZoomDraft by remember(project.id) { mutableStateOf(1f) }
+    var cameraOffsetXDraft by remember(project.id) { mutableStateOf(0f) }
+    var cameraOffsetYDraft by remember(project.id) { mutableStateOf(0f) }
+    var cameraRotationDraft by remember(project.id) { mutableStateOf(0f) }
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
@@ -433,6 +442,8 @@ private fun ProjectEditor(
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
         ?: firstScene?.drawingTracks?.firstOrNull()
+    val sceneCamera = firstScene?.camera ?: SceneCamera()
+    val cameraPose = CameraSampler.sample(sceneCamera, safeFrame)
     val activeRig = firstScene?.characterRigs?.firstOrNull { it.id == selectedRigId }
         ?: firstScene?.characterRigs?.firstOrNull()
     val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
@@ -487,6 +498,12 @@ private fun ProjectEditor(
     LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.length, selectedBone?.restRotationDegrees) {
         boneLengthDraft = selectedBone?.length ?: 0.14f
         boneRestRotationDraft = selectedBone?.restRotationDegrees ?: 0f
+    }
+    LaunchedEffect(sceneCamera.keyframes, safeFrame) {
+        cameraZoomDraft = cameraPose.zoom
+        cameraOffsetXDraft = cameraPose.offsetX
+        cameraOffsetYDraft = cameraPose.offsetY
+        cameraRotationDraft = cameraPose.rotationDegrees
     }
 
     fun editSelectedBone(update: (com.sarim.studio.model.RigBone) -> com.sarim.studio.model.RigBone) {
@@ -644,6 +661,8 @@ private fun ProjectEditor(
                             particleEmitters = firstScene?.particleEmitters.orEmpty(),
                             characterRigs = firstScene?.characterRigs.orEmpty(),
                             drawingTracks = firstScene?.drawingTracks.orEmpty(),
+                            camera = sceneCamera,
+                            effects = firstScene?.effects.orEmpty(),
                             frame = safeFrame,
                             width = size.width.toInt(),
                             height = size.height.toInt(),
@@ -758,6 +777,54 @@ private fun ProjectEditor(
             }) { Text("Keyframe Wave") }
             Text("Role-tagged rig presets", modifier = Modifier.align(Alignment.CenterVertically),
                 color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("CAMERA & EFFECTS", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                Text("Camera keyframes interpolate pan, zoom and rotation. Effects are timed on the scene frame range.",
+                    color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Zoom · ${"%.2f".format(cameraZoomDraft)}×")
+                Slider(value = cameraZoomDraft, onValueChange = { cameraZoomDraft = it }, valueRange = 0.5f..3f)
+                Text("Pan X · ${"%.2f".format(cameraOffsetXDraft)}")
+                Slider(value = cameraOffsetXDraft, onValueChange = { cameraOffsetXDraft = it }, valueRange = -0.5f..0.5f)
+                Text("Pan Y · ${"%.2f".format(cameraOffsetYDraft)}")
+                Slider(value = cameraOffsetYDraft, onValueChange = { cameraOffsetYDraft = it }, valueRange = -0.5f..0.5f)
+                Text("Rotation · ${"%.1f".format(cameraRotationDraft)}°")
+                Slider(value = cameraRotationDraft, onValueChange = { cameraRotationDraft = it }, valueRange = -180f..180f)
+                OutlinedButton(onClick = {
+                    val key = CameraKeyframe(
+                        frame = safeFrame.toInt(), offsetX = cameraOffsetXDraft,
+                        offsetY = cameraOffsetYDraft, zoom = cameraZoomDraft, rotationDegrees = cameraRotationDraft,
+                    )
+                    updateFirstScene { scene ->
+                        scene.copy(camera = scene.camera.copy(
+                            keyframes = (scene.camera.keyframes.filterNot { it.frame == key.frame } + key).sortedBy { it.frame },
+                        ))
+                    }
+                }) { Text("Set camera keyframe at ${safeFrame.toInt()}") }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SceneEffectType.values().forEach { type ->
+                        OutlinedButton(onClick = {
+                            updateFirstScene { scene ->
+                                val start = safeFrame.toInt()
+                                val end = maxOf(start + 1, scene.durationFrames)
+                                scene.copy(effects = scene.effects + SceneEffect(
+                                    type = type, startFrame = start, endFrame = end, intensity = 0.7f,
+                                ))
+                            }
+                        }) { Text(type.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${firstScene?.effects?.size ?: 0} effects")
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(onClick = { updateFirstScene { it.copy(effects = emptyList()) } },
+                        enabled = !firstScene?.effects.isNullOrEmpty()) { Text("Clear effects") }
+                }
+            }
         }
         Card(
             modifier = Modifier.fillMaxWidth(),
