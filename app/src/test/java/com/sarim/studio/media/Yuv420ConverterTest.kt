@@ -14,7 +14,7 @@ class Yuv420ConverterTest {
     @Test fun lumaIsStableForUniformColour() {
         val pixels = IntArray(4) { 0xffff0000.toInt() }
         val yuv = Yuv420Converter.convert(pixels, 2, 2, Yuv420Converter.Layout.PLANAR)
-        assertTrue(yuv.take(4).all { it.toInt() and 0xff == 82 })
+        assertTrue(yuv.take(4).all { (it.toInt() and 0xff) == 82 })
     }
 
     @Test fun rejectsOddDimensions() {
