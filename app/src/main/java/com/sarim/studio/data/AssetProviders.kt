@@ -115,12 +115,12 @@ class NasaImagesProvider : AssetProvider {
     }
 }
 
-private suspend fun getJsonObject(url: String): JsonObject = withContext(Dispatchers.IO) {
+private suspend fun getJsonObject(\n    url: String,\n    userAgent: String = "StudioAndroid/0.1 (asset discovery)",\n): JsonObject = withContext(Dispatchers.IO) {
     val connection = URL(url).openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 12_000
         connection.readTimeout = 20_000
-        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (asset discovery)")
+        connection.setRequestProperty("User-Agent", userAgent)
         connection.setRequestProperty("Accept", "application/json")
         check(connection.responseCode in 200..299) { "Asset provider returned HTTP ${connection.responseCode}" }
         Json.parseToJsonElement(connection.inputStream.bufferedReader().use { it.readText() }).jsonObject
@@ -322,7 +322,7 @@ class PolyHavenProvider : AssetProvider {
         val types = listOf("hdris", "textures", "models")
         val results = mutableListOf<RemoteAssetResult>()
         for (type in types) {
-            val catalogue = getJsonObject("https://api.polyhaven.com/assets?type=$type")
+            val catalogue = getJsonObject("https://api.polyhaven.com/assets?type=$type", "StudioAndroid/0.1 (+https://github.com/Sarim4151/Studio; Poly Haven API)")
             val matches = catalogue.entries.mapNotNull { (id, raw) ->
                 val item = raw.jsonObject
                 val name = item["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -334,7 +334,7 @@ class PolyHavenProvider : AssetProvider {
             }.take(limit.coerceIn(1, 12))
 
             for ((id, item) in matches) {
-                val files = runCatching { getJsonObject("https://api.polyhaven.com/files/$id") }.getOrNull()
+                val files = runCatching { getJsonObject("https://api.polyhaven.com/files/$id", "StudioAndroid/0.1 (+https://github.com/Sarim4151/Studio; Poly Haven API)") }.getOrNull()
                     ?: continue
                 val file = selectBestPolyHavenFile(files, type) ?: continue
                 val authors = item["authors"]?.jsonObject?.keys?.joinToString(", ").orEmpty()
