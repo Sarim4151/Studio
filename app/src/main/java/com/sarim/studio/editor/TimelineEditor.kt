@@ -23,6 +23,11 @@ object TimelineEditor {
     fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(visible = visible) }
 
+    fun setPlaybackRate(scene: StudioScene, trackId: String, clipId: String, rate: Float): StudioScene {
+        require(rate.isFinite() && rate in 0.1f..8f) { "Playback rate must be between 0.1× and 8×" }
+        return updateClip(scene, trackId, clipId) { it.copy(playbackRate = rate) }
+    }
+
     fun setAudioMix(
         scene: StudioScene,
         trackId: String,
