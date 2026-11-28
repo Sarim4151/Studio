@@ -13,6 +13,9 @@ data class StudioProject(
     val framesPerSecond: Int = 24,
     val durationFrames: Int = 24 * 30,
     val scenes: List<StudioScene> = listOf(StudioScene(title = "Scene 1")),
+    // Optional, defaulted fields keep older .studio project files readable.
+    val continuityProfile: VideoContinuityProfile? = null,
+    val renderPlan: MasterRenderPlan? = null,
 )
 
 @Serializable
