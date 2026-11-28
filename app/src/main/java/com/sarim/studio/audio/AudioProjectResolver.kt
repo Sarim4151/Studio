@@ -26,28 +26,32 @@ object AudioProjectResolver {
             val layerVisibility = scene.layers.associate { it.id to it.visible }
             scene.tracks.filter { it.kind == TimelineTrackKind.AUDIO }.forEach { track ->
                 track.clips.forEach { clip ->
-                    val sourceUri = clip.sourceUri ?: return@forEach
-                    val source = sourceFiles[sourceUri] ?: run {
-                        val key = MessageDigest.getInstance("SHA-256")
-                            .digest(sourceUri.toByteArray(Charsets.UTF_8))
-                            .joinToString("") { "%02x".format(it) }
-                        val file = File(cacheRoot, "$key.pcm")
-                        AudioPcmFileStore.decodeToPcm16File(
-                            context, Uri.parse(sourceUri), file, targetSampleRate = sampleRate,
-                        ).also { sourceFiles[sourceUri] = it }
+                    val sourceUri = clip.sourceUri?.takeIf { it.isNotBlank() }
+                    if (sourceUri != null) {
+                        val source = sourceFiles[sourceUri] ?: run {
+                            val key = MessageDigest.getInstance("SHA-256")
+                                .digest(sourceUri.toByteArray(Charsets.UTF_8))
+                                .joinToString("") { "%02x".format(it) }
+                            val file = File(cacheRoot, "$key.pcm")
+                            AudioPcmFileStore.decodeToPcm16File(
+                                context, Uri.parse(sourceUri), file, targetSampleRate = sampleRate,
+                            ).also { sourceFiles[sourceUri] = it }
+                        }
+                        val sourceStartSample = (
+                            clip.sourceInFrame.toLong() * sampleRate / project.framesPerSecond.coerceAtLeast(1)
+                        ).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        val globalStart = sceneStartFrame.toLong() + clip.startFrame
+                        require(globalStart in 0..Int.MAX_VALUE.toLong())
+                        result += FileBackedAudioClip(
+                            startFrame = globalStart.toInt(),
+                            durationFrames = clip.durationFrames,
+                            sourceStartSample = sourceStartSample,
+                            source = source,
+                            settings = clip.audioMix,
+                            trackMuted = track.muted || !clip.visible || layerVisibility[clip.layerId] == false,
+                            playbackRate = clip.playbackRate,
+                        )
                     }
-                    val sourceStartSample = (
-                        clip.sourceInFrame.toLong() * sampleRate / project.framesPerSecond.coerceAtLeast(1)
-                    ).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    result += FileBackedAudioClip(
-                        startFrame = sceneStartFrame + clip.startFrame,
-                        durationFrames = clip.durationFrames,
-                        sourceStartSample = sourceStartSample,
-                        source = source,
-                        settings = clip.audioMix,
-                        trackMuted = track.muted || !clip.visible || layerVisibility[clip.layerId] == false,
-                        playbackRate = clip.playbackRate,
-                    )
                 }
             }
             sceneStartFrame += scene.durationFrames
