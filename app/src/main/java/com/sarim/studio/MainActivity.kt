@@ -68,6 +68,7 @@ import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
+import com.sarim.studio.media.TimelineMediaResolver
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -189,7 +190,7 @@ private fun ProjectEditor(
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
-    var previewVideoUri by remember { mutableStateOf<String?>(null) }
+    var previewVideoRequest by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -289,7 +290,7 @@ private fun ProjectEditor(
                         scenes = current.scenes.map { if (it.id == scene.id) updatedScene else it },
                         durationFrames = maxOf(current.durationFrames, clipFrames),
                     ))
-                    previewVideoUri = uri.toString()
+                    previewVideoRequest = uri.toString() to 0L
                     val dimensions = if (metadata.width != null && metadata.height != null) {
                         " · ${metadata.width}×${metadata.height}"
                     } else ""
@@ -520,6 +521,16 @@ private fun ProjectEditor(
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f),
                                                 color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                            if (clip.sourceUri != null && track.kind == TimelineTrackKind.VIDEO) {
+                                                OutlinedButton(onClick = {
+                                                    val resolved = TimelineMediaResolver.activeVideoClips(
+                                                        scene, safeFrame.toInt(), current.framesPerSecond,
+                                                    ).firstOrNull { it.clip.id == clip.id }
+                                                    val sourcePositionMs = resolved?.sourcePositionMs
+                                                        ?: (clip.sourceInFrame.toLong() * 1_000L / current.framesPerSecond.coerceAtLeast(1))
+                                                    previewVideoRequest = clip.sourceUri to sourcePositionMs
+                                                }) { Text("Preview") }
+                                            }
                                             OutlinedButton(onClick = {
                                                 editClip(scene.id, track.id, clip.id) { target ->
                                                     TimelineEditor.setClipVisible(target, track.id, clip.id, !clip.visible)
@@ -540,8 +551,12 @@ private fun ProjectEditor(
         }
     }
 
-    if (previewVideoUri != null) {
-        VideoPreviewDialog(uri = previewVideoUri!!, onDismiss = { previewVideoUri = null })
+    previewVideoRequest?.let { request ->
+        VideoPreviewDialog(
+            uri = request.first,
+            initialPositionMs = request.second,
+            onDismiss = { previewVideoRequest = null },
+        )
     }
 
     if (showDirector) {
