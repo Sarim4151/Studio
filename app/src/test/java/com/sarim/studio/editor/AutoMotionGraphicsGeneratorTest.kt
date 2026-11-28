@@ -57,6 +57,17 @@ class AutoMotionGraphicsGeneratorTest {
         assertFalse(generatedText.contains("confirmed separate universes"))
     }
 
+    @Test fun longUnbrokenWordsAreWrappedWithoutExceedingTextLineLimit() {
+        val longWord = "x".repeat(180)
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Long topic", listOf(longWord), durationSeconds = 30),
+        )
+        val textLines = generated.scenes.flatMap { it.graphics }
+            .filter { it.kind == GraphicElementKind.TEXT }.map { it.text }
+        assertTrue(textLines.all { it.length <= 26 })
+    }
+
     @Test fun generatedProjectAndStoryboardSurviveProjectSerialization() {
         val generated = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
