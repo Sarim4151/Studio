@@ -170,9 +170,25 @@ object AutoMotionGraphicsGenerator {
         val images = assets.filter { it.type == com.sarim.studio.model.AssetType.IMAGE && it.relativePath.isNotBlank() }
         if (images.isEmpty()) return project
         val scenes = project.scenes.mapIndexed { index, scene ->
-            val useImage = index == 0 || index == project.scenes.lastIndex || index % 3 == 1
+            // Choose an image using the actual visual text in this scene, not a round-robin
+            // assignment that can place unrelated artwork into an explanation.
+            val visibleText = scene.graphics
+                .filter { it.kind == GraphicElementKind.TEXT && it.visible }
+                .map { it.text }
+            val sceneTerms = motionTokens((listOf(scene.title) + visibleText).joinToString(" "))
+            // The second text element is the scene's main headline (the first is its small section label).
+            // Give it extra weight so a topic footer cannot outweigh the actual scene subject.
+            val headlineTerms = motionTokens(visibleText.getOrNull(1).orEmpty())
+            val ranked = images.map { asset ->
+                val assetTerms = motionTokens(asset.title)
+                val score = sceneTerms.count { it in assetTerms } +
+                    3 * headlineTerms.count { it in assetTerms }
+                asset to score
+            }.filter { it.second > 0 }.sortedByDescending { it.second }
+            val useImage = (index == 0 || index == project.scenes.lastIndex || index % 3 == 1) &&
+                ranked.isNotEmpty()
             if (!useImage) scene else {
-                val asset = images[(index / 3).coerceAtMost(images.lastIndex) % images.size]
+                val asset = ranked.first().first
                 val layer = StudioLayer(name = asset.title.take(36).ifBlank { "Reference image" }, kind = LayerKind.IMAGE)
                 val image = SceneImage(
                     assetId = asset.id,
@@ -202,6 +218,9 @@ object AutoMotionGraphicsGenerator {
         }
         return project.copy(scenes = scenes)
     }
+
+    private fun motionTokens(value: String): Set<String> =
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
 
     private fun createScene(
         index: Int,
