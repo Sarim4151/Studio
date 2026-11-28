@@ -37,6 +37,19 @@ class VideoExportValidatorTest {
         }
     }
 
+    @Test fun segmentedPreflightAllowsSourcedAudioButStillRejectsOtherClipTypes() {
+        val audio = StudioScene(
+            title = "Audio",
+            tracks = listOf(TimelineTrack(
+                name = "Narration", kind = TimelineTrackKind.AUDIO,
+                clips = listOf(TimelineClip(layerId = "audio", durationFrames = 24, sourceUri = "content://audio")),
+            )),
+        )
+        val project = StudioProject(title = "With audio", scenes = listOf(audio))
+        assertFalse(VideoExportValidator.inspect(project).canExport)
+        assertTrue(VideoExportValidator.inspect(project, allowAudioTracks = true).canExport)
+    }
+
     @Test fun rejectsOddAndOversizedDimensions() {
         assertFalse(VideoExportValidator.inspect(StudioProject(title = "Odd", width = 1279, height = 720)).canExport)
         assertFalse(VideoExportValidator.inspect(StudioProject(title = "4K", width = 3840, height = 2160)).canExport)
