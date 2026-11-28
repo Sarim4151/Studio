@@ -150,9 +150,10 @@ object SegmentedRenderCoordinator {
             runCatching { audioFile.delete() }
             try {
                 val video = Mp4SegmentStitcher.stitch(context, inputs, Uri.fromFile(videoFile))
-                val audioClips = AudioProjectResolver.prepare(context, project, sampleRate = 48_000)
+                val audioSampleRate = project.continuityProfile?.audioSampleRate ?: 48_000
+                val audioClips = AudioProjectResolver.prepare(context, project, sampleRate = audioSampleRate)
                 AacAudioExporter.export(
-                    context, audioClips, sampleRate = 48_000,
+                    context, audioClips, sampleRate = audioSampleRate,
                     framesPerSecond = project.framesPerSecond,
                     totalFrames = preflight.totalFrames,
                     outputFile = audioFile,
