@@ -1,6 +1,10 @@
 package com.sarim.studio.media
 
 import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.StudioLayer
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
@@ -35,6 +39,20 @@ class VideoExportValidatorTest {
             val project = StudioProject(title = "Unsupported", scenes = listOf(scene))
             assertFalse(VideoExportValidator.inspect(project).canExport)
         }
+    }
+
+    @Test fun acceptsGeneratedProceduralVectorTrackClips() {
+        val layer = StudioLayer(id = "graphics", name = "Auto Motion Graphics", kind = LayerKind.VECTOR)
+        val scene = StudioScene(
+            title = "Generated",
+            layers = listOf(layer),
+            graphics = listOf(GraphicElement(kind = GraphicElementKind.RECTANGLE)),
+            tracks = listOf(TimelineTrack(
+                name = "Graphics", kind = TimelineTrackKind.VECTOR,
+                clips = listOf(TimelineClip(layerId = layer.id, durationFrames = 24)),
+            )),
+        )
+        assertTrue(VideoExportValidator.inspect(StudioProject(title = "Generated", scenes = listOf(scene))).canExport)
     }
 
     @Test fun segmentedPreflightAllowsSourcedAudioButStillRejectsOtherClipTypes() {
