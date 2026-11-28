@@ -9,6 +9,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - Generates a title/opening scene, paced chapter scenes, and a closing takeaway scene.
 - Converts each supplied key point into an animated typography-led visual card.
 - Uses four palettes: Midnight, Neon, Editorial, and Science.
+- Optionally searches Openverse, Art Institute of Chicago, The Met and Cleveland Museum of Art for relevant CC0 images, imports selected results with provenance, and places them as animated image layers.
 - Varies six composition patterns: focal rings, idea cards, node sequences, layered blocks, side-by-side comparisons and timelines.
 - Adds animated chapter progress indicators, shapes, connected lines, and accent blocks.
 - Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
@@ -19,9 +20,9 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 
 ## Accuracy and limitations
 
-The template generator only uses the topic and key points supplied by the user. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
+The template generator only uses the topic and key points supplied by the user. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". Online image search is optional and accepts only explicit CC0 results; if no relevant result is found, procedural graphics remain as the fallback. It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
 
-This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Research-backed script generation, citation review, TTS narration, automatic asset selection, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
+This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Research-backed script generation, citation review, TTS narration, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
 
 ## Device strategy
 
