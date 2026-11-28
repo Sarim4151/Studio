@@ -1,6 +1,8 @@
 package com.sarim.studio.editor
 
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.AssetRecord
+import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.TimelineTrackKind
 import kotlinx.serialization.json.Json
@@ -55,6 +57,25 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(generatedText.contains("Many-Worlds Interpretation"))
         assertTrue(generatedText.contains("The central question") || generatedText.contains("The main idea"))
         assertFalse(generatedText.contains("confirmed separate universes"))
+    }
+
+    @Test fun attachesImportedImagesAsEditableProvenanceLinkedLayers() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Nebulae", durationSeconds = 30),
+        )
+        val asset = AssetRecord(
+            id = "asset-nebula", title = "Nebula image", type = AssetType.IMAGE,
+            mimeType = "image/jpeg", relativePath = "originals/nebula.jpg",
+            byteSize = 1024, sha256 = "a".repeat(64), provider = "Cleveland Museum of Art",
+            licenseId = "CC0-1.0",
+        )
+        val attached = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(asset))
+        val placements = attached.scenes.flatMap { it.images }
+        assertTrue(placements.isNotEmpty())
+        assertTrue(placements.all { it.assetId == asset.id && it.textureRelativePath == asset.relativePath })
+        assertTrue(attached.scenes.any { scene -> scene.tracks.any { it.kind == com.sarim.studio.model.TimelineTrackKind.IMAGE } })
+        assertEquals(generated.durationFrames, attached.durationFrames)
     }
 
     @Test fun supportsDistinctAutomaticVideoFormats() {
