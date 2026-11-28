@@ -154,7 +154,14 @@ object SegmentedRenderCoordinator {
                     framesPerSecond = project.framesPerSecond,
                     totalFrames = preflight.totalFrames,
                     outputFile = audioFile,
-                )
+                ) { completed, total ->
+                    onProgress(
+                        manifest.segments.size - 1,
+                        manifest.segments.size,
+                        completed,
+                        total,
+                    )
+                }
                 val finalUri = Mp4AudioMuxer.mux(
                     context, videoFile, audioFile, finalOutputUri,
                 )
