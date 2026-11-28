@@ -756,6 +756,23 @@ private fun ProjectEditor(
                             }
                         }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { showBoneRoleMenu = true }) {
+                            Text("Role · ${selectedBone.role.name.replace('_', ' ')}")
+                        }
+                        DropdownMenu(expanded = showBoneRoleMenu, onDismissRequest = { showBoneRoleMenu = false }) {
+                            RigBoneRole.values().forEach { role ->
+                                DropdownMenuItem(
+                                    text = { Text(role.name.replace('_', ' ')) },
+                                    onClick = {
+                                        editSelectedBone { it.copy(role = role) }
+                                        showBoneRoleMenu = false
+                                    },
+                                )
+                            }
+                        }
+                        Text("Motion presets use this tag", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    }
                     Text(
                         "${selectedBone.name} · ${"%.1f".format(boneRotationDraft)}°",
                         color = Color(0xFFB8A6FF),
