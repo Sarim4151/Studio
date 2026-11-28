@@ -46,6 +46,7 @@ class StudioProjectTest {
         assertTrue(scene.graphics.isEmpty())
         assertTrue(scene.particleEmitters.isEmpty())
         assertTrue(scene.characterRigs.isEmpty())
+        assertTrue(scene.drawingTracks.isEmpty())
     }
 
     @Test
@@ -70,6 +71,22 @@ class StudioProjectTest {
         val restored = format.decodeFromString<StudioProject>(
             format.encodeToString(StudioProject.serializer(), project))
         assertEquals(rig, restored.scenes.single().characterRigs.single())
+    }
+
+    @Test
+    fun frameDrawingTracksPersistInsideScene() {
+        val stroke = DrawingStroke(points = listOf(DrawingPoint(0.1f, 0.2f), DrawingPoint(0.4f, 0.5f)))
+        val track = FrameDrawingTrack(
+            styleId = "ink-anime",
+            identityReferenceAssetIds = listOf("character-reference"),
+            frames = listOf(DrawingFrame(frame = 0, exposureFrames = 6, strokes = listOf(stroke))),
+        )
+        val project = StudioProject(title = "Frame animation",
+            scenes = listOf(StudioScene(title = "Drawings", drawingTracks = listOf(track))))
+        val format = Json { encodeDefaults = true }
+        val restored = format.decodeFromString<StudioProject>(
+            format.encodeToString(StudioProject.serializer(), project))
+        assertEquals(track, restored.scenes.single().drawingTracks.single())
     }
 
     @Test
