@@ -602,7 +602,7 @@ private fun ProjectEditor(
         .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
     val previewPosition = current.scenes.takeIf { it.isNotEmpty() }
-        ?.let { SceneFrameResolver.resolve(it, safeFrame.toInt()) }
+        ?.let { scenes -> runCatching { SceneFrameResolver.resolve(scenes, safeFrame.toInt()) }.getOrNull() }
     val previewScene = previewPosition?.scene ?: firstScene
     val previewFrame = previewPosition?.localFrame?.toFloat() ?: safeFrame
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
