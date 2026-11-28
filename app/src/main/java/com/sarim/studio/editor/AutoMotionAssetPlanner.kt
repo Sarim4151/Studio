@@ -78,7 +78,7 @@ object AutoMotionAssetPlanner {
     }
 
     private fun isExplicitCc0(license: String): Boolean {
-        val normalized = license.lowercase().replace(" ", "").replace("_", "-")
+        val normalized = license.lowercase().trim().replace(Regex("\\s+"), "-").replace("_", "-")
         return normalized == "cc0" || normalized == "cc0-1.0" ||
             normalized.contains("creativecommons.org/publicdomain/zero")
     }
