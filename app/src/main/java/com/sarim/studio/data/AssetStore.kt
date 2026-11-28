@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.system.Os
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import kotlinx.coroutines.Dispatchers
@@ -100,17 +101,13 @@ class AssetStore(context: Context) {
 
     private fun readIndex(): List<AssetRecord> {
         if (!indexFile.exists()) return emptyList()
-        return runCatching {
-            json.decodeFromString(ListSerializer(AssetRecord.serializer()), indexFile.readText())
-        }.getOrDefault(emptyList())
+        return json.decodeFromString(ListSerializer(AssetRecord.serializer()), indexFile.readText())
     }
 
     private fun writeIndex(records: List<AssetRecord>) {
         val temporary = File(root, "assets.json.tmp")
         temporary.writeText(json.encodeToString(ListSerializer(AssetRecord.serializer()), records))
-        check(temporary.renameTo(indexFile) || (indexFile.delete() && temporary.renameTo(indexFile))) {
-            "Could not save asset catalogue"
-        }
+        Os.rename(temporary.absolutePath, indexFile.absolutePath)
     }
 
     private fun safeExtension(name: String, mime: String): String {
