@@ -1,0 +1,222 @@
+package com.sarim.studio.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.render.ProceduralGraphicRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+
+data class VideoExportResult(
+    val uri: Uri,
+    val width: Int,
+    val height: Int,
+    val frames: Int,
+    val framesPerSecond: Int,
+    val mimeType: String = "video/mp4",
+)
+
+/**
+ * Sequential CPU-rendered H.264 export for the procedural scene renderer.
+ * Frames are generated, converted and submitted one at a time; no video-length bitmap/PCM arrays exist.
+ */
+object Mp4VideoExporter {
+    private const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
+    private const val MAX_BITRATE = 16_000_000
+
+    suspend fun export(
+        context: Context,
+        project: StudioProject,
+        outputUri: Uri,
+        onProgress: (completedFrames: Int, totalFrames: Int) -> Unit = { _, _ -> },
+    ): VideoExportResult = withContext(Dispatchers.IO) {
+        val preflight = VideoExportValidator.inspect(project)
+        require(preflight.canExport) { preflight.errors.joinToString("\n") }
+        val width = project.width
+        val height = project.height
+        val fps = project.framesPerSecond
+        val totalFrames = preflight.totalFrames
+        val (codecInfo, colorFormat, yuvLayout) = findEncoder()
+        val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
+            val bitrate = (width.toLong() * height * fps / 5L).coerceIn(1_000_000L, MAX_BITRATE.toLong()).toInt()
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        }
+
+        val descriptor = context.contentResolver.openFileDescriptor(outputUri, "w")
+            ?: error("Could not open the selected output document")
+        var encoder: MediaCodec? = null
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        var muxerTrack = -1
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(width * height)
+        val yuv = ByteArray(width * height * 3 / 2)
+        val canvas = Canvas(bitmap)
+        val renderer = ProceduralGraphicRenderer(context.filesDir.resolve("assets"))
+        try {
+            val activeEncoder = MediaCodec.createByCodecName(codecInfo.name)
+            encoder = activeEncoder
+            activeEncoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            activeEncoder.start()
+            val activeMuxer = MediaMuxer(descriptor.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = activeMuxer
+            val bufferInfo = MediaCodec.BufferInfo()
+            var outputEnded = false
+            var lastOutputProgressNs = System.nanoTime()
+
+            fun drain(endOfStream: Boolean): Boolean {
+                var sawEnd = false
+                while (true) {
+                    val outputIndex = activeEncoder.dequeueOutputBuffer(
+                        bufferInfo, if (endOfStream) 10_000 else 0,
+                    )
+                    when {
+                        outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                            if (!endOfStream) return sawEnd
+                            if (System.nanoTime() - lastOutputProgressNs > 30_000_000_000L) {
+                                error("Video encoder stalled while finalizing")
+                            }
+                            return sawEnd
+                        }
+                        outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            check(!muxerStarted) { "Encoder changed output format more than once" }
+                            muxerTrack = activeMuxer.addTrack(activeEncoder.outputFormat)
+                            activeMuxer.start()
+                            muxerStarted = true
+                            lastOutputProgressNs = System.nanoTime()
+                        }
+                        outputIndex >= 0 -> {
+                            val encoded = activeEncoder.getOutputBuffer(outputIndex)
+                            if (encoded != null && bufferInfo.size > 0 &&
+                                bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                            ) {
+                                check(muxerStarted) { "Encoder produced a sample before its output format" }
+                                val sample = encoded.duplicate()
+                                sample.position(bufferInfo.offset)
+                                sample.limit(bufferInfo.offset + bufferInfo.size)
+                                activeMuxer.writeSampleData(muxerTrack, sample, bufferInfo)
+                                lastOutputProgressNs = System.nanoTime()
+                            }
+                            if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) sawEnd = true
+                            activeEncoder.releaseOutputBuffer(outputIndex, false)
+                            if (sawEnd) return true
+                        }
+                    }
+                }
+            }
+
+            var sceneIndex = 0
+            var sceneStart = 0
+            var scene = project.scenes.first()
+            for (frameIndex in 0 until totalFrames) {
+                currentCoroutineContext().ensureActive()
+                while (sceneIndex < project.scenes.lastIndex &&
+                    frameIndex >= sceneStart + scene.durationFrames
+                ) {
+                    sceneStart += scene.durationFrames
+                    sceneIndex++
+                    scene = project.scenes[sceneIndex]
+                }
+                val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
+                bitmap.eraseColor(Color.BLACK)
+                renderer.render(
+                    canvas = canvas,
+                    elements = scene.graphics,
+                    width = width,
+                    height = height,
+                    timeSeconds = localFrame.toFloat() / fps,
+                    particleEmitters = scene.particleEmitters,
+                    characterRigs = scene.characterRigs,
+                    drawingTracks = scene.drawingTracks,
+                    camera = scene.camera,
+                    effects = scene.effects,
+                    frame = localFrame.toFloat(),
+                )
+                bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+                Yuv420Converter.convertInto(pixels, width, height, yuvLayout, yuv)
+
+                var inputIndex = activeEncoder.dequeueInputBuffer(10_000)
+                while (inputIndex < 0) {
+                    drain(false)
+                    currentCoroutineContext().ensureActive()
+                    inputIndex = activeEncoder.dequeueInputBuffer(10_000)
+                }
+                val input = activeEncoder.getInputBuffer(inputIndex)
+                    ?: error("Video encoder returned no input buffer")
+                input.clear()
+                require(input.remaining() >= yuv.size) { "Encoder input buffer is smaller than one YUV frame" }
+                input.put(yuv)
+                val presentationTimeUs = frameIndex.toLong() * 1_000_000L / fps
+                activeEncoder.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                drain(false)
+
+                if (frameIndex % fps.coerceAtLeast(1) == 0 || frameIndex == totalFrames - 1) {
+                    withContext(Dispatchers.Main) { onProgress(frameIndex + 1, totalFrames) }
+                }
+            }
+
+            var eosInput = activeEncoder.dequeueInputBuffer(10_000)
+            while (eosInput < 0) {
+                drain(false)
+                currentCoroutineContext().ensureActive()
+                eosInput = activeEncoder.dequeueInputBuffer(10_000)
+            }
+            activeEncoder.queueInputBuffer(
+                eosInput, 0, 0, totalFrames.toLong() * 1_000_000L / fps,
+                MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+            )
+            while (!outputEnded) {
+                currentCoroutineContext().ensureActive()
+                outputEnded = drain(true)
+            }
+            check(muxerStarted) { "Encoder did not produce an MP4 output track" }
+            VideoExportResult(outputUri, width, height, totalFrames, fps)
+        } finally {
+            runCatching { encoder?.stop() }
+            runCatching { encoder?.release() }
+            if (muxerStarted) runCatching { muxer?.stop() }
+            runCatching { muxer?.release() }
+            runCatching { bitmap.recycle() }
+            runCatching { descriptor.close() }
+        }
+    }
+
+    private data class EncoderChoice(
+        val info: MediaCodecInfo,
+        val colorFormat: Int,
+        val layout: Yuv420Converter.Layout,
+    )
+
+    private fun findEncoder(): EncoderChoice {
+        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        for (info in codecs) {
+            if (!info.isEncoder || info.supportedTypes.none { it.equals(MIME, ignoreCase = true) }) continue
+            val capabilities = runCatching { info.getCapabilitiesForType(MIME) }.getOrNull() ?: continue
+            val formats = capabilities.colorFormats.toSet()
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar in formats) {
+                return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
+                    Yuv420Converter.Layout.SEMI_PLANAR)
+            }
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar in formats) {
+                return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
+                    Yuv420Converter.Layout.PLANAR)
+            }
+        }
+        error("No H.264 encoder advertising planar or semi-planar YUV420 input is available on this device")
+    }
+}
