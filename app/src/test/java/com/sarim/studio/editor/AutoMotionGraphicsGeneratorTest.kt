@@ -21,6 +21,9 @@ class AutoMotionGraphicsGeneratorTest {
             ),
         )
         assertEquals("Ocean currents", result.title)
+        assertEquals("Ocean currents", result.directorPlan?.brief?.topic)
+        assertEquals(61, result.directorPlan?.brief?.targetDurationSeconds)
+        assertFalse(result.directorPlan?.brief?.factualResearchRequired ?: true)
         assertEquals(61 * 30, result.durationFrames)
         assertEquals(1280, result.width)
         assertEquals(720, result.height)
