@@ -185,6 +185,93 @@ class AssetStore(context: Context) {
     }
 
 
+
+    /** Downloads provider-licensed MP4 footage into the asset catalogue with provenance. */
+    suspend fun importRemoteVideoAsset(
+        asset: RemoteAssetResult,
+        maxBytes: Long = 80_000_000L,
+    ): AssetRecord = withContext(Dispatchers.IO) {
+        require(maxBytes in 5_000_000L..150_000_000L)
+        require(asset.assetType.equals("Video", ignoreCase = true))
+        require(asset.provider == "Pexels" || asset.provider == "Pixabay")
+        require(asset.licenseId == "PEXELS-CONTENT-LICENSE" || asset.licenseId == "PIXABAY-CONTENT-LICENSE")
+        require(asset.mimeType.equals("video/mp4", ignoreCase = true))
+        val remote = URL(asset.downloadUrl)
+        require(remote.protocol.equals("https", ignoreCase = true) && !remote.host.isNullOrBlank())
+        val connection = remote.openConnection() as HttpURLConnection
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 45_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (automatic motion graphics footage)")
+        connection.setRequestProperty("Accept", "video/mp4,application/octet-stream")
+        val temporary = File(originals, "${UUID.randomUUID()}.part")
+        try {
+            check(connection.responseCode in 200..299) { "Video provider returned HTTP ${connection.responseCode}" }
+            require(connection.url.protocol.equals("https", ignoreCase = true)) { "Video provider redirected to an insecure URL" }
+            val responseMime = connection.contentType?.substringBefore(';')?.trim().orEmpty()
+            require(responseMime.isBlank() || responseMime.startsWith("video/", ignoreCase = true) ||
+                responseMime.equals("application/octet-stream", ignoreCase = true)) {
+                "Video provider returned a non-video response"
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var byteCount = 0L
+            connection.inputStream.use { source ->
+                temporary.outputStream().buffered().use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        byteCount += count
+                        require(byteCount <= maxBytes) { "Video exceeds the automatic import size limit" }
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(byteCount > 1024L) { "Video provider returned an empty or invalid file" }
+            val header = ByteArray(12)
+            temporary.inputStream().use { it.read(header) }
+            require(header.size >= 12 && String(header, 4, 4, Charsets.US_ASCII) == "ftyp") {
+                "Downloaded footage is not a supported MP4 file"
+            }
+            val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+            mutex.withLock {
+                val existing = readIndex().firstOrNull { it.sha256 == checksum }
+                if (existing != null) {
+                    temporary.delete()
+                    return@withLock existing
+                }
+                val destinationName = "$checksum.mp4"
+                val destination = File(originals, destinationName)
+                if (destination.exists()) temporary.delete()
+                else check(temporary.renameTo(destination)) { "Could not store downloaded footage" }
+                val record = AssetRecord(
+                    id = UUID.randomUUID().toString(),
+                    title = asset.title,
+                    type = AssetType.VIDEO,
+                    mimeType = "video/mp4",
+                    relativePath = "originals/$destinationName",
+                    byteSize = byteCount,
+                    sha256 = checksum,
+                    sourceUrl = asset.sourcePageUrl,
+                    provider = asset.provider,
+                    creator = asset.creator,
+                    licenseId = asset.licenseId,
+                    licenseUrl = asset.licenseUrl,
+                    attribution = asset.attribution,
+                    restrictions = asset.restrictions,
+                )
+                writeIndex(readIndex() + record)
+                record
+            }
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** Returns an app-private file URI only for files indexed inside this asset store. */
     fun uriFor(record: AssetRecord): Uri {
         val rootPath = originals.canonicalPath + File.separator

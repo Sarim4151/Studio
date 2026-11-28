@@ -1990,18 +1990,45 @@ private fun ProjectEditor(
                                 brief, assetStore.list(),
                             )
                             var selectedAssets = localAssets
+                            var placedVideoCount = 0
                             if (includeOnlineAssets) {
-                                autoGenerationStatus = "Searching open-licence image libraries…"
+                                autoGenerationStatus = "Searching free image libraries…"
                                 val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
                                 selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(6)
                             }
                             if (selectedAssets.isNotEmpty()) {
                                 generated = AutoMotionGraphicsGenerator.attachAssets(generated, selectedAssets)
-                                assetCount = assetStore.list().size
-                                autoGenerationStatus = "Placed ${selectedAssets.size} relevant image assets"
-                            } else {
-                                autoGenerationStatus = "No matching images found · using procedural visuals"
                             }
+                            if (includeOnlineAssets) {
+                                autoGenerationStatus = "Searching free Pexels and Pixabay footage…"
+                                val downloadedVideos = AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore)
+                                val videoSources = downloadedVideos.mapNotNull { asset ->
+                                    try {
+                                        val uri = assetStore.uriFor(asset)
+                                        val metadata = readVideoSourceMetadata(context, uri)
+                                        AutoMotionVideoSource(
+                                            asset = asset,
+                                            sourceUri = uri.toString(),
+                                            durationMs = metadata.durationMs,
+                                            width = metadata.width,
+                                            height = metadata.height,
+                                            rotationDegrees = metadata.rotationDegrees,
+                                        )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                                generated = AutoMotionVideoAttachment.attach(generated, videoSources)
+                                placedVideoCount = generated.scenes.sumOf { scene ->
+                                    scene.tracks.filter { it.kind == TimelineTrackKind.VIDEO }
+                                        .sumOf { track -> track.clips.count { it.sourceUri != null } }
+                                }
+                            }
+                            assetCount = assetStore.list().size
+                            autoGenerationStatus = "Placed ${selectedAssets.size} images and ${placedVideoCount} footage clips"
+
                             var generatedNarrationCount = 0
                             var narrationWarning: String? = null
                             if (includeNarration) {

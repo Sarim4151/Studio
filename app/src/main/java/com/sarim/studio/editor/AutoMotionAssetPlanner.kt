@@ -80,6 +80,55 @@ object AutoMotionAssetPlanner {
         }
     }
 
+
+    /** Searches only the official Pexels/Pixabay footage endpoints and imports free-licence MP4s. */
+    suspend fun discoverAndImportVideos(
+        brief: AutoMotionBrief,
+        assetStore: AssetStore,
+        maxAssets: Int = 6,
+    ): List<AssetRecord> = coroutineScope {
+        require(maxAssets in 1..6)
+        val providers = AssetProviderCatalog.providers.filter {
+            it.providerName in setOf("Pexels", "Pixabay") && it.isConfigured
+        }
+        val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
+            .map(String::trim).filter(String::isNotEmpty).distinct()
+        val candidates = providers.flatMap { provider ->
+            queries.map { query ->
+                async {
+                    try {
+                        provider.search(query, limit = 4)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }
+        }.awaitAll().flatten()
+            .filter { asset ->
+                asset.assetType.equals("Video", ignoreCase = true) &&
+                    asset.mimeType.equals("video/mp4", ignoreCase = true) &&
+                    asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                    asset.provider in setOf("Pexels", "Pixabay") &&
+                    isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+            }
+            .distinctBy { it.downloadUrl }
+            .map { asset -> asset to relevance(asset.title, brief) }
+            .filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }
+            .take(maxAssets)
+        candidates.mapNotNull { (asset, _) ->
+            try {
+                assetStore.importRemoteVideoAsset(asset)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     /**
      * Automatic placement accepts only licences that permit reuse and adaptation.
      * NC and ND variants are deliberately excluded; BY/BY-SA attribution is retained
