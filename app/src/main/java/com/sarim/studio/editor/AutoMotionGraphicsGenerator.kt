@@ -118,7 +118,7 @@ object AutoMotionGraphicsGenerator {
             visualDirection = "${brief.preset.name.lowercase().replace('_', ' ')} · ${brief.style.name.lowercase()} motion graphics",
             factualResearchRequired = false,
         )
-        val storyboard = scenes.map { scene ->
+        val storyboard = scenes.mapIndexed { sceneIndex, scene ->
             StoryboardScene(
                 title = scene.title,
                 purpose = "Animated visual beat for ${brief.topic.trim()}",
@@ -128,7 +128,7 @@ object AutoMotionGraphicsGenerator {
                         visualElements = listOf("Kinetic typography", "Procedural vector shapes", "Ambient particles"),
                         cameraDirection = "Slow push-in with gentle lateral drift",
                         durationSeconds = scene.durationFrames.toFloat() / fps,
-                        transitionToNext = if (scene == scenes.last()) "End" else "Fade through black",
+                        transitionToNext = if (sceneIndex == scenes.lastIndex) "End" else "Fade through black",
                     ),
                 ),
             )
