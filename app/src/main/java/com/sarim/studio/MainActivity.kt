@@ -260,6 +260,7 @@ private fun ProjectEditor(
     var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
+    var showNarrationDraft by remember(project.id) { mutableStateOf(false) }
     var isPlaying by remember(project.id) { mutableStateOf(false) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
@@ -893,6 +894,14 @@ private fun ProjectEditor(
             showAutoGenerator = true
         }, modifier = Modifier.fillMaxWidth()) {
             Text("✦  Auto-generate Motion Graphics Video")
+        }
+        if (current.directorPlan?.script != null) {
+            OutlinedButton(
+                onClick = { showNarrationDraft = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Read narration draft · not fact-checked")
+            }
         }
         Text("SCENE SEQUENCE", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1755,6 +1764,45 @@ private fun ProjectEditor(
 
     if (showPluginBrowser) {
         PluginBrowserDialog(onDismiss = { showPluginBrowser = false })
+    }
+
+    if (showNarrationDraft) {
+        val script = current.directorPlan?.script
+        AlertDialog(
+            onDismissRequest = { showNarrationDraft = false },
+            title = { Text("Narration draft") },
+            text = {
+                Column(Modifier.fillMaxWidth().height(360.dp)) {
+                    Text(
+                        "NOT FACT-CHECKED · ${script?.estimatedDurationSeconds ?: 0}s target",
+                        color = Color(0xFFFFC66D),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(script?.narration.orEmpty(), key = { it.id }) { beat ->
+                            Column {
+                                Text(
+                                    "SCENE · ${"%.1f".format(beat.estimatedStartSeconds)}s",
+                                    color = Color(0xFF8FC8FF),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                Text(beat.narrationText)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Research required: verify claims and add sources before publishing.",
+                        color = Color(0xFFFFC66D),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNarrationDraft = false }) { Text("Close") }
+            },
+        )
     }
 
     if (showAutoGenerator) {
