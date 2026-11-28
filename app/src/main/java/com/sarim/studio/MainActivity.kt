@@ -1580,6 +1580,11 @@ private fun FrameDrawingDialog(
                             }
                         }
                     }
+                    val onion = FrameDrawingEditor.sample(track, frameIndex)
+                    if (track.onionSkinEnabled) {
+                        onion.previous?.strokes?.forEach { drawStroke(it.points, it.colorArgb, it.width, 0.16f) }
+                        onion.next?.strokes?.forEach { drawStroke(it.points, it.colorArgb, it.width, 0.22f) }
+                    }
                     strokes.forEach { drawStroke(it.points, it.colorArgb, it.width, it.opacity) }
                     drawStroke(activePoints, colourArgb, brushWidth)
                 }
