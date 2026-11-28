@@ -31,7 +31,28 @@ data class TimelineClip(
     val sourceHeight: Int? = null,
     val sourceRotationDegrees: Int? = null,
     val keyframes: List<TimelineKeyframe> = emptyList(),
+    val audioMix: AudioClipMixSettings = AudioClipMixSettings(),
 )
+
+
+@Serializable
+data class AudioClipMixSettings(
+    val volume: Float = 1f,
+    val pan: Float = 0f,
+    val fadeInFrames: Int = 0,
+    val fadeOutFrames: Int = 0,
+    val muted: Boolean = false,
+    val targetLufs: Float? = null,
+    val duckingGroup: String? = null,
+) {
+    init {
+        require(volume.isFinite() && volume in 0f..2f)
+        require(pan.isFinite() && pan in -1f..1f)
+        require(fadeInFrames in 0..60000 && fadeOutFrames in 0..60000)
+        require(targetLufs == null || (targetLufs.isFinite() && targetLufs in -40f..-5f))
+        require(duckingGroup == null || duckingGroup.length <= 64)
+    }
+}
 
 @Serializable
 data class TimelineKeyframe(
