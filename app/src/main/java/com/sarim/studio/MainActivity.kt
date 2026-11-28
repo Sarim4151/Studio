@@ -114,6 +114,7 @@ import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.CharacterRigSampler
 import com.sarim.studio.render.CameraSampler
 import com.sarim.studio.render.CameraPose
+import com.sarim.studio.render.SceneFrameResolver
 import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
@@ -600,17 +601,10 @@ private fun ProjectEditor(
     val maxFrame = (current.scenes.sumOf { it.durationFrames.toLong() }
         .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
-    var previewSceneStartFrame = 0
-    var previewScene = firstScene
-    for (scene in current.scenes) {
-        if (safeFrame < previewSceneStartFrame + scene.durationFrames) {
-            previewScene = scene
-            break
-        }
-        previewSceneStartFrame += scene.durationFrames
-    }
-    val previewFrame = (safeFrame - previewSceneStartFrame)
-        .coerceIn(0f, ((previewScene?.durationFrames ?: 1) - 1).coerceAtLeast(0).toFloat())
+    val previewPosition = current.scenes.takeIf { it.isNotEmpty() }
+        ?.let { SceneFrameResolver.resolve(it, safeFrame.toInt()) }
+    val previewScene = previewPosition?.scene ?: firstScene
+    val previewFrame = previewPosition?.localFrame?.toFloat() ?: safeFrame
     val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
         ?: firstScene?.drawingTracks?.firstOrNull()
     val sceneCamera = firstScene?.camera ?: SceneCamera()
