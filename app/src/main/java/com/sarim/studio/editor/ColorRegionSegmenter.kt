@@ -140,8 +140,8 @@ object ColorRegionSegmenter {
         }
         require(best.size >= 3) { "Could not close the selected boundary; use manual tracing" }
 
-        var simplified = simplifyClosed(best, 1.25)
-        var epsilon = 1.25
+        var epsilon = maxOf(0.5, minOf(width, height) / 512.0 * 1.25)
+        var simplified = simplifyClosed(best, epsilon)
         while (simplified.size > 500 && epsilon < 24.0) {
             epsilon *= 1.5
             simplified = simplifyClosed(best, epsilon)
