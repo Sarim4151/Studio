@@ -27,13 +27,13 @@ data class StudioScene(
     val durationFrames: Int = 120,
     val layers: List<StudioLayer> = emptyList(),
     val graphics: List<GraphicElement> = emptyList(),
-    val images: List<SceneImage> = emptyList(),
     val particleEmitters: List<ParticleEmitter> = emptyList(),
     val characterRigs: List<CharacterRig> = emptyList(),
     val tracks: List<TimelineTrack> = emptyList(),
     val drawingTracks: List<FrameDrawingTrack> = emptyList(),
     val camera: SceneCamera = SceneCamera(),
     val effects: List<SceneEffect> = emptyList(),
+    val images: List<SceneImage> = emptyList(),
 )
 
 @Serializable
