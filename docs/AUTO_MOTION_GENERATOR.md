@@ -9,7 +9,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 1. Enter a topic and optional key points; choose Explainer, Social Promo, Infographic or Kinetic Type and a palette.
 2. For an Infographic, optionally enter up to eight `label,value` rows for animated bars.
 3. Reuse relevant local CC0 images and optionally search online CC0 catalogues.
-4. Generate the scene sequence and storyboard; the editor opens at the first scene and lets you scrub or jump between scenes.
+4. Generate the scene sequence, a draft narration script and linked storyboard; the editor opens at the first scene and lets you scrub or jump between scenes.
 5. Adjust generated image-layer position, size, opacity and visibility.
 6. Optionally open the MP4 save picker automatically. Projects over five minutes use resumable segmented rendering.
 
@@ -30,7 +30,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 
 ## Accuracy and limitations
 
-The template generator only uses the topic and key points supplied by the user. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". Online image search is optional and accepts only explicit CC0 results; if no relevant result is found, procedural graphics remain as the fallback. It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
+The template generator only uses the topic and key points supplied by the user. It creates a clearly marked, unreviewed narration draft from those inputs and marks factual research as required; it does not claim the draft is researched or fact-checked. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". Online image search is optional and accepts only explicit CC0 results; if no relevant result is found, procedural graphics remain as the fallback. It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
 
 This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Its motion choreography currently uses staggered procedural accent elements rather than a full beat-synchronized motion-design engine. Research-backed script generation, citation review, TTS narration, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
 

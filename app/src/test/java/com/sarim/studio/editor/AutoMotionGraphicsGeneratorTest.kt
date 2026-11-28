@@ -217,6 +217,28 @@ class AutoMotionGraphicsGeneratorTest {
         })
     }
 
+    @Test fun createsResearchFlaggedNarrationDraftAndLinksItToStoryboard() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(
+                topic = "Many-Worlds Interpretation",
+                keyPoints = listOf("The wave function does not collapse in the Everett interpretation"),
+                durationSeconds = 60,
+            ),
+        )
+        val plan = requireNotNull(generated.directorPlan)
+        val script = requireNotNull(plan.script)
+        assertEquals(60, script.estimatedDurationSeconds)
+        assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
+        assertTrue(plan.brief.factualResearchRequired)
+        assertTrue(script.researchNotes.isNotEmpty())
+        assertTrue(script.narration.any { it.narrationText.contains("wave function does not collapse") })
+        assertEquals(generated.scenes.size, script.narration.size)
+        val beatIds = script.narration.map { it.id }.toSet()
+        assertTrue(plan.storyboard.all { scene -> scene.narrationBeatIds.size == 1 && scene.narrationBeatIds.single() in beatIds })
+        assertTrue(com.sarim.studio.ai.DirectorPlanReview.validate(plan).isEmpty())
+    }
+
     @Test fun rejectsInvalidBriefs() {
         assertTrue(runCatching { AutoMotionBrief(" ", durationSeconds = 20) }.isFailure)
         assertTrue(runCatching { AutoMotionBrief("Topic", durationSeconds = 10) }.isFailure)

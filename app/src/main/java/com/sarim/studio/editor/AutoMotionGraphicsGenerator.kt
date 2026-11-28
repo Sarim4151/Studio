@@ -126,12 +126,16 @@ object AutoMotionGraphicsGenerator {
             topic = brief.topic.trim(),
             targetDurationSeconds = brief.durationSeconds,
             visualDirection = "${brief.preset.name.lowercase().replace('_', ' ')} · ${brief.style.name.lowercase()} motion graphics",
-            factualResearchRequired = false,
+            factualResearchRequired = true,
         )
+        val script = AutoMotionScriptComposer.compose(brief, scenes, fps)
+        val beatBySceneId = script.narration.associateBy { it.sceneId }
+
         val storyboard = scenes.mapIndexed { sceneIndex, scene ->
             StoryboardScene(
                 title = scene.title,
                 purpose = "Animated visual beat for ${brief.topic.trim()}",
+                narrationBeatIds = listOfNotNull(beatBySceneId[scene.id]?.id),
                 shots = listOf(
                     StoryboardShot(
                         description = "Animated typography, vector composition and subtle motion accents",
@@ -146,7 +150,7 @@ object AutoMotionGraphicsGenerator {
         }
         val savedPlan = (project.directorPlan ?: DirectorPlan(brief = savedBrief)).copy(
             brief = savedBrief,
-            script = null,
+            script = script,
             storyboard = storyboard,
             actions = emptyList(),
         )
