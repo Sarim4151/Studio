@@ -174,6 +174,11 @@ object AutoMotionGraphicsGenerator {
         text(if (opening) "A visual exploration" else if (closing) "Remember the question. Keep exploring." else topic,
             0.105f, 0.70f, 0.021f, palette.muted, 0.8f)
         shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
+        shape(GraphicElementKind.LINE, 0.105f, 0.91f, 0.78f, 0f, palette.muted, delay = 0.1f, seconds = 0.01f, filled = false)
+        shape(GraphicElementKind.LINE, 0.105f, 0.91f, 0.78f * (index + 1).toFloat() / total, 0f,
+            palette.accent, delay = 0.6f, seconds = 0.9f, filled = false)
+        text("${(index + 1).toString().padStart(2, '0')} / ${total.toString().padStart(2, '0')}",
+            0.79f, 0.86f, 0.014f, palette.muted, 0.65f)
         // A distinct layout rhythm keeps generated chapters from feeling like repeated title cards.
         when (index % 4) {
             1 -> {
