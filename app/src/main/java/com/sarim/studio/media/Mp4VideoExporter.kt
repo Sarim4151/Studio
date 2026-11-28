@@ -47,7 +47,10 @@ object Mp4VideoExporter {
         val height = project.height
         val fps = project.framesPerSecond
         val totalFrames = preflight.totalFrames
-        val (codecInfo, colorFormat, yuvLayout) = findEncoder()
+        val choice = findEncoder()
+        val codecInfo = choice.info
+        val colorFormat = choice.colorFormat
+        val yuvLayout = choice.layout
         val format = MediaFormat.createVideoFormat(MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat)
             val bitrate = (width.toLong() * height * fps / 5L).coerceIn(1_000_000L, MAX_BITRATE.toLong()).toInt()
@@ -162,11 +165,22 @@ object Mp4VideoExporter {
                 }
                 val input = activeEncoder.getInputBuffer(inputIndex)
                     ?: error("Video encoder returned no input buffer")
-                input.clear()
-                require(input.remaining() >= yuv.size) { "Encoder input buffer is smaller than one YUV frame" }
-                input.put(yuv)
                 val presentationTimeUs = frameIndex.toLong() * 1_000_000L / fps
-                activeEncoder.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                if (choice.flexibleImageInput) {
+                    val inputImage = activeEncoder.getInputImage(inputIndex)
+                        ?: error("Flexible YUV420 encoder did not expose an input Image")
+                    try {
+                        Yuv420Converter.writePlanarToImage(yuv, width, height, inputImage)
+                    } finally {
+                        inputImage.close()
+                    }
+                    activeEncoder.queueInputBuffer(inputIndex, 0, 0, presentationTimeUs, 0)
+                } else {
+                    input.clear()
+                    require(input.remaining() >= yuv.size) { "Encoder input buffer is smaller than one YUV frame" }
+                    input.put(yuv)
+                    activeEncoder.queueInputBuffer(inputIndex, 0, yuv.size, presentationTimeUs, 0)
+                }
                 drain(false)
 
                 if (frameIndex % fps.coerceAtLeast(1) == 0 || frameIndex == totalFrames - 1) {
@@ -204,6 +218,7 @@ object Mp4VideoExporter {
         val info: MediaCodecInfo,
         val colorFormat: Int,
         val layout: Yuv420Converter.Layout,
+        val flexibleImageInput: Boolean = false,
     )
 
     private fun findEncoder(): EncoderChoice {
@@ -220,7 +235,11 @@ object Mp4VideoExporter {
                 return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar,
                     Yuv420Converter.Layout.PLANAR)
             }
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible in formats) {
+                return EncoderChoice(info, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
+                    Yuv420Converter.Layout.PLANAR, flexibleImageInput = true)
+            }
         }
-        error("No H.264 encoder advertising planar or semi-planar YUV420 input is available on this device")
+        error("No H.264 encoder advertising planar, semi-planar or flexible YUV420 input is available on this device")
     }
 }
