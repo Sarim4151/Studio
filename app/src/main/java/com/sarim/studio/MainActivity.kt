@@ -117,6 +117,9 @@ import com.sarim.studio.editor.CharacterMeshEditor
 import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
+import com.sarim.studio.editor.AutoMotionBrief
+import com.sarim.studio.editor.AutoMotionStyle
+import com.sarim.studio.editor.AutoMotionGraphicsGenerator
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
 import com.sarim.studio.media.VideoExportValidator
@@ -1301,6 +1304,7 @@ private fun ProjectEditor(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(modifier = Modifier.weight(1.2f), onClick = { showAutoGenerator = true }) { Text("Auto Motion Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
@@ -1618,6 +1622,25 @@ private fun ProjectEditor(
         PluginBrowserDialog(onDismiss = { showPluginBrowser = false })
     }
 
+    if (showAutoGenerator) {
+        AutoMotionGraphicsDialog(
+            onDismiss = { showAutoGenerator = false },
+            onGenerate = { brief ->
+                runCatching { AutoMotionGraphicsGenerator.generateInto(current, brief) }
+                    .onSuccess { generated ->
+                        applyEdit(generated)
+                        currentFrame = 0f
+                        isPlaying = false
+                        showAutoGenerator = false
+                        Toast.makeText(context, "Generated ${generated.scenes.size} editable motion-graphics scenes", Toast.LENGTH_LONG).show()
+                    }
+                    .onFailure {
+                        Toast.makeText(context, it.message ?: "Could not generate motion graphics", Toast.LENGTH_LONG).show()
+                    }
+            },
+        )
+    }
+
     if (showDirector) {
         DirectorBriefDialog(
             existing = current.directorPlan?.brief,
@@ -1637,6 +1660,89 @@ private fun ProjectEditor(
             onDownloadQueued = { pendingCount = downloadManager.pendingDownloadIds().size },
         )
     }
+}
+
+@Composable
+private fun AutoMotionGraphicsDialog(
+    onDismiss: () -> Unit,
+    onGenerate: (AutoMotionBrief) -> Unit,
+) {
+    var topic by remember { mutableStateOf("") }
+    var keyPoints by remember { mutableStateOf("") }
+    var duration by remember { mutableStateOf("60") }
+    var style by remember { mutableStateOf(AutoMotionStyle.MIDNIGHT) }
+    var styleMenu by remember { mutableStateOf(false) }
+    val seconds = duration.toIntOrNull()
+    val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
+    val valid = topic.isNotBlank() && seconds != null && seconds in 15..7200 &&
+        points.size <= 24 && points.all { it.length <= 180 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Automatic motion-graphics generator") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                item {
+                    Text(
+                        "Turn a topic and your key points into an editable multi-scene animated video project. This generator creates visual layouts and animation; it does not invent research or narration.",
+                        color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = topic, onValueChange = { topic = it.take(120) },
+                        label = { Text("Video topic / title") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = keyPoints, onValueChange = { keyPoints = it.take(3000) },
+                        label = { Text("Key points · one per line (optional)") },
+                        minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = duration,
+                        onValueChange = { duration = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Video duration · seconds (15–7200)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    Box {
+                        OutlinedButton(onClick = { styleMenu = true }) { Text("Visual style · ${style.name.lowercase().replace('_', ' ')}") }
+                        DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
+                            AutoMotionStyle.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase)) },
+                                    onClick = { style = option; styleMenu = false },
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        if (valid) "Creates a fully editable sequence with animated typography, shapes, chapter cards and visual accents."
+                        else "Enter a topic, a duration from 15 to 7200 seconds, and no more than 24 key points (180 characters each).",
+                        color = if (valid) Color(0xFF83D9C4) else Color(0xFFFFB4A9),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = valid,
+                onClick = {
+                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style))
+                },
+            ) { Text("Generate editable video") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
