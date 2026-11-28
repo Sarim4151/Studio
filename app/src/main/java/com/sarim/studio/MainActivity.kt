@@ -73,6 +73,7 @@ import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.editor.TimelinePlaybackClock
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.ArtworkMaskPoint
@@ -237,6 +238,7 @@ private fun ProjectEditor(
     var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
+    var isPlaying by remember(project.id) { mutableStateOf(false) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
     var showBoneRoleMenu by remember(project.id) { mutableStateOf(false) }
@@ -286,6 +288,15 @@ private fun ProjectEditor(
                     .onFailure {
                         Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
                     }
+            }
+        }
+    }
+
+    LaunchedEffect(isPlaying, current.framesPerSecond, maxFrame) {
+        if (isPlaying) {
+            while (isPlaying) {
+                delay(TimelinePlaybackClock.frameDurationMs(current.framesPerSecond.coerceIn(1, 240)))
+                currentFrame = TimelinePlaybackClock.nextFrame(currentFrame.toInt(), maxFrame + 1, loop = true).toFloat()
             }
         }
     }
@@ -679,6 +690,7 @@ private fun ProjectEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { isPlaying = !isPlaying }) { Text(if (isPlaying) "Pause" else "Play") }
             Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
         }
         Slider(
