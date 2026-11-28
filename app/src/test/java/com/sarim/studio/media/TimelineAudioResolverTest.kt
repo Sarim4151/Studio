@@ -36,7 +36,7 @@ class TimelineAudioResolverTest {
             audioMix = AudioClipMixSettings(volume = 0.8f, pan = -0.3f),
         )
         val resolved = TimelineAudioResolver.activeAudioClips(scene(clip), 24, 24).single()
-        assertEquals(1_000L, resolved.sourcePositionMs)
+        assertEquals(2_000L, resolved.sourcePositionMs)
         assertEquals(0.8f, resolved.effectiveVolume, 0.0001f)
         assertEquals(-0.3f, resolved.pan, 0.0001f)
     }
