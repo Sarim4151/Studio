@@ -9,6 +9,7 @@ data class FileBackedAudioClip(
     val source: Pcm16AudioFile,
     val settings: AudioClipMixSettings = AudioClipMixSettings(),
     val trackMuted: Boolean = false,
+    val playbackRate: Float = 1f,
 )
 
 /** Loads only the source windows needed by one bounded timeline mix block. */
@@ -32,16 +33,19 @@ object AudioTimelineMixer {
                 "PCM source must be decoded to the mix sample rate before timeline mixing"
             }
             require(clip.startFrame >= 0 && clip.durationFrames > 0 && clip.sourceStartSample >= 0)
+            require(clip.playbackRate.isFinite() && clip.playbackRate in 0.1f..8f)
             if (clip.trackMuted || clip.settings.muted) return@mapNotNull null
             val clipStart = sampleIndex(clip.startFrame, sampleRate, framesPerSecond)
             val clipEnd = sampleIndex(clip.startFrame + clip.durationFrames, sampleRate, framesPerSecond)
             val overlapStart = maxOf(outputStart, clipStart)
             val overlapEnd = minOf(outputEnd, clipEnd)
             if (overlapStart >= overlapEnd) return@mapNotNull null
-            val sourceStart = clip.sourceStartSample.toLong() + overlapStart - clipStart
+            val sourceOffset = ((overlapStart - clipStart).toDouble() * clip.playbackRate).toLong()
+            val sourceStart = clip.sourceStartSample.toLong() + sourceOffset
             require(sourceStart <= Int.MAX_VALUE.toLong())
             val sourceStartSample = sourceStart.toInt()
-            val sourceFrames = (overlapEnd - overlapStart).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val sourceFrames = kotlin.math.ceil((overlapEnd - overlapStart) * clip.playbackRate.toDouble())
+                .toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt() + 1
             val pcmWindow = Pcm16FileIO.readWindow(clip.source.file, sourceStartSample.toLong(), sourceFrames)
             AudioMixEngine.PcmClip(
                 startFrame = clip.startFrame,
@@ -51,6 +55,7 @@ object AudioTimelineMixer {
                 settings = clip.settings,
                 trackMuted = clip.trackMuted,
                 sourceBufferStartSample = sourceStartSample,
+                playbackRate = clip.playbackRate,
             )
         }
         return AudioMixEngine.mixChunk(
