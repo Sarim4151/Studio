@@ -1690,6 +1690,8 @@ private fun ProjectEditor(
                                 "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} image placements",
                                 Toast.LENGTH_LONG,
                             ).show()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (error: Throwable) {
                             autoGenerationStatus = "Generation failed · ${error.message ?: "Unknown error"}"
                             Toast.makeText(context, error.message ?: "Could not generate motion graphics", Toast.LENGTH_LONG).show()
