@@ -1,0 +1,38 @@
+package com.sarim.studio.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+data class StudioProject(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val width: Int = 1920,
+    val height: Int = 1080,
+    val framesPerSecond: Int = 24,
+    val durationFrames: Int = 24 * 30,
+    val scenes: List<StudioScene> = listOf(StudioScene(title = "Scene 1")),
+)
+
+@Serializable
+data class StudioScene(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val durationFrames: Int = 120,
+    val layers: List<StudioLayer> = emptyList(),
+)
+
+@Serializable
+data class StudioLayer(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val kind: LayerKind,
+    val visible: Boolean = true,
+    val locked: Boolean = false,
+)
+
+@Serializable
+enum class LayerKind {
+    BACKGROUND, IMAGE, VIDEO, TEXT, VECTOR, DRAWING, AUDIO, CHARACTER
+}
