@@ -1884,7 +1884,7 @@ private fun ProjectEditor(
             isGenerating = isGeneratingAuto,
             statusMessage = autoGenerationStatus,
             onDismiss = { if (!isGeneratingAuto) showAutoGenerator = false },
-            onGenerate = { brief, includeOnlineAssets, autoExport ->
+            onGenerate = { brief, includeOnlineAssets, autoExport, includeNarration ->
                 if (!isGeneratingAuto) {
                     isGeneratingAuto = true
                     autoGenerationStatus = "Building editable scenes…"
@@ -1936,13 +1936,32 @@ private fun ProjectEditor(
                             } else {
                                 autoGenerationStatus = "No matching images found · using procedural visuals"
                             }
+                            var generatedNarrationCount = 0
+                            var narrationWarning: String? = null
+                            if (includeNarration) {
+                                autoGenerationStatus = "Synthesizing narration with the installed offline voice…"
+                                try {
+                                    val scriptBeats = generated.directorPlan?.script?.narration.orEmpty()
+                                    val audioFiles = OnDeviceNarrationSynthesizer(context).synthesize(
+                                        scriptBeats,
+                                        java.io.File(context.filesDir, "narration/${generated.id}"),
+                                    )
+                                    generated = AutoMotionNarrationAudio.attach(generated, audioFiles)
+                                    generatedNarrationCount = audioFiles.size
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Throwable) {
+                                    narrationWarning = error.message ?: "Offline voice unavailable"
+                                }
+                            }
                             applyEdit(generated)
                             currentFrame = 0f
                             isPlaying = false
                             showAutoGenerator = false
                             Toast.makeText(
                                 context,
-                                "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} image placements",
+                                "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} images · ${generatedNarrationCount} narration clips" +
+                                    (narrationWarning?.let { " · narration unavailable: $it" } ?: ""),
                                 Toast.LENGTH_LONG,
                             ).show()
                             if (autoExport) {
@@ -2001,7 +2020,7 @@ private fun AutoMotionGraphicsDialog(
     isGenerating: Boolean,
     statusMessage: String?,
     onDismiss: () -> Unit,
-    onGenerate: (AutoMotionBrief, Boolean, Boolean) -> Unit,
+    onGenerate: (AutoMotionBrief, Boolean, Boolean, Boolean) -> Unit,
 ) {
     var topic by remember { mutableStateOf("") }
     var keyPoints by remember { mutableStateOf("") }
@@ -2012,6 +2031,7 @@ private fun AutoMotionGraphicsDialog(
     var preset by remember { mutableStateOf(AutoMotionPreset.EXPLAINER) }
     var presetMenu by remember { mutableStateOf(false) }
     var includeOnlineAssets by remember { mutableStateOf(true) }
+    var includeNarration by remember { mutableStateOf(true) }
     var autoExport by remember { mutableStateOf(true) }
     val seconds = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
@@ -2034,7 +2054,7 @@ private fun AutoMotionGraphicsDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 item {
                     Text(
-                        "Turn a topic and your key points into an editable multi-scene animated video project with a structural narration draft. Research is not performed yet; narration remains unverified until reviewed.",
+                        "Turn a topic and key points into an editable motion-graphics video, discover relevant sources, and optionally synthesize narration offline. Research leads still require human fact-checking.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -2116,6 +2136,20 @@ private fun AutoMotionGraphicsDialog(
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
+                            checked = includeNarration,
+                            onCheckedChange = { includeNarration = it },
+                            enabled = !isGenerating,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Generate narration automatically")
+                            Text("Uses an installed offline Android speech voice. If unavailable, video generation continues without narration.",
+                                color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
                             checked = autoExport,
                             onCheckedChange = { autoExport = it },
                             enabled = !isGenerating,
@@ -2147,7 +2181,12 @@ private fun AutoMotionGraphicsDialog(
             Button(
                 enabled = valid && !isGenerating,
                 onClick = {
-                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset, dataPoints), includeOnlineAssets, autoExport)
+                    onGenerate(
+                        AutoMotionBrief(topic.trim(), points, seconds!!, style, preset, dataPoints),
+                        includeOnlineAssets,
+                        autoExport,
+                        includeNarration,
+                    )
                 },
             ) { Text(if (isGenerating) "Generating…" else "Generate editable video") }
         },
