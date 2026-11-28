@@ -1,0 +1,24 @@
+# Automatic Motion Graphics Generator
+
+The editor's **Auto-generate Motion Graphics Video** action creates an editable multi-scene project from a topic, optional user-supplied key points, target duration, and visual palette.
+
+## Current behavior
+
+- Generates a title/opening scene, paced chapter scenes, and a closing takeaway scene.
+- Converts each supplied key point into an animated typography-led visual card.
+- Uses four palettes: Midnight, Neon, Editorial, and Science.
+- Varies decorative compositions between chapter cards with shapes, connected lines, node sequences, and accent blocks.
+- Adds deterministic ambient particle accents and subtle camera push/pan keyframes.
+- Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
+- Distributes the exact requested frame count across scenes, with no gaps or overlaps.
+- Works locally and does not require an AI provider, API key, network access, or image-generation model.
+
+## Accuracy and limitations
+
+The template generator only uses the topic and key points supplied by the user. If no key points are entered, it uses neutral structural prompts such as "The central question" and "What to remember". It does not fabricate facts, citations, narration, voice-over, statistics, or scientific claims.
+
+This is a visual-first automatic project generator, not yet a complete autonomous topic-to-published-video system. Research-backed script generation, citation review, TTS narration, automatic asset selection, subtitles, richer data-driven charts, transition compositing, and full multi-track media composition remain separate work. A generated project is editable and can be previewed/exported through the supported procedural renderer; imported video/image timeline clips are not silently included by this generator.
+
+## Device strategy
+
+Scene generation is lightweight Kotlin data construction. Rendering remains frame-streamed through Android MediaCodec; no full-length frame bitmap or audio array is created. Long projects should use the segmented renderer and master-timeline audio path. Actual speed and thermal behavior still require testing on the CMF Phone 1.
