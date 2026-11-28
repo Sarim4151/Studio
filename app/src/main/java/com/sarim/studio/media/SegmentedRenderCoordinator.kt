@@ -2,6 +2,8 @@ package com.sarim.studio.media
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.AtomicFile
@@ -165,6 +167,7 @@ object SegmentedRenderCoordinator {
                 val finalUri = Mp4AudioMuxer.mux(
                     context, videoFile, audioFile, finalOutputUri,
                 )
+                require(hasAudioTrack(context, finalUri)) { "Final MP4 is missing its AAC audio track" }
                 Mp4StitchResult(finalUri, video.totalFrames, video.framesPerSecond)
             } finally {
                 runCatching { videoFile.delete() }
@@ -260,6 +263,20 @@ object SegmentedRenderCoordinator {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hasAudioTrack(context: Context, uri: Uri): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount).any { index ->
+                extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { extractor.release() }
+        }
     }
 
     private fun validateVideo(
