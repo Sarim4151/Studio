@@ -22,6 +22,7 @@ data class RemoteAssetResult(
     val licenseUrl: String = "",
     val attribution: String = "",
     val restrictions: String = "",
+    val assetType: String = "Image",
 )
 
 interface AssetProvider {
@@ -303,5 +304,123 @@ object AssetProviderCatalog {
         ArtInstituteProvider(),
         MetropolitanMuseumProvider(),
         ClevelandMuseumProvider(),
+        PolyHavenProvider(),
     )
+}
+
+
+/**
+ * Poly Haven's public API supplies CC0 HDRIs, PBR texture sets and 3D models.
+ * Its API requires a distinctive User-Agent and a visible Powered by Poly Haven credit.
+ */
+class PolyHavenProvider : AssetProvider {
+    override val providerName = "Poly Haven"
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> {
+        require(query.isNotBlank())
+        val terms = query.lowercase().split(Regex("\\s+")).filter(String::isNotBlank)
+        val types = listOf("hdris", "textures", "models")
+        val results = mutableListOf<RemoteAssetResult>()
+        for (type in types) {
+            val catalogue = getJsonObject("https://api.polyhaven.com/assets?type=$type")
+            val matches = catalogue.entries.mapNotNull { (id, raw) ->
+                val item = raw.jsonObject
+                val name = item["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val description = item["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val category = item["category"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val tags = item["tags"]?.jsonArray?.joinToString(" ") { it.jsonPrimitive.content }.orEmpty()
+                val haystack = "$id $name $description $category $tags".lowercase()
+                if (terms.all(haystack::contains)) id to item else null
+            }.take(limit.coerceIn(1, 12))
+
+            for ((id, item) in matches) {
+                val files = runCatching { getJsonObject("https://api.polyhaven.com/files/$id") }.getOrNull()
+                    ?: continue
+                val file = selectBestPolyHavenFile(files, type) ?: continue
+                val authors = item["authors"]?.jsonObject?.keys?.joinToString(", ").orEmpty()
+                val preview = item["thumbnail_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val title = item["name"]?.jsonPrimitive?.contentOrNull ?: id
+                val assetKind = when (type) {
+                    "hdris" -> "HDRI"
+                    "textures" -> "PBR texture set"
+                    else -> "3D model"
+                }
+                results += RemoteAssetResult(
+                    id = id,
+                    title = title,
+                    provider = providerName,
+                    previewUrl = preview,
+                    downloadUrl = file.first,
+                    sourcePageUrl = "https://polyhaven.com/a/$id",
+                    mimeType = file.second,
+                    creator = authors,
+                    licenseId = "CC0-1.0",
+                    licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
+                    attribution = "Poly Haven (CC0 asset)",
+                    restrictions = "Asset is CC0. Studio uses the live Poly Haven API; the app must visibly credit 'Powered by Poly Haven'. Downloaded archives/models can be large.",
+                    assetType = assetKind,
+                )
+            }
+        }
+        return results
+    }
+}
+
+/** Pick a useful medium/high-quality downloadable rendition without selecting enormous 16K+ files. */
+private fun selectBestPolyHavenFile(root: JsonObject, type: String): Pair<String, String>? {
+    data class Candidate(val url: String, val mime: String, val path: String)
+    val candidates = mutableListOf<Candidate>()
+    fun visit(element: JsonElement, path: String) {
+        when (element) {
+            is JsonObject -> {
+                val url = element["url"]?.jsonPrimitive?.contentOrNull
+                if (url != null && url.startsWith("https://")) {
+                    val lower = "$path $url".lowercase()
+                    val mime = when {
+                        lower.contains(".zip") -> "application/zip"
+                        lower.contains(".glb") -> "model/gltf-binary"
+                        lower.contains(".gltf") -> "model/gltf+json"
+                        lower.contains(".hdr") -> "image/vnd.radiance"
+                        lower.contains(".exr") -> "image/x-exr"
+                        lower.contains(".jpg") || lower.contains(".jpeg") -> "image/jpeg"
+                        lower.contains(".png") -> "image/png"
+                        lower.contains(".blend") -> "application/x-blender"
+                        else -> "application/octet-stream"
+                    }
+                    candidates += Candidate(url, mime, lower)
+                }
+                element.forEach { (key, value) -> visit(value, "$path/$key") }
+            }
+            is JsonArray -> element.forEachIndexed { index, value -> visit(value, "$path/$index") }
+            else -> Unit
+        }
+    }
+    visit(root, "")
+    if (candidates.isEmpty()) return null
+
+    val preferred = when (type) {
+        "hdris" -> candidates.filter { it.mime == "image/vnd.radiance" || it.mime == "image/x-exr" }
+            .sortedBy { resolutionRank(it.path) }
+        "textures" -> candidates.filter { it.mime == "application/zip" }
+            .sortedBy { resolutionRank(it.path) }
+        else -> candidates.filter { it.mime == "model/gltf-binary" || it.mime == "model/gltf+json" || it.mime == "application/x-blender" }
+            .sortedBy { modelFormatRank(it.mime) }
+    }
+    val selected = preferred.firstOrNull() ?: candidates
+        .filter { it.mime.startsWith("image/") || it.mime == "application/zip" }
+        .minByOrNull { resolutionRank(it.path) }
+        ?: return null
+    return selected.url to selected.mime
+}
+
+private fun resolutionRank(path: String): Int {
+    val match = Regex("(1k|2k|4k|8k|16k|24k)").find(path)?.value ?: return 99
+    return when (match) { "2k" -> 0; "4k" -> 1; "1k" -> 2; "8k" -> 3; "16k" -> 4; else -> 5 }
+}
+
+private fun modelFormatRank(mime: String): Int = when (mime) {
+    "model/gltf-binary" -> 0
+    "model/gltf+json" -> 1
+    "application/x-blender" -> 2
+    else -> 9
 }
