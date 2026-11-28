@@ -227,6 +227,8 @@ private fun ProjectEditor(
     var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
     var showBoneRoleMenu by remember(project.id) { mutableStateOf(false) }
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
+    var boneLengthDraft by remember(project.id) { mutableStateOf(0.14f) }
+    var boneRestRotationDraft by remember(project.id) { mutableStateOf(0f) }
     var ikTargetX by remember(project.id) { mutableStateOf(0.72f) }
     var ikTargetY by remember(project.id) { mutableStateOf(0.40f) }
     var draggedIkTarget by remember(project.id) { mutableStateOf<Offset?>(null) }
@@ -468,6 +470,10 @@ private fun ProjectEditor(
 
     LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.keyframes, safeFrame) {
         boneRotationDraft = selectedBone?.let { CharacterRigSampler.rotationAt(it, safeFrame) } ?: 0f
+    }
+    LaunchedEffect(activeRig?.id, selectedBone?.id, selectedBone?.length, selectedBone?.restRotationDegrees) {
+        boneLengthDraft = selectedBone?.length ?: 0.14f
+        boneRestRotationDraft = selectedBone?.restRotationDegrees ?: 0f
     }
 
     fun editSelectedBone(update: (com.sarim.studio.model.RigBone) -> com.sarim.studio.model.RigBone) {
@@ -803,6 +809,44 @@ private fun ProjectEditor(
                         onValueChange = { boneRotationDraft = it },
                         valueRange = -360f..360f,
                     )
+                    Text("Bind pose · length ${"%.3f".format(boneLengthDraft)} · angle ${"%.1f".format(boneRestRotationDraft)}°",
+                        color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = boneLengthDraft.coerceIn(0.001f, 1.5f),
+                        onValueChange = { boneLengthDraft = it }, valueRange = 0.001f..1.5f)
+                    Slider(value = boneRestRotationDraft.coerceIn(-360f, 360f),
+                        onValueChange = { boneRestRotationDraft = it }, valueRange = -360f..360f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = {
+                            editSelectedBone { CharacterRigEditor.setRestPose(it, boneLengthDraft, boneRestRotationDraft) }
+                        }) { Text("Apply rest pose") }
+                        OutlinedButton(onClick = {
+                            val rig = activeRig
+                            val parent = selectedBone
+                            if (rig != null && parent != null) {
+                                val child = RigBone(name = "Bone ${rig.bones.size + 1}", parentId = parent.id, length = 0.12f)
+                                runCatching { CharacterRigEditor.addBone(rig, child) }
+                                    .onSuccess { updated ->
+                                        updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { if (it.id == rig.id) updated else it }) }
+                                        selectedBoneId = child.id
+                                    }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Could not add bone", Toast.LENGTH_SHORT).show() }
+                            }
+                        }) { Text("＋ Child bone") }
+                        OutlinedButton(onClick = {
+                            val rig = activeRig
+                            val bone = selectedBone
+                            if (rig != null && bone != null) {
+                                runCatching { CharacterRigEditor.removeBone(rig, bone.id) }
+                                    .onSuccess { updated ->
+                                        updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs.map { if (it.id == rig.id) updated else it }) }
+                                        selectedBoneId = bone.parentId ?: updated.bones.first().id
+                                    }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Could not remove bone", Toast.LENGTH_SHORT).show() }
+                            }
+                        }, enabled = activeRig.bones.size > 1 && activeRig.bones.none { it.parentId == selectedBone.id }) {
+                            Text("Delete bone")
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = {
                             editSelectedBone { CharacterRigEditor.setRotationKeyframe(it, safeFrame.toInt(), boneRotationDraft) }
