@@ -80,6 +80,20 @@ class TimelineEditorTest {
         assertEquals(40, TimelineEditor.moveClip(unlocked, "track-1", clip.id, 40).tracks.single().clips.single().startFrame)
     }
 
+    @Test fun playbackRateIsValidatedAndTrackLockIsRespected() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val updated = TimelineEditor.setPlaybackRate(original, "track-1", clip.id, 1.5f)
+        assertEquals(1.5f, updated.tracks.single().clips.single().playbackRate, 0f)
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.setPlaybackRate(original, "track-1", clip.id, 0f)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.setPlaybackRate(original.copy(tracks = original.tracks.map { it.copy(locked = true) }),
+                "track-1", clip.id, 2f)
+        }
+    }
+
     @Test fun audioMixSettingsArePersistedAsImmutableClipEdits() {
         val original = scene()
         val clip = original.tracks.single().clips.single()
