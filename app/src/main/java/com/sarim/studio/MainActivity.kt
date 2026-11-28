@@ -467,3 +467,63 @@ private fun ProjectEditor(
         )
     }
 }
+
+@Composable
+private fun DirectorBriefDialog(
+    existing: ProductionBrief?,
+    onDismiss: () -> Unit,
+    onSaveBrief: (ProductionBrief) -> Unit,
+) {
+    var topic by remember { mutableStateOf(existing?.topic.orEmpty()) }
+    var audience by remember { mutableStateOf(existing?.audience ?: "General audience") }
+    var duration by remember { mutableStateOf((existing?.targetDurationSeconds ?: 600).toString()) }
+    var language by remember { mutableStateOf(existing?.language ?: "English") }
+    var tone by remember { mutableStateOf(existing?.tone ?: "Clear, engaging documentary") }
+    var visual by remember { mutableStateOf(existing?.visualDirection ?: "Cinematic 2D motion graphics") }
+    var research by remember { mutableStateOf(existing?.factualResearchRequired ?: true) }
+    val durationValue = duration.toIntOrNull()
+    val valid = !topic.isBlank() && !language.isBlank() && durationValue != null && durationValue in 15..7200
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI Director · Production brief") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text("Define your production brief. It will be saved with the project. Script generation requires a real AI model provider, which is not connected yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                item { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(audience, { audience = it }, label = { Text("Audience") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(duration, { duration = it.filter { ch -> ch.isDigit() }.take(4) }, label = { Text("Target duration (seconds)") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(language, { language = it }, label = { Text("Language") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(tone, { tone = it }, label = { Text("Tone") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(visual, { visual = it }, label = { Text("Visual direction") }, modifier = Modifier.fillMaxWidth()) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Require factual research", modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
+                    }
+                }
+                item {
+                    Text(
+                        if (valid) "Brief is ready to save." else "Enter a topic, language and duration from 15 to 7200 seconds.",
+                        color = if (valid) Color(0xFF83D9C4) else Color(0xFFFF8A80),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid, onClick = {
+                onSaveBrief(ProductionBrief(
+                    topic = topic.trim(),
+                    audience = audience.trim().ifBlank { "General audience" },
+                    targetDurationSeconds = durationValue!!,
+                    language = language.trim(),
+                    tone = tone.trim().ifBlank { "Clear, engaging documentary" },
+                    visualDirection = visual.trim().ifBlank { "Cinematic 2D motion graphics" },
+                    factualResearchRequired = research,
+                ))
+            }) { Text("Save brief") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
