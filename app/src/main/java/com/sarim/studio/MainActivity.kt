@@ -1608,9 +1608,9 @@ private fun FrameDrawingDialog(
                                     )
                                 },
                                 onDragEnd = {
-                                    if (activePoints.isNotEmpty()) {
+                                    if (activePoints.isNotEmpty() && strokes.size < 2000) {
                                         strokes = strokes + DrawingStroke(
-                                            points = activePoints,
+                                            points = activePoints.take(4096),
                                             colorArgb = colourArgb,
                                             width = brushWidth,
                                         )
@@ -1624,7 +1624,7 @@ private fun FrameDrawingDialog(
                                         (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
                                         (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f),
                                     )
-                                    activePoints = activePoints + point
+                                    if (activePoints.size < 4096) activePoints = activePoints + point
                                 },
                             )
                         },
