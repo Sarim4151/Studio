@@ -2,8 +2,6 @@ package com.sarim.studio.editor
 
 import com.sarim.studio.model.ArtworkMaskPoint
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -16,9 +14,6 @@ object ColorRegionSegmenter {
     data class Result(val polygon: List<ArtworkMaskPoint>, val selectedPixelCount: Int)
 
     private data class Edge(val sx: Int, val sy: Int, val ex: Int, val ey: Int) {
-        val start: Int get() = sy * (widthForKey) + sx
-        val end: Int get() = ey * (widthForKey) + ex
-        var widthForKey: Int = 0
         val direction: Int get() = when {
             ex > sx -> 0 // east
             ey > sy -> 1 // south
@@ -40,7 +35,7 @@ object ColorRegionSegmenter {
         require(pixels.size == width * height)
         require(seedX in 0 until width && seedY in 0 until height)
         require(tolerance in 0..255)
-        require(maxPixels in 1..(width * height))
+        require(maxPixels > 0)
         val seed = pixels[seedY * width + seedX]
         require((seed ushr 24) > 16) { "Choose a non-transparent pixel" }
         val selected = BooleanArray(pixels.size)
@@ -71,7 +66,7 @@ object ColorRegionSegmenter {
             if (!matches(index)) continue
             selected[index] = true
             count++
-            require(count <= maxPixels) {
+            require(count <= minOf(maxPixels, pixels.size)) {
                 "Selected region is too large; lower the colour tolerance or trace manually"
             }
             val x = index % width
