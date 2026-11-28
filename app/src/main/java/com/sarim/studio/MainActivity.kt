@@ -631,6 +631,7 @@ private fun ProjectEditor(
                             elements = firstScene?.graphics.orEmpty(),
                             particleEmitters = firstScene?.particleEmitters.orEmpty(),
                             characterRigs = firstScene?.characterRigs.orEmpty(),
+                            drawingTracks = firstScene?.drawingTracks.orEmpty(),
                             frame = safeFrame,
                             width = size.width.toInt(),
                             height = size.height.toInt(),
