@@ -16,6 +16,7 @@ Formats: Explainer, Social Promo, Infographic, and Kinetic Type. Palettes: Midni
 - Creates a vector layer and timeline clip for each scene; all generated shapes and text remain editable project data.
 - Distributes the exact requested frame count across scenes, with no gaps or overlaps.
 - Saves a structured storyboard for each generated scene in the project’s Director Plan so later script/research automation can build on it.
+- Previews the complete master timeline scene by scene, with a scene-navigation strip for jumping between generated chapters.
 - Works locally and does not require an AI provider, API key, network access, or image-generation model.
 
 ## Accuracy and limitations
