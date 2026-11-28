@@ -49,7 +49,7 @@ object AutoMotionAssetPlanner {
                         provider.search(query, limit = 3)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Throwable) {
+                    } catch (_: Exception) {
                         emptyList()
                     }
                 }
