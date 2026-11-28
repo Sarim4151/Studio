@@ -126,11 +126,13 @@ import com.sarim.studio.editor.AutoMotionStyle
 import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
 import com.sarim.studio.editor.AutoMotionAssetPlanner
+import com.sarim.studio.editor.AutoMotionNarrationAudio
 import com.sarim.studio.media.VideoPreviewDialog
 import com.sarim.studio.media.Mp4VideoExporter
 import com.sarim.studio.media.VideoExportValidator
 import com.sarim.studio.media.SegmentedRenderCoordinator
 import com.sarim.studio.media.AudioPreviewDialog
+import com.sarim.studio.media.OnDeviceNarrationSynthesizer
 import com.sarim.studio.media.TimelineAudioResolver
 import com.sarim.studio.media.readAudioSourceMetadata
 import com.sarim.studio.media.readVideoSourceMetadata
@@ -261,6 +263,7 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var showNarrationDraft by remember(project.id) { mutableStateOf(false) }
+    var isGeneratingNarration by remember(project.id) { mutableStateOf(false) }
     var isPlaying by remember(project.id) { mutableStateOf(false) }
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
@@ -1797,10 +1800,50 @@ private fun ProjectEditor(
                         color = Color(0xFFFFC66D),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Text(
+                        if (isGeneratingNarration) "Synthesizing scene narration with an installed offline voice…" else
+                            "Narration is a structural draft. Audio synthesis uses an installed offline Android voice.",
+                        color = Color(0xFFAAAAB8),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showNarrationDraft = false }) { Text("Close") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showNarrationDraft = false }, enabled = !isGeneratingNarration) {
+                        Text("Close")
+                    }
+                    Button(
+                        enabled = script?.narration?.isNotEmpty() == true && !isGeneratingNarration,
+                        onClick = {
+                            val narrationScript = script ?: return@Button
+                            isGeneratingNarration = true
+                            scope.launch {
+                                try {
+                                    val audioFiles = OnDeviceNarrationSynthesizer(context).synthesize(
+                                        narrationScript.narration,
+                                        java.io.File(context.filesDir, "narration/${current.id}"),
+                                    )
+                                    val updated = AutoMotionNarrationAudio.attach(current, audioFiles)
+                                    applyEdit(updated)
+                                    Toast.makeText(
+                                        context,
+                                        "Generated ${audioFiles.size} offline narration clips",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                } catch (error: Throwable) {
+                                    Toast.makeText(
+                                        context,
+                                        "Narration synthesis failed: ${error.message}",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                } finally {
+                                    isGeneratingNarration = false
+                                }
+                            }
+                        },
+                    ) { Text(if (isGeneratingNarration) "Generating…" else "Generate offline audio") }
+                }
             },
         )
     }
@@ -1933,7 +1976,7 @@ private fun AutoMotionGraphicsDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 item {
                     Text(
-                        "Turn a topic and your key points into an editable multi-scene animated video project. This generator replaces the current scene sequence with a new editable composition. It creates visual layouts and animation; it does not invent research or narration.",
+                        "Turn a topic and your key points into an editable multi-scene animated video project with a structural narration draft. Research is not performed yet; narration remains unverified until reviewed.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
