@@ -24,7 +24,7 @@ enum class PluginCapability {
     PROCEDURAL_GRAPHICS, VECTOR_ARTWORK, PARTICLE_EFFECTS, TYPOGRAPHY,
     SKELETAL_ANIMATION, INVERSE_KINEMATICS, CAMERA_ANIMATION, THREE_D_SCENES,
     AUDIO_MIXING, AUDIO_PROCESSING, ASSET_DISCOVERY, AI_ASSISTANCE,
-    TIMELINE_EDITING, VIDEO_EXPORT, ARTWORK_DECOMPOSITION, TEXTURED_MESHES,
+    TIMELINE_EDITING, VIDEO_EXPORT, ARTWORK_DECOMPOSITION, TEXTURED_MESHES, AUTO_MOTION_GENERATION,
 }
 
 enum class PluginMaturity { INTEGRATED, PLANNED }
@@ -62,9 +62,14 @@ class StudioPluginRegistry(plugins: Collection<StudioPluginDescriptor>) {
                     PluginCategory.ASSET_SOURCES, capabilities = setOf(PluginCapability.ASSET_DISCOVERY),
                     maturity = PluginMaturity.INTEGRATED, worksOffline = false),
                 StudioPluginDescriptor("studio.procedural-graphics", "Procedural Graphics",
-                    "Create and animate native vector and text graphics.",
+                    "Create and animate native vector and text graphics, with particles and camera movement.",
                     PluginCategory.VISUALS, capabilities = setOf(PluginCapability.PROCEDURAL_GRAPHICS,
-                        PluginCapability.VECTOR_ARTWORK, PluginCapability.TYPOGRAPHY),
+                        PluginCapability.VECTOR_ARTWORK, PluginCapability.TYPOGRAPHY, PluginCapability.CAMERA_ANIMATION),
+                    maturity = PluginMaturity.INTEGRATED, worksOffline = true),
+                StudioPluginDescriptor("studio.auto-motion-generator", "Automatic Motion Graphics Generator",
+                    "Generate editable multi-scene motion-graphics projects from a topic, key points, duration and visual palette.",
+                    PluginCategory.WORKFLOW, capabilities = setOf(PluginCapability.AUTO_MOTION_GENERATION,
+                        PluginCapability.PROCEDURAL_GRAPHICS, PluginCapability.TYPOGRAPHY, PluginCapability.VIDEO_EXPORT),
                     maturity = PluginMaturity.INTEGRATED, worksOffline = true),
                 StudioPluginDescriptor("studio.timeline", "Timeline Toolkit",
                     "Edit tracks, clips, keyframes and animation timing.",
