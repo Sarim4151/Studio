@@ -68,7 +68,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         fun drawFrame(drawing: DrawingFrame?, alphaScale: Float) {
             drawing ?: return
             drawing.strokes.forEach { stroke ->
-                drawDrawingStroke(canvas, stroke, baseWidth, track.opacity * alphaScale)
+                drawDrawingStroke(canvas, stroke, baseWidth, width, height, track.opacity * alphaScale)
             }
         }
         if (track.onionSkinEnabled) {
@@ -78,7 +78,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         drawFrame(sample.current, 1f)
     }
 
-    private fun drawDrawingStroke(canvas: Canvas, stroke: DrawingStroke, baseWidth: Float, trackOpacity: Float) {
+    private fun drawDrawingStroke(canvas: Canvas, stroke: DrawingStroke, baseWidth: Float, width: Int, height: Int, trackOpacity: Float) {
         if (stroke.points.isEmpty() || trackOpacity <= 0f) return
         paint.color = stroke.colorArgb
         paint.alpha = (stroke.opacity * trackOpacity * 255f).toInt().coerceIn(0, 255)
@@ -86,16 +86,13 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         paint.strokeWidth = (stroke.width * baseWidth).coerceAtLeast(1f)
-        val path = Path()
         val first = stroke.points.first()
-        path.moveTo(first.x, first.y)
-        stroke.points.drop(1).forEach { path.lineTo(it.x, it.y) }
         if (stroke.points.size == 1) {
-            canvas.drawCircle(first.x * canvas.width, first.y * canvas.height, paint.strokeWidth * 0.5f, paint)
+            canvas.drawCircle(first.x * width, first.y * height, paint.strokeWidth * 0.5f, paint)
         } else {
             val normalizedPath = Path().apply {
-                moveTo(first.x * canvas.width, first.y * canvas.height)
-                stroke.points.drop(1).forEach { lineTo(it.x * canvas.width, it.y * canvas.height) }
+                moveTo(first.x * width, first.y * height)
+                stroke.points.drop(1).forEach { lineTo(it.x * width, it.y * height) }
             }
             canvas.drawPath(normalizedPath, paint)
         }
