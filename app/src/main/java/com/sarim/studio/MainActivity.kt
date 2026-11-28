@@ -274,7 +274,7 @@ private fun ProjectEditor(
 
     fun addClipKeyframe(scene: StudioScene, track: TimelineTrack, clip: TimelineClip) {
         editClip(scene.id, track.id, clip.id) { target ->
-            TimelineEditor.setKeyframe(target, track.id, clip.id, safeFrame.toInt().coerceAtLeast(0),
+            TimelineEditor.setKeyframe(target, track.id, clip.id, currentFrame.toInt().coerceAtLeast(0),
                 AnimatedProperty.OPACITY, clip.opacity)
         }
     }
