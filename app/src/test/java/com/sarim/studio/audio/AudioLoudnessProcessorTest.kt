@@ -24,7 +24,7 @@ class AudioLoudnessProcessorTest {
 
     @Test fun sidechainDucksOnlyWhileVoiceSignalIsPresent() {
         val bed = FloatArray(200) { 0.5f }
-        val voice = FloatArray(100) { if (it in 10..89) 1f else 0f }
+        val voice = FloatArray(80) { if (it in 10..79) 1f else 0f }
         val output = SidechainDucker.apply(
             bed, voice, sidechainChannels = 1, sampleRate = 8_000,
             threshold = 0.05f, duckAmount = 0.7f, attackMs = 1f, releaseMs = 5f,
