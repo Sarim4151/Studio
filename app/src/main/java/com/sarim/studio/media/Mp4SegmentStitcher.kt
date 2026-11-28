@@ -71,6 +71,11 @@ object Mp4SegmentStitcher {
                     }
 
                     formats.indices.forEach(extractor::selectTrack)
+                    val videoTrackIndex = formats.indexOfFirst {
+                        runCatching { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }.getOrDefault(false)
+                    }
+                    require(videoTrackIndex >= 0) { "Segment ${segmentIndex + 1} has no video track" }
+                    var videoSamples = 0
                     var buffer = ByteBuffer.allocate(2 * 1024 * 1024)
                     val info = MediaCodec.BufferInfo()
                     val offsetUs = accumulatedFrames * 1_000_000L / fps
@@ -91,7 +96,11 @@ object Mp4SegmentStitcher {
                         require(read == sampleSize.toInt()) { "Could not read a complete encoded sample" }
                         info.set(0, read, extractor.sampleTime + offsetUs, extractor.sampleFlags)
                         activeMuxer.writeSampleData(muxerTracks[sourceTrack], buffer, info)
+                        if (sourceTrack == videoTrackIndex) videoSamples++
                         extractor.advance()
+                    }
+                    require(videoSamples == segment.frameCount) {
+                        "Segment ${segmentIndex + 1} contains $videoSamples video samples; expected ${segment.frameCount}"
                     }
                     accumulatedFrames += segment.frameCount
                     withContext(Dispatchers.Main) { onProgress(segmentIndex + 1, segments.size) }
@@ -120,8 +129,9 @@ object Mp4SegmentStitcher {
             MediaFormat.KEY_COLOR_FORMAT,
         )
         return keys.map { key ->
-            if (format.containsKey(key)) runCatching { format.getString(key) ?: format.getInteger(key).toString() }.getOrElse { "?" }
-            else "-"
+            if (!format.containsKey(key)) "-"
+            else if (key == MediaFormat.KEY_MIME) format.getString(key) ?: "?"
+            else runCatching { format.getInteger(key).toString() }.getOrElse { "?" }
         }
     }
 }
