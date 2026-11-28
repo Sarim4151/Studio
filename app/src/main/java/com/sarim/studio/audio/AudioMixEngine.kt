@@ -56,8 +56,8 @@ object AudioMixEngine {
             val fadeInSamples = (clip.settings.fadeInFrames * samplesPerFrame).toInt()
             val fadeOutSamples = (clip.settings.fadeOutFrames * samplesPerFrame).toInt()
             val panAngle = (clip.settings.pan + 1f) * (PI / 4.0)
-            val leftPan = cos(panAngle).toFloat() * 1.41421356f
-            val rightPan = sin(panAngle).toFloat() * 1.41421356f
+            val leftPan = cos(panAngle).toFloat()
+            val rightPan = sin(panAngle).toFloat()
             for (outFrame in start until end) {
                 val localFrame = outFrame - start
                 val sourceFrame = clip.sourceStartSample + localFrame
