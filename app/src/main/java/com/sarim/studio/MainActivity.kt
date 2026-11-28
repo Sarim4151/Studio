@@ -82,6 +82,11 @@ import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.RigBone
 import com.sarim.studio.model.RigBoneRole
+import com.sarim.studio.model.DrawingPoint
+import com.sarim.studio.model.DrawingStroke
+import com.sarim.studio.model.DrawingFrame
+import com.sarim.studio.model.FrameDrawingTrack
+import com.sarim.studio.editor.FrameDrawingEditor
 import com.sarim.studio.model.BoneInfluence
 import com.sarim.studio.model.CharacterIKConstraint
 import com.sarim.studio.render.CharacterMeshFactory
@@ -227,6 +232,8 @@ private fun ProjectEditor(
     var selectedBoneId by remember(project.id) { mutableStateOf("upper_arm_r") }
     var selectedRigId by remember(project.id) { mutableStateOf<String?>(null) }
     var showBoneRoleMenu by remember(project.id) { mutableStateOf(false) }
+    var showFrameDrawingDialog by remember(project.id) { mutableStateOf(false) }
+    var selectedDrawingTrackId by remember(project.id) { mutableStateOf<String?>(null) }
     var boneRotationDraft by remember(project.id) { mutableStateOf(125f) }
     var boneLengthDraft by remember(project.id) { mutableStateOf(0.14f) }
     var boneRestRotationDraft by remember(project.id) { mutableStateOf(0f) }
@@ -421,6 +428,8 @@ private fun ProjectEditor(
     val firstScene = current.scenes.firstOrNull()
     val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
+    val activeDrawingTrack = firstScene?.drawingTracks?.firstOrNull { it.id == selectedDrawingTrackId }
+        ?: firstScene?.drawingTracks?.firstOrNull()
     val activeRig = firstScene?.characterRigs?.firstOrNull { it.id == selectedRigId }
         ?: firstScene?.characterRigs?.firstOrNull()
     val selectedBone = activeRig?.bones?.firstOrNull { it.id == selectedBoneId }
@@ -746,6 +755,60 @@ private fun ProjectEditor(
             }) { Text("Keyframe Wave") }
             Text("Role-tagged rig presets", modifier = Modifier.align(Alignment.CenterVertically),
                 color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("FRAME-BY-FRAME DRAWING", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                Text("Draw new vector strokes on individual frames. Onion skin shows neighbouring drawings; exposures hold drawings across frames.",
+                    color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = {
+                        val track = FrameDrawingTrack()
+                        selectedDrawingTrackId = track.id
+                        updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks + track) }
+                    }) { Text("＋ Drawing track") }
+                    OutlinedButton(onClick = { if (activeDrawingTrack != null) showFrameDrawingDialog = true },
+                        enabled = activeDrawingTrack != null) { Text("Draw frame ${safeFrame.toInt()}") }
+                }
+                if (activeDrawingTrack != null) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(firstScene?.drawingTracks.orEmpty(), key = { it.id }) { track ->
+                            if (track.id == activeDrawingTrack.id) Button(onClick = { selectedDrawingTrackId = track.id }) { Text(track.name) }
+                            else OutlinedButton(onClick = { selectedDrawingTrackId = track.id }) { Text(track.name) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = {
+                            val source = activeDrawingTrack.frames.lastOrNull { it.frame < safeFrame.toInt() }
+                            if (source != null) updateFirstScene { scene ->
+                                scene.copy(drawingTracks = scene.drawingTracks.map { track ->
+                                    if (track.id == activeDrawingTrack.id)
+                                        FrameDrawingEditor.duplicateFrame(track, source.frame, safeFrame.toInt())
+                                    else track
+                                })
+                            }
+                        }, enabled = activeDrawingTrack.frames.any { it.frame < safeFrame.toInt() }) { Text("Duplicate previous") }
+                        OutlinedButton(onClick = {
+                            val blank = DrawingFrame(frame = safeFrame.toInt())
+                            updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { track ->
+                                if (track.id == activeDrawingTrack.id) FrameDrawingEditor.upsertFrame(track, blank) else track
+                            }) }
+                        }) { Text("Blank frame") }
+                        OutlinedButton(onClick = {
+                            updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { track ->
+                                if (track.id == activeDrawingTrack.id) track.copy(onionSkinEnabled = !track.onionSkinEnabled) else track
+                            }) }
+                        }) { Text(if (activeDrawingTrack.onionSkinEnabled) "Onion: on" else "Onion: off") }
+                    }
+                    Text("${activeDrawingTrack.frames.size} drawings · style ${activeDrawingTrack.styleId} · offline vector drawing",
+                        color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                }
+                Text("AI frame generation is not connected yet; the optional provider contract preserves prompt, style, palette, identity references and adjacent-frame context. No fake generation is shown.",
+                    color = Color(0xFFFFC857), style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (activeRig != null) {
             Card(
@@ -1123,6 +1186,20 @@ private fun ProjectEditor(
                 }
             }
         }
+    }
+
+    if (showFrameDrawingDialog && activeDrawingTrack != null) {
+        FrameDrawingDialog(
+            track = activeDrawingTrack,
+            frameIndex = safeFrame.toInt(),
+            onDismiss = { showFrameDrawingDialog = false },
+            onSave = { drawing ->
+                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { track ->
+                    if (track.id == activeDrawingTrack.id) FrameDrawingEditor.upsertFrame(track, drawing) else track
+                }) }
+                showFrameDrawingDialog = false
+            },
+        )
     }
 
     previewVideoRequest?.let { request ->
