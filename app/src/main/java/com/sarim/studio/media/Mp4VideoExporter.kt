@@ -163,8 +163,6 @@ object Mp4VideoExporter {
                     currentCoroutineContext().ensureActive()
                     inputIndex = activeEncoder.dequeueInputBuffer(10_000)
                 }
-                val input = activeEncoder.getInputBuffer(inputIndex)
-                    ?: error("Video encoder returned no input buffer")
                 val presentationTimeUs = frameIndex.toLong() * 1_000_000L / fps
                 if (choice.flexibleImageInput) {
                     val inputImage = activeEncoder.getInputImage(inputIndex)
@@ -176,6 +174,8 @@ object Mp4VideoExporter {
                     }
                     activeEncoder.queueInputBuffer(inputIndex, 0, 0, presentationTimeUs, 0)
                 } else {
+                    val input = activeEncoder.getInputBuffer(inputIndex)
+                        ?: error("Video encoder returned no input buffer")
                     input.clear()
                     require(input.remaining() >= yuv.size) { "Encoder input buffer is smaller than one YUV frame" }
                     input.put(yuv)
