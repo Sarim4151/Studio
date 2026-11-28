@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.model.GraphicElement
@@ -170,9 +171,12 @@ private fun ProjectEditor(
 ) {
     var current by remember(project.id) { mutableStateOf(project) }
     var assetCount by remember { mutableStateOf(0) }
+    var pendingCount by remember { mutableStateOf(0) }
+    var showAssetBrowser by remember { mutableStateOf(false) }
     val renderer = remember { ProceduralGraphicRenderer() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val downloadManager = remember(context) { AssetDownloadManager(context) }
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -188,7 +192,13 @@ private fun ProjectEditor(
         }
     }
 
-    LaunchedEffect(assetStore) { assetCount = assetStore.list().size }
+    LaunchedEffect(assetStore) {
+        assetCount = assetStore.list().size
+        pendingCount = downloadManager.pendingDownloadIds().size
+        val imported = downloadManager.importCompletedDownloads(assetStore)
+        if (imported.isNotEmpty()) assetCount = assetStore.list().size
+        pendingCount = downloadManager.pendingDownloadIds().size
+    }
 
     fun addGraphic(element: GraphicElement) {
         val firstScene = current.scenes.firstOrNull() ?: return
@@ -262,8 +272,26 @@ private fun ProjectEditor(
             ) { Text("＋ Text") }
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = { assetPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Import asset  ·  $assetCount in library")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
+                Text("Import  ·  $assetCount")
+            }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetBrowser = true }) {
+                Text("Browse online")
+            }
+        }
+        if (pendingCount > 0) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        val imported = downloadManager.importCompletedDownloads(assetStore)
+                        assetCount = assetStore.list().size
+                        pendingCount = downloadManager.pendingDownloadIds().size
+                        Toast.makeText(context, "${imported.size} downloaded assets added", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Check downloads  ·  $pendingCount") }
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,5 +314,13 @@ private fun ProjectEditor(
                 }
             }
         }
+    }
+
+    if (showAssetBrowser) {
+        AssetBrowserDialog(
+            downloadManager = downloadManager,
+            onDismiss = { showAssetBrowser = false },
+            onDownloadQueued = { pendingCount = downloadManager.pendingDownloadIds().size },
+        )
     }
 }
