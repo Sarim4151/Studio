@@ -1,0 +1,95 @@
+package com.sarim.studio.ai
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+/** Persistable production brief used by the future AI director and manual workflow alike. */
+@Serializable
+data class ProductionBrief(
+    val topic: String,
+    val audience: String = "General audience",
+    val targetDurationSeconds: Int = 600,
+    val language: String = "English",
+    val tone: String = "Clear, engaging documentary",
+    val visualDirection: String = "Cinematic 2D motion graphics",
+    val factualResearchRequired: Boolean = true,
+) {
+    init {
+        require(topic.isNotBlank()) { "A production topic is required" }
+        require(targetDurationSeconds in 15..7200) { "Duration must be between 15 seconds and 2 hours" }
+        require(language.isNotBlank())
+    }
+}
+
+@Serializable
+data class ProductionScript(
+    val title: String,
+    val logline: String,
+    val narration: List<ScriptBeat>,
+    val estimatedDurationSeconds: Int,
+    val researchNotes: List<String> = emptyList(),
+    val factCheckStatus: FactCheckStatus = FactCheckStatus.NOT_REVIEWED,
+)
+
+@Serializable
+data class ScriptBeat(
+    val id: String = UUID.randomUUID().toString(),
+    val narrationText: String,
+    val estimatedStartSeconds: Float,
+    val estimatedDurationSeconds: Float,
+    val sceneId: String? = null,
+)
+
+@Serializable
+data class StoryboardScene(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val purpose: String,
+    val narrationBeatIds: List<String> = emptyList(),
+    val shots: List<StoryboardShot> = emptyList(),
+)
+
+@Serializable
+data class StoryboardShot(
+    val id: String = UUID.randomUUID().toString(),
+    val description: String,
+    val visualElements: List<String> = emptyList(),
+    val cameraDirection: String = "Static",
+    val durationSeconds: Float,
+    val transitionToNext: String = "Cut",
+)
+
+@Serializable
+enum class FactCheckStatus { NOT_REVIEWED, IN_PROGRESS, NEEDS_REVISION, REVIEWED }
+
+@Serializable
+enum class DirectorActionType {
+    SEARCH_ASSETS, IMPORT_ASSET, CREATE_SCENE, ADD_LAYER, ADD_TRACK, ADD_CLIP,
+    SET_KEYFRAME, SET_CAMERA, CREATE_NARRATION, SET_AUDIO, SET_EFFECT, BUILD_RENDER_PLAN
+}
+
+@Serializable
+enum class DirectorActionStatus { PROPOSED, APPROVED, RUNNING, SUCCEEDED, FAILED, REJECTED }
+
+@Serializable
+data class DirectorAction(
+    val id: String = UUID.randomUUID().toString(),
+    val type: DirectorActionType,
+    val targetId: String? = null,
+    val parametersJson: String,
+    val rationale: String,
+    val status: DirectorActionStatus = DirectorActionStatus.PROPOSED,
+    val requiresApproval: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+/** AI output is a proposal. Execution is delegated to validated app tools, not arbitrary generated code. */
+@Serializable
+data class DirectorPlan(
+    val id: String = UUID.randomUUID().toString(),
+    val brief: ProductionBrief,
+    val script: ProductionScript? = null,
+    val storyboard: List<StoryboardScene> = emptyList(),
+    val actions: List<DirectorAction> = emptyList(),
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+)
