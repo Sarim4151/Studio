@@ -297,6 +297,7 @@ private fun ProjectEditor(
     var exportJob by remember { mutableStateOf<Job?>(null) }
     var pendingSegmentTreeUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSegmentProject by remember { mutableStateOf<StudioProject?>(null) }
+    var pendingSingleExportProject by remember { mutableStateOf<StudioProject?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
@@ -304,7 +305,8 @@ private fun ProjectEditor(
     val downloadManager = remember(context) { AssetDownloadManager(context) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
         if (uri != null) {
-            val exportProject = current
+            val exportProject = pendingSingleExportProject ?: current
+            pendingSingleExportProject = null
             exportProgress = 0f
             exportJob = scope.launch {
                 try {
@@ -322,6 +324,8 @@ private fun ProjectEditor(
                     exportJob = null
                 }
             }
+        } else {
+            pendingSingleExportProject = null
         }
     }
 
@@ -1662,7 +1666,7 @@ private fun ProjectEditor(
             isGenerating = isGeneratingAuto,
             statusMessage = autoGenerationStatus,
             onDismiss = { if (!isGeneratingAuto) showAutoGenerator = false },
-            onGenerate = { brief, includeOnlineAssets ->
+            onGenerate = { brief, includeOnlineAssets, autoExport ->
                 if (!isGeneratingAuto) {
                     isGeneratingAuto = true
                     autoGenerationStatus = "Building editable scenes…"
@@ -1696,6 +1700,22 @@ private fun ProjectEditor(
                                 "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} image placements",
                                 Toast.LENGTH_LONG,
                             ).show()
+                            if (autoExport) {
+                                val preflight = VideoExportValidator.inspect(generated, allowAudioTracks = true)
+                                if (preflight.canExport) {
+                                    val safeName = generated.title.replace(Regex("[^A-Za-z0-9 _-]"), "")
+                                        .trim().ifBlank { "Studio" }
+                                    if (brief.durationSeconds > 300) {
+                                        pendingSegmentProject = generated
+                                        segmentFolderPicker.launch(null)
+                                    } else {
+                                        pendingSingleExportProject = generated
+                                        exportLauncher.launch("${safeName}.mp4")
+                                    }
+                                } else {
+                                    Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
+                                }
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Throwable) {
@@ -1736,7 +1756,7 @@ private fun AutoMotionGraphicsDialog(
     isGenerating: Boolean,
     statusMessage: String?,
     onDismiss: () -> Unit,
-    onGenerate: (AutoMotionBrief, Boolean) -> Unit,
+    onGenerate: (AutoMotionBrief, Boolean, Boolean) -> Unit,
 ) {
     var topic by remember { mutableStateOf("") }
     var keyPoints by remember { mutableStateOf("") }
@@ -1746,6 +1766,7 @@ private fun AutoMotionGraphicsDialog(
     var preset by remember { mutableStateOf(AutoMotionPreset.EXPLAINER) }
     var presetMenu by remember { mutableStateOf(false) }
     var includeOnlineAssets by remember { mutableStateOf(true) }
+    var autoExport by remember { mutableStateOf(true) }
     val seconds = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
     val valid = topic.isNotBlank() && seconds != null && seconds in 15..7200 &&
@@ -1826,6 +1847,20 @@ private fun AutoMotionGraphicsDialog(
                         }
                     }
                 }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = autoExport,
+                            onCheckedChange = { autoExport = it },
+                            enabled = !isGenerating,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Render the video after generation")
+                            Text("Opens an MP4 save picker automatically; videos longer than five minutes use resumable segmented rendering.",
+                                color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (isGenerating || !statusMessage.isNullOrBlank()) {
                     item {
                         Text(statusMessage ?: "Generating…", color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
@@ -1846,7 +1881,7 @@ private fun AutoMotionGraphicsDialog(
             Button(
                 enabled = valid && !isGenerating,
                 onClick = {
-                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset), includeOnlineAssets)
+                    onGenerate(AutoMotionBrief(topic.trim(), points, seconds!!, style, preset), includeOnlineAssets, autoExport)
                 },
             ) { Text(if (isGenerating) "Generating…" else "Generate editable video") }
         },
