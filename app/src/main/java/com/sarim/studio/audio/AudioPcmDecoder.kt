@@ -17,6 +17,7 @@ data class DecodedPcmChunk(
     val samples: FloatArray,
     val sampleRate: Int,
     val channelCount: Int,
+    val presentationTimeUs: Long,
 )
 
 /**
@@ -94,7 +95,7 @@ object AudioPcmDecoder {
                             } else AudioFormat.ENCODING_PCM_16BIT
                             require(sampleRate in 8_000..192_000 && channels in 1..8)
                             val pcm = decodeBuffer(buffer, info, pcmEncoding)
-                            if (pcm.isNotEmpty()) onChunk(DecodedPcmChunk(pcm, sampleRate, channels))
+                            if (pcm.isNotEmpty()) onChunk(DecodedPcmChunk(pcm, sampleRate, channels, info.presentationTimeUs))
                         }
                         outputEos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                         decoder.releaseOutputBuffer(outputIndex, false)
