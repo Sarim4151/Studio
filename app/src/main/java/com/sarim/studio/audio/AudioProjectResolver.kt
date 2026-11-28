@@ -19,6 +19,7 @@ object AudioProjectResolver {
         require(sampleRate in 8_000..192_000)
         val cacheRoot = File(context.cacheDir, "studio-audio-pcm").apply { mkdirs() }
         val sourceFiles = mutableMapOf<String, Pcm16AudioFile>()
+        var cachedBytes = 0L
         val result = mutableListOf<FileBackedAudioClip>()
         var sceneStartFrame = 0
 
@@ -37,7 +38,13 @@ object AudioProjectResolver {
                             val file = File(cacheRoot, "$key.pcm")
                             AudioPcmFileStore.decodeToPcm16File(
                                 context, Uri.parse(sourceUri), file, targetSampleRate = sampleRate,
-                            ).also { sourceFiles[sourceUri] = it }
+                            ).also {
+                                cachedBytes += file.length()
+                                require(cachedBytes <= MAX_TOTAL_CACHE_BYTES) {
+                                    "Project audio cache exceeds the 1 GB safety limit"
+                                }
+                                sourceFiles[sourceUri] = it
+                            }
                         }
                         val sourceStartSample = (
                             clip.sourceInFrame.toLong() * sampleRate / project.framesPerSecond.coerceAtLeast(1)
@@ -60,6 +67,8 @@ object AudioProjectResolver {
         }
         result
     }
+
+    private const val MAX_TOTAL_CACHE_BYTES = 1_000_000_000L
 
     fun clearCache(context: Context) {
         File(context.cacheDir, "studio-audio-pcm").deleteRecursively()
