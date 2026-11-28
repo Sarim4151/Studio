@@ -73,6 +73,17 @@ class AudioMixEngineTest {
         assertTrue(whole.contentEquals(first + second))
     }
 
+    @Test fun interpolatesFractionalSourcePositionsForSlowPlayback() {
+        val pcm = FloatArray(400) { (it / 2) * 0.01f }
+        val clip = AudioMixEngine.PcmClip(
+            startFrame = 0, durationFrames = 1, sourceStartSample = 0,
+            interleavedStereo = pcm, playbackRate = 0.5f,
+        )
+        val result = AudioMixEngine.mixChunk(listOf(clip), 8_000, 240, 0, 1)
+        assertTrue(result.interleavedStereo[2] > 0f)
+        assertTrue(result.interleavedStereo[2] < result.interleavedStereo[4])
+    }
+
     @Test fun mixesFromAWindowedSourcePcmBlock() {
         val sourceWindow = FloatArray(2_000) { 0.4f }
         val clip = AudioMixEngine.PcmClip(
