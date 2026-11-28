@@ -20,11 +20,11 @@ class AssetTimelineAttachmentTest {
 
     @Test fun imageAddsVisibleProvenanceLinkedSceneImage() {
         val project = StudioProject(title = "Test")
-        val updated = AssetTimelineAttachment.attach(project, asset(AssetType.IMAGE), "file:///private/image.jpg")
+        val image = asset(AssetType.IMAGE)
+        val updated = AssetTimelineAttachment.attach(project, image, "file:///private/image.jpg")
         val scene = updated.scenes.single()
         assertEquals(1, scene.images.size)
-        assertEquals("abc123", asset(AssetType.IMAGE).sha256)
-        assertEquals(asset(AssetType.IMAGE).id, scene.images.single().assetId)
+        assertEquals(image.id, scene.images.single().assetId)
         assertEquals("originals/source.bin", scene.images.single().textureRelativePath)
         assertEquals(1, scene.tracks.size)
         assertEquals(1, scene.layers.size)
