@@ -30,6 +30,7 @@ data class StudioScene(
     val particleEmitters: List<ParticleEmitter> = emptyList(),
     val characterRigs: List<CharacterRig> = emptyList(),
     val tracks: List<TimelineTrack> = emptyList(),
+    val drawingTracks: List<FrameDrawingTrack> = emptyList(),
 )
 
 @Serializable
