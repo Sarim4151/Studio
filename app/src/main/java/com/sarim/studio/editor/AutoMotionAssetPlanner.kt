@@ -8,7 +8,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 
-/** Searches only providers that return CC0-filtered records or explicit per-item CC0 licences. */
+/** Searches curated providers and imports only images with recognized reuse/adaptation licences. */
 object AutoMotionAssetPlanner {
     private val allowedProviders = setOf(
         "Openverse",
