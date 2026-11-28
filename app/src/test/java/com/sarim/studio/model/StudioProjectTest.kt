@@ -59,8 +59,9 @@ class StudioProjectTest {
             sourceUrl = "https://example.org/nebula",
             licenseId = "NASA-MEDIA-TERMS-REVIEW",
         )
-        val encoded = Json.encodeToString(AssetRecord.serializer(), asset)
-        val restored = Json.decodeFromString(AssetRecord.serializer(), encoded)
+        val format = Json { encodeDefaults = true }
+        val encoded = format.encodeToString(AssetRecord.serializer(), asset)
+        val restored = format.decodeFromString(AssetRecord.serializer(), encoded)
         assertEquals(asset, restored)
     }
 
