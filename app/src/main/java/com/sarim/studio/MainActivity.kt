@@ -29,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -52,8 +53,13 @@ import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.StudioScene
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import kotlinx.coroutines.launch
 
@@ -170,6 +176,7 @@ private fun ProjectEditor(
     onSave: (StudioProject) -> Unit,
 ) {
     var current by remember(project.id) { mutableStateOf(project) }
+    var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
     var showAssetBrowser by remember { mutableStateOf(false) }
@@ -200,14 +207,36 @@ private fun ProjectEditor(
         pendingCount = downloadManager.pendingDownloadIds().size
     }
 
-    fun addGraphic(element: GraphicElement) {
+    fun updateFirstScene(update: (StudioScene) -> StudioScene) {
         val firstScene = current.scenes.firstOrNull() ?: return
         current = current.copy(
-            scenes = current.scenes.map { scene ->
-                if (scene.id == firstScene.id) scene.copy(graphics = scene.graphics + element) else scene
-            },
+            scenes = current.scenes.map { scene -> if (scene.id == firstScene.id) update(scene) else scene },
         )
     }
+
+    fun addGraphic(element: GraphicElement) {
+        updateFirstScene { scene -> scene.copy(graphics = scene.graphics + element) }
+    }
+
+    fun addVectorTrack() {
+        val firstScene = current.scenes.firstOrNull() ?: return
+        val track = TimelineTrack(
+            name = "Vector ${firstScene.tracks.size + 1}",
+            kind = TimelineTrackKind.VECTOR,
+        )
+        val layer = StudioLayer(id = track.id, name = track.name, kind = LayerKind.VECTOR)
+        val clip = TimelineClip(layerId = layer.id, durationFrames = firstScene.durationFrames)
+        updateFirstScene { scene ->
+            scene.copy(
+                layers = scene.layers + layer,
+                tracks = scene.tracks + track.copy(clips = listOf(clip)),
+            )
+        }
+    }
+
+    val firstScene = current.scenes.firstOrNull()
+    val maxFrame = (firstScene?.durationFrames ?: current.durationFrames).coerceAtLeast(1)
+    val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -218,7 +247,7 @@ private fun ProjectEditor(
         Spacer(Modifier.height(16.dp))
         Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${current.width} × ${current.height}  •  ${current.framesPerSecond} fps", color = Color.Gray)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         Box(
             Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171720), RoundedCornerShape(16.dp)).padding(12.dp),
             contentAlignment = Alignment.Center,
@@ -226,7 +255,6 @@ private fun ProjectEditor(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(12.dp))
-                val firstScene = current.scenes.firstOrNull()
                 Canvas(
                     modifier = Modifier.fillMaxWidth().weight(1f).background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
                 ) {
@@ -236,13 +264,22 @@ private fun ProjectEditor(
                             elements = firstScene?.graphics.orEmpty(),
                             width = size.width.toInt(),
                             height = size.height.toInt(),
-                            timeSeconds = 0f,
+                            timeSeconds = safeFrame / current.framesPerSecond.coerceAtLeast(1),
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        }
+        Slider(
+            value = safeFrame,
+            onValueChange = { currentFrame = it },
+            valueRange = 0f..maxFrame.toFloat(),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 modifier = Modifier.weight(1f),
@@ -251,6 +288,8 @@ private fun ProjectEditor(
                         GraphicElement(
                             kind = GraphicElementKind.ELLIPSE,
                             x = 0.32f, y = 0.22f, width = 0.36f, height = 0.36f,
+                            startX = 0.08f, startY = 0.22f, endX = 0.58f, endY = 0.22f,
+                            durationSeconds = 2f,
                             colorArgb = 0xFF83D9C4.toInt(),
                         ),
                     )
@@ -263,6 +302,8 @@ private fun ProjectEditor(
                         GraphicElement(
                             kind = GraphicElementKind.TEXT,
                             x = 0.12f, y = 0.62f,
+                            startAlpha = 0f, endAlpha = 1f,
+                            durationSeconds = 1f,
                             text = "Studio",
                             textSize = 0.075f,
                             colorArgb = 0xFFB8A6FF.toInt(),
@@ -271,7 +312,7 @@ private fun ProjectEditor(
                 },
             ) { Text("＋ Text") }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
                 Text("Import  ·  $assetCount")
@@ -293,23 +334,28 @@ private fun ProjectEditor(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Check downloads  ·  $pendingCount") }
         }
-        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SCENES", fontWeight = FontWeight.Bold)
+            Text("SCENES / TRACKS", fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = { addVectorTrack() }) { Text("＋ Track") }
             OutlinedButton(onClick = {
                 current = current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}"))
-            }) { Text("＋ Add scene") }
+            }) { Text("＋ Scene") }
         }
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(0.8f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().weight(0.65f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(current.scenes, key = StudioScene::id) { scene ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(scene.title, modifier = Modifier.weight(1f))
-                        Text("${scene.graphics.size} graphics · ${scene.durationFrames} frames", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(scene.title, modifier = Modifier.weight(1f))
+                            Text("${scene.graphics.size} graphics", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        scene.tracks.forEach { track ->
+                            Text("  • ${track.name}  ·  ${track.clips.size} clips", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
