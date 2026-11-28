@@ -857,6 +857,12 @@ private fun ProjectEditor(
             onValueChange = { currentFrame = it },
             valueRange = 0f..maxFrame.toFloat(),
         )
+        Button(onClick = {
+            autoGenerationStatus = null
+            showAutoGenerator = true
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("✦  Auto-generate Motion Graphics Video")
+        }
         Text("SCENE SEQUENCE", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(current.scenes, key = StudioScene::id) { scene ->
@@ -1332,12 +1338,6 @@ private fun ProjectEditor(
             OutlinedButton(onClick = { artworkPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text("＋ Decompose artwork · trace a part and bind it to a bone")
             }
-        }
-        Button(onClick = {
-            autoGenerationStatus = null
-            showAutoGenerator = true
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text("✦  Auto-generate Motion Graphics Video")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
