@@ -910,6 +910,75 @@ private fun ProjectEditor(
                 }
             }
         }
+
+        if (activeSceneImage != null && previewScene != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SCENE IMAGE LAYERS", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(previewScene.images, key = SceneImage::id) { image ->
+                            if (image.id == activeSceneImage.id) {
+                                Button(onClick = { selectedSceneImageId = image.id }) {
+                                    Text(image.assetId.take(8))
+                                }
+                            } else {
+                                OutlinedButton(onClick = { selectedSceneImageId = image.id }) {
+                                    Text(image.assetId.take(8))
+                                }
+                            }
+                        }
+                    }
+                    Text("Position X · ${"%.2f".format(imageXDraft)}")
+                    Slider(value = imageXDraft, onValueChange = { imageXDraft = it }, valueRange = -0.2f..1.2f)
+                    Text("Position Y · ${"%.2f".format(imageYDraft)}")
+                    Slider(value = imageYDraft, onValueChange = { imageYDraft = it }, valueRange = -0.2f..1.2f)
+                    Text("Width · ${"%.2f".format(imageWidthDraft)}")
+                    Slider(value = imageWidthDraft, onValueChange = { imageWidthDraft = it }, valueRange = 0.05f..0.9f)
+                    Text("Height · ${"%.2f".format(imageHeightDraft)}")
+                    Slider(value = imageHeightDraft, onValueChange = { imageHeightDraft = it }, valueRange = 0.05f..0.9f)
+                    Text("Opacity · ${"%.0f".format(imageOpacityDraft * 100f)}%")
+                    Slider(value = imageOpacityDraft, onValueChange = { imageOpacityDraft = it }, valueRange = 0f..1f)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            updateScene(previewScene.id) { scene ->
+                                scene.copy(images = scene.images.map { image ->
+                                    if (image.id == activeSceneImage.id) image.copy(
+                                        x = imageXDraft, y = imageYDraft,
+                                        width = imageWidthDraft, height = imageHeightDraft,
+                                        startX = imageXDraft + 0.04f, startY = imageYDraft + 0.02f,
+                                        endX = imageXDraft, endY = imageYDraft,
+                                        opacity = imageOpacityDraft,
+                                    ) else image
+                                })
+                            }
+                        }) { Text("Apply transform") }
+                        OutlinedButton(onClick = {
+                            updateScene(previewScene.id) { scene ->
+                                scene.copy(images = scene.images.map { image ->
+                                    if (image.id == activeSceneImage.id) image.copy(visible = !image.visible) else image
+                                })
+                            }
+                        }) { Text(if (activeSceneImage.visible) "Hide" else "Show") }
+                        TextButton(onClick = {
+                            val layerId = activeSceneImage.layerId
+                            updateScene(previewScene.id) { scene ->
+                                scene.copy(
+                                    images = scene.images.filterNot { it.id == activeSceneImage.id },
+                                    layers = scene.layers.filterNot { it.id == layerId },
+                                    tracks = scene.tracks.filterNot { track ->
+                                        track.kind == TimelineTrackKind.IMAGE && track.clips.any { it.layerId == layerId }
+                                    },
+                                )
+                            }
+                            selectedSceneImageId = null
+                        }) { Text("Remove") }
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 modifier = Modifier.weight(1f),
