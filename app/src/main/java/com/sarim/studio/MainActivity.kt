@@ -66,6 +66,8 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.media.VideoPreviewDialog
+import com.sarim.studio.media.readVideoSourceMetadata
+import com.sarim.studio.media.VideoTiming
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -253,27 +255,52 @@ private fun ProjectEditor(
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-                val mimeType = context.contentResolver.getType(uri) ?: "video/*"
-                val scene = current.scenes.firstOrNull() ?: return@runCatching
-                val layer = StudioLayer(name = "Video " + (scene.tracks.size + 1), kind = LayerKind.VIDEO)
-                val clip = TimelineClip(
-                    layerId = layer.id,
-                    durationFrames = scene.durationFrames,
-                    sourceUri = uri.toString(),
-                    sourceMimeType = mimeType,
-                )
-                val track = TimelineTrack(name = layer.name, kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
-                updateFirstScene { target ->
-                    TimelineEditor.addTrack(TimelineEditor.addLayer(target, layer), track)
+            scope.launch {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                    val metadata = readVideoSourceMetadata(context, uri)
+                    val mimeType = context.contentResolver.getType(uri) ?: "video/*"
+                    val scene = current.scenes.firstOrNull() ?: return@runCatching
+                    val clipFrames = VideoTiming.framesForDuration(
+                        metadata.durationMs,
+                        current.framesPerSecond,
+                        scene.durationFrames,
+                    )
+                    val layer = StudioLayer(name = "Video " + (scene.tracks.size + 1), kind = LayerKind.VIDEO)
+                    val clip = TimelineClip(
+                        layerId = layer.id,
+                        durationFrames = clipFrames,
+                        sourceUri = uri.toString(),
+                        sourceMimeType = mimeType,
+                        sourceDurationMs = metadata.durationMs,
+                        sourceWidth = metadata.width,
+                        sourceHeight = metadata.height,
+                        sourceRotationDegrees = metadata.rotationDegrees,
+                    )
+                    val track = TimelineTrack(name = layer.name, kind = TimelineTrackKind.VIDEO, clips = listOf(clip))
+                    val updatedScene = TimelineEditor.addTrack(
+                        TimelineEditor.addLayer(scene, layer).copy(durationFrames = maxOf(scene.durationFrames, clipFrames)),
+                        track,
+                    )
+                    applyEdit(current.copy(
+                        scenes = current.scenes.map { if (it.id == scene.id) updatedScene else it },
+                        durationFrames = maxOf(current.durationFrames, clipFrames),
+                    ))
+                    previewVideoUri = uri.toString()
+                    val dimensions = if (metadata.width != null && metadata.height != null) {
+                        " · ${metadata.width}×${metadata.height}"
+                    } else ""
+                    Toast.makeText(
+                        context,
+                        "Video added · ${"%.1f".format((metadata.durationMs ?: 0L) / 1000f)}s$dimensions",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }.onFailure {
+                    Toast.makeText(context, "Could not add video: " + it.message, Toast.LENGTH_LONG).show()
                 }
-                previewVideoUri = uri.toString()
-            }.onFailure {
-                Toast.makeText(context, "Could not add video: " + it.message, Toast.LENGTH_LONG).show()
             }
         }
     }
