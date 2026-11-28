@@ -180,7 +180,7 @@ object AutoMotionGraphicsGenerator {
         text("${(index + 1).toString().padStart(2, '0')} / ${total.toString().padStart(2, '0')}",
             0.79f, 0.86f, 0.014f, palette.muted, 0.65f)
         // A distinct layout rhythm keeps generated chapters from feeling like repeated title cards.
-        when (index % 4) {
+        when (index % 6) {
             1 -> {
                 shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.58f, 0.43f, 0.25f, 0.18f, palette.accent2, delay = 0.45f, seconds = 0.8f)
                 shape(GraphicElementKind.LINE, 0.45f, 0.52f, 0.13f, 0f, palette.foreground, delay = 0.6f, seconds = 0.7f, filled = false)
@@ -200,6 +200,22 @@ object AutoMotionGraphicsGenerator {
                 shape(GraphicElementKind.RECTANGLE, 0.61f, 0.40f, 0.20f, 0.24f, palette.accent2, delay = 0.4f)
                 shape(GraphicElementKind.RECTANGLE, 0.66f, 0.45f, 0.20f, 0.24f, palette.accent, delay = 0.6f)
                 text("LAYER", 0.68f, 0.57f, 0.017f, palette.background, 0.78f)
+            }
+            4 -> {
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.56f, 0.40f, 0.15f, 0.23f, palette.accent, delay = 0.4f)
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.74f, 0.40f, 0.15f, 0.23f, palette.accent2, delay = 0.58f)
+                text("A", 0.625f, 0.53f, 0.03f, palette.background, 0.72f)
+                text("B", 0.805f, 0.53f, 0.03f, palette.background, 0.88f)
+            }
+            5 -> {
+                shape(GraphicElementKind.LINE, 0.58f, 0.53f, 0.29f, 0f, palette.muted, delay = 0.35f, filled = false)
+                for (node in 0..2) {
+                    shape(GraphicElementKind.ELLIPSE, 0.57f + node * 0.13f, 0.48f, 0.09f, 0.09f,
+                        if (node == 1) palette.accent2 else palette.accent, delay = 0.45f + node * 0.16f)
+                }
+                text("START", 0.55f, 0.64f, 0.012f, palette.foreground, 0.72f)
+                text("NEXT", 0.69f, 0.64f, 0.012f, palette.foreground, 0.88f)
+                text("END", 0.82f, 0.64f, 0.012f, palette.foreground, 1.04f)
             }
             else -> {
                 shape(GraphicElementKind.ELLIPSE, 0.65f, 0.40f, 0.20f, 0.20f, palette.accent, delay = 0.4f)
