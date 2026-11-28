@@ -1,6 +1,5 @@
 package com.sarim.studio.media
 
-import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrackKind
@@ -18,7 +17,7 @@ object TimelineMediaResolver {
         require(framesPerSecond > 0) { "Frame rate must be positive" }
         if (timelineFrame < 0) return emptyList()
 
-        val layerVisibility = scene.layers.associate { it.id to (it.visible && it.kind == LayerKind.VIDEO || it.visible) }
+        val layerVisibility = scene.layers.associate { it.id to it.visible }
         return scene.tracks.asSequence()
             .filter { it.kind == TimelineTrackKind.VIDEO && !it.muted }
             .flatMap { track ->
