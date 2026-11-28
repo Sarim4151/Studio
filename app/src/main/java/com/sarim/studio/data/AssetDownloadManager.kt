@@ -25,7 +25,13 @@ class AssetDownloadManager(context: Context) {
         val mimeExtension = when {
             asset.mimeType.startsWith("image/") -> "jpg"
             asset.mimeType.startsWith("video/") -> "mp4"
-            asset.mimeType.startsWith("audio/") -> "mp3"\n            asset.mimeType == "application/zip" -> "zip"\n            asset.mimeType == "model/gltf-binary" -> "glb"\n            asset.mimeType == "model/gltf+json" -> "gltf"\n            asset.mimeType == "image/vnd.radiance" -> "hdr"\n            asset.mimeType == "image/x-exr" -> "exr"\n            asset.mimeType == "application/x-blender" -> "blend"
+            asset.mimeType.startsWith("audio/") -> "mp3"
+            asset.mimeType == "application/zip" -> "zip"
+            asset.mimeType == "model/gltf-binary" -> "glb"
+            asset.mimeType == "model/gltf+json" -> "gltf"
+            asset.mimeType == "image/vnd.radiance" -> "hdr"
+            asset.mimeType == "image/x-exr" -> "exr"
+            asset.mimeType == "application/x-blender" -> "blend"
             else -> "bin"
         }
         val extension = titleExtension ?: mimeExtension
