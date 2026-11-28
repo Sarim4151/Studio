@@ -36,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -116,6 +117,8 @@ import com.sarim.studio.editor.CharacterRigEditor
 import com.sarim.studio.editor.LocomotionAnimationGenerator
 import com.sarim.studio.editor.RigMotionPreset
 import com.sarim.studio.media.VideoPreviewDialog
+import com.sarim.studio.media.Mp4VideoExporter
+import com.sarim.studio.media.VideoExportValidator
 import com.sarim.studio.media.AudioPreviewDialog
 import com.sarim.studio.media.TimelineAudioResolver
 import com.sarim.studio.media.readAudioSourceMetadata
@@ -277,11 +280,31 @@ private fun ProjectEditor(
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var previewAudioRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
+    var exportProgress by remember { mutableStateOf<Float?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
     val downloadManager = remember(context) { AssetDownloadManager(context) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+        if (uri != null) {
+            val exportProject = current
+            scope.launch {
+                exportProgress = 0f
+                runCatching {
+                    Mp4VideoExporter.export(context, exportProject, uri) { completed, total ->
+                        exportProgress = completed.toFloat() / total.coerceAtLeast(1)
+                    }
+                }.onSuccess {
+                    Toast.makeText(context, "MP4 exported · ${it.width}×${it.height} · ${it.framesPerSecond} fps", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+                exportProgress = null
+            }
+        }
+    }
+
     val assetPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -1231,12 +1254,30 @@ private fun ProjectEditor(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Check downloads  ·  $pendingCount") }
         }
+        exportProgress?.let { progress ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text("Rendering MP4 · ${(progress * 100).toInt()}%")
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SCENES / TRACKS", fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }) { Text("＋ Vector") }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.AUDIO) }) { Text("＋ Audio") }
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Import audio") }
+            OutlinedButton(
+                onClick = {
+                    val preflight = VideoExportValidator.inspect(current)
+                    if (preflight.canExport) {
+                        val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
+                        exportLauncher.launch("$safeName.mp4")
+                    } else {
+                        Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
+                    }
+                },
+                enabled = exportProgress == null,
+            ) { Text(if (exportProgress == null) "Export MP4" else "Exporting…") }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }) { Text("＋ Text track") }
             OutlinedButton(onClick = {
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
