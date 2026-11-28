@@ -29,7 +29,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Deterministic Canvas renderer for graphics, particles and hierarchical 2D rigs. */
+/** Deterministic Canvas renderer for graphics, image layers, particles and hierarchical 2D rigs. */
 class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
     private val textureCache = object : LruCache<String, Bitmap>(16 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
