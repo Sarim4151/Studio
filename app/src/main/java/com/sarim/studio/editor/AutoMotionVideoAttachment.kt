@@ -57,6 +57,7 @@ object AutoMotionVideoAttachment {
                         startFrame = 0,
                         durationFrames = clipFrames,
                         sourceUri = best.sourceUri,
+                        assetId = best.asset.id,
                         sourceMimeType = best.asset.mimeType,
                         sourceDurationMs = best.durationMs,
                         sourceWidth = best.width,
