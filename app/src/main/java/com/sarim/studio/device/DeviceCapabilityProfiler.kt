@@ -98,16 +98,26 @@ object DeviceCapabilityProfiler {
         val totalRam = memory.totalMem.coerceAtLeast(0L)
         val severeThermal = thermalStatus >= if (Build.VERSION.SDK_INT >= 29) PowerManager.THERMAL_STATUS_SEVERE else Int.MAX_VALUE
         val constrained = memory.lowMemory || availableRam < 1_536L * 1024L * 1024L || severeThermal
+        val benchmark = loadBenchmark(app)
+        val benchmarkConstrained = benchmark?.let {
+            it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
+                (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0)
+        } == true
+        val highHeadroom = availableRam >= 2_500L * 1024L * 1024L &&
+            benchmark != null && !benchmarkConstrained && !benchmark.thermalStop
+        val conservative = constrained || benchmarkConstrained
         val policy = AdaptiveRenderPolicy(
-            tier = if (constrained) "Conservative" else "Balanced",
-            previewLongEdgePx = if (constrained) 960 else 1280,
-            previewFrameRate = 30,
-            maxConcurrentVideoDecoders = if (constrained || availableRam < 2L * 1024L * 1024L * 1024L) 1 else 2,
-            recommendedSegmentMinutes = if (constrained) 3 else 5,
+            tier = when { conservative -> "Conservative"; highHeadroom -> "Performance"; else -> "Balanced" },
+            previewLongEdgePx = when { conservative -> 960; highHeadroom -> 1600; else -> 1280 },
+            previewFrameRate = if (conservative) 24 else 30,
+            maxConcurrentVideoDecoders = if (constrained || availableRam < 2L * 1024L * 1024L * 1024L) 1 else if (highHeadroom) 2 else 1,
+            recommendedSegmentMinutes = if (conservative) 3 else 5,
             reason = buildString {
                 append(if (memory.lowMemory) "Android reports low memory. " else "Memory headroom is acceptable. ")
                 append("Thermal state: ").append(thermalLabel).append(". ")
-                append("This is a safe starting policy; Studio workload benchmarks will refine it.")
+                if (benchmark == null) append("No Studio workload benchmark yet; using a conservative device-based default.")
+                else if (benchmarkConstrained) append("Recent Studio workload benchmark indicates a constrained render path.")
+                else append("Recent Studio workload benchmark is within the balanced performance envelope.")
             },
         )
 
@@ -131,6 +141,36 @@ object DeviceCapabilityProfiler {
             thermalHeadroom = thermalHeadroom,
             codecs = codecs.sortedWith(compareBy<CodecCapability> { it.mimeType }.thenBy { !it.encoder }.thenBy { it.name }),
             renderPolicy = policy,
+        )
+    }
+
+    fun saveBenchmark(context: Context, result: WorkloadBenchmarkResult) {
+        context.applicationContext.getSharedPreferences("studio_device_profile", Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("canvas_fps", result.canvasFramesPerSecond.toFloat())
+            .putFloat("yuv_fps", result.yuvFramesPerSecond.toFloat())
+            .putFloat("encoder_fps", (result.encoderFramesPerSecond ?: -1.0).toFloat())
+            .putString("encoder_name", result.encoderName)
+            .putInt("encoded_frames", result.encodedFrames)
+            .putLong("elapsed_ms", result.elapsedMs)
+            .putBoolean("thermal_stop", result.thermalStop)
+            .putLong("completed_at", result.completedAtEpochMs)
+            .apply()
+    }
+
+    fun loadBenchmark(context: Context): WorkloadBenchmarkResult? {
+        val prefs = context.applicationContext.getSharedPreferences("studio_device_profile", Context.MODE_PRIVATE)
+        if (!prefs.contains("completed_at")) return null
+        val encoderFps = prefs.getFloat("encoder_fps", -1f).takeIf { it >= 0f }?.toDouble()
+        return WorkloadBenchmarkResult(
+            canvasFramesPerSecond = prefs.getFloat("canvas_fps", 0f).toDouble(),
+            yuvFramesPerSecond = prefs.getFloat("yuv_fps", 0f).toDouble(),
+            encoderFramesPerSecond = encoderFps,
+            encoderName = prefs.getString("encoder_name", null),
+            encodedFrames = prefs.getInt("encoded_frames", 0),
+            elapsedMs = prefs.getLong("elapsed_ms", 0L),
+            thermalStop = prefs.getBoolean("thermal_stop", false),
+            completedAtEpochMs = prefs.getLong("completed_at", 0L),
         )
     }
 
