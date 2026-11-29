@@ -2433,7 +2433,9 @@ private fun ProjectEditor(
                         val discovery = researchResult.getOrDefault(
                             com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
                                 sources = emptyList(),
-                                warnings = listOf("Research discovery failed: ${researchResult.exceptionOrNull()?.message ?: "provider unavailable"}."),
+                                warnings = listOf(
+                                    "Research discovery failed (${researchResult.exceptionOrNull()?.javaClass?.simpleName ?: "provider unavailable"}).",
+                                ),
                             ),
                         )
                         val sources = discovery.sources
