@@ -79,11 +79,12 @@ class LocalLiteRtDirectorProvider(
                     prompt,
                     extraContext = mapOf("enable_thinking" to false),
                 ).collect { message ->
-                    if (message.finishReason == null) {
-                        output.append(message.toString())
-                        require(output.length <= 220_000) {
-                            "Local Director response exceeded the size limit"
-                        }
+                    // LiteRT-LM emits content chunks followed by a content-free terminal message.
+                    // The 0.18.0 Android artifact exposes chunk text through Message.toString().
+                    val chunk = message.toString()
+                    if (chunk.isNotEmpty()) output.append(chunk)
+                    require(output.length <= 220_000) {
+                        "Local Director response exceeded the size limit"
                     }
                 }
                 val clean = output.toString().trim()
