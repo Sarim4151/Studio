@@ -35,7 +35,11 @@ object ExportProvenanceWriter {
         finalVideoUri: Uri, planId: String,
     ): Uri {
         val allAssets = AssetStore(context).list()
-        val referencedIds = project.scenes.flatMap { it.images.map(com.sarim.studio.model.SceneImage::assetId) }.toSet()
+        val referencedIds = project.scenes.flatMap { scene ->
+            scene.images.map { it.assetId } + scene.tracks.flatMap { track ->
+                track.clips.mapNotNull { it.assetId }
+            }
+        }.toSet()
         val byId = allAssets.associateBy(AssetRecord::id)
         val resolved = referencedIds.mapNotNull(byId::get).distinctBy(AssetRecord::id)
         val missingIds = (referencedIds - byId.keys).sorted()
@@ -52,7 +56,7 @@ object ExportProvenanceWriter {
         }
         val warnings = buildList {
             add("This report records provenance for asset-linked scene images. Procedural graphics and generated motion have no external asset licence.")
-            add("Video and audio timeline source URIs are not yet linked to AssetRecord IDs in the project model, so their provider/licence provenance cannot be guaranteed in this report.")
+            add("Timeline media now retains stable catalogue asset IDs. Clips created before this field was introduced may still have no asset ID and cannot be attributed automatically.")
             if (missingIds.isNotEmpty()) add("Some referenced image asset IDs were not found in the local asset catalogue.")
             if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
                 add("At least one used asset has unknown licence metadata; verify its reuse rights before publication.")
