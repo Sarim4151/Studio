@@ -17,18 +17,31 @@ object VideoExportValidator {
     fun inspect(project: StudioProject, allowAudioTracks: Boolean = false): VideoExportPreflight {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
+        if (project.id.isBlank()) errors += "The project ID is missing."
         if (project.scenes.isEmpty()) errors += "The project has no scenes."
         if (project.width !in 2..1920 || project.height !in 2..1080 ||
             project.width % 2 != 0 || project.height % 2 != 0
         ) errors += "Export requires even dimensions up to 1920×1080."
         if (project.framesPerSecond !in 1..60) errors += "Frame rate must be between 1 and 60 fps."
+        if (project.scenes.any { it.id.isBlank() }) errors += "Every scene must have a stable non-empty ID."
+        if (project.scenes.map { it.id }.distinct().size != project.scenes.size) {
+            errors += "Scene IDs must be unique within a project."
+        }
         if (project.scenes.any { it.durationFrames <= 0 }) errors += "Every scene must have a positive duration."
         val totalFramesLong = project.scenes.sumOf { it.durationFrames.toLong() }
         if (totalFramesLong !in 1..(project.framesPerSecond.coerceAtLeast(1).toLong() * 60L * 60L * 2L)) {
             errors += "Export duration must be between one frame and two hours."
         }
         project.scenes.forEachIndexed { index, scene ->
-            val layerIds = scene.layers.map { it.id }.toSet()
+            val layerIds = scene.layers.map { it.id }
+            val trackIds = scene.tracks.map { it.id }
+            if (layerIds.any(String::isBlank) || layerIds.distinct().size != layerIds.size) {
+                errors += "Scene ${index + 1} contains missing or duplicate layer IDs."
+            }
+            if (trackIds.any(String::isBlank) || trackIds.distinct().size != trackIds.size) {
+                errors += "Scene ${index + 1} contains missing or duplicate track IDs."
+            }
+            val layerById = scene.layers.associateBy { it.id }
             scene.images.forEach { image ->
                 val path = image.textureRelativePath
                 val safePath = path.isNotBlank() && path.length <= 512 &&
@@ -36,7 +49,8 @@ object VideoExportValidator {
                     !path.split('/').any { it.isBlank() || it == "." || it == ".." } &&
                     !Regex("^[A-Za-z]:").containsMatchIn(path)
                 if (!safePath) errors += "Scene ${index + 1} contains an unsafe or invalid image asset path."
-                if (image.layerId !in layerIds || scene.layers.none { it.id == image.layerId && it.kind == LayerKind.IMAGE }) {
+                if (image.assetId.isBlank()) errors += "Scene ${index + 1} contains an image without an asset ID."
+                if (image.layerId !in layerById || layerById[image.layerId]?.kind != LayerKind.IMAGE) {
                     errors += "Scene ${index + 1} contains an image without a matching image layer."
                 }
                 if (image.startFrame < 0 || image.endFrameExclusive > scene.durationFrames ||
@@ -44,7 +58,13 @@ object VideoExportValidator {
                 ) errors += "Scene ${index + 1} contains an image outside its scene frame range."
             }
             scene.tracks.forEach { track ->
+                if (track.clips.map { it.id }.any(String::isBlank) ||
+                    track.clips.map { it.id }.distinct().size != track.clips.size
+                ) errors += "Scene ${index + 1} track '${track.name}' contains missing or duplicate clip IDs."
                 track.clips.forEach { clip ->
+                    if (clip.layerId.isBlank() || clip.layerId !in layerById) {
+                        errors += "Scene ${index + 1} contains a clip without a matching layer."
+                    }
                     if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0 ||
                         clip.startFrame.toLong() + clip.durationFrames.toLong() > scene.durationFrames.toLong()
                     ) {
@@ -56,18 +76,33 @@ object VideoExportValidator {
                     if (!clip.opacity.isFinite() || clip.opacity !in 0f..1f) {
                         errors += "Scene ${index + 1} has a clip with invalid opacity."
                     }
+                    if (clip.sourceDurationMs != null && clip.sourceDurationMs <= 0L) {
+                        errors += "Scene ${index + 1} has a clip with invalid source duration metadata."
+                    }
+                    if ((clip.sourceWidth != null && clip.sourceWidth <= 0) ||
+                        (clip.sourceHeight != null && clip.sourceHeight <= 0)
+                    ) errors += "Scene ${index + 1} has a clip with invalid source dimensions."
+                    if (clip.keyframes.map { it.id }.any(String::isBlank) ||
+                        clip.keyframes.map { it.id }.distinct().size != clip.keyframes.size
+                    ) errors += "Scene ${index + 1} contains missing or duplicate keyframe IDs."
+                    if (clip.keyframes.any { it.frame !in 0 until clip.durationFrames || !it.value.isFinite() }) {
+                        errors += "Scene ${index + 1} contains a keyframe outside its clip or with a non-finite value."
+                    }
+                    if (clip.keyframes.groupBy { it.property to it.frame }.any { it.value.size > 1 }) {
+                        errors += "Scene ${index + 1} contains conflicting keyframes for the same property and frame."
+                    }
                 }
                 val unsupportedClips = track.clips.filter { clip ->
+                    val layer = layerById[clip.layerId]
                     val supportedAudio = allowAudioTracks && track.kind == TimelineTrackKind.AUDIO &&
-                        !clip.sourceUri.isNullOrBlank()
+                        layer?.kind == LayerKind.AUDIO && !clip.sourceUri.isNullOrBlank()
                     val supportedVideo = track.kind == TimelineTrackKind.VIDEO &&
-                        !clip.sourceUri.isNullOrBlank() &&
-                        scene.layers.any { it.id == clip.layerId && it.kind == LayerKind.VIDEO }
+                        layer?.kind == LayerKind.VIDEO && !clip.sourceUri.isNullOrBlank()
                     val supportedProceduralVector = track.kind == TimelineTrackKind.VECTOR &&
-                        clip.sourceUri == null && scene.graphics.isNotEmpty() &&
-                        scene.layers.any { it.id == clip.layerId && it.kind == LayerKind.VECTOR }
+                        layer?.kind == LayerKind.VECTOR && clip.sourceUri == null && scene.graphics.isNotEmpty()
                     val supportedSceneImage = track.kind == TimelineTrackKind.IMAGE &&
-                        clip.sourceUri == null && scene.images.any { it.layerId == clip.layerId }
+                        layer?.kind == LayerKind.IMAGE && clip.sourceUri == null &&
+                        scene.images.any { it.layerId == clip.layerId }
                     !(supportedAudio || supportedVideo || supportedProceduralVector || supportedSceneImage)
                 }
                 if (unsupportedClips.isNotEmpty()) {
