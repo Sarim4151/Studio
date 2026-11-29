@@ -1,0 +1,92 @@
+package com.sarim.studio.media
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import com.sarim.studio.data.AssetStore
+import com.sarim.studio.model.AssetRecord
+import com.sarim.studio.model.StudioProject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+
+@Serializable
+data class ExportAssetProvenance(
+    val assetId: String, val title: String, val type: String, val sha256: String,
+    val provider: String, val creator: String, val sourceUrl: String, val licenseId: String,
+    val licenseUrl: String, val attribution: String, val restrictions: String, val relativePath: String,
+)
+
+@Serializable
+data class ExportProvenanceReport(
+    val schemaVersion: Int = 1, val projectId: String, val projectTitle: String,
+    val exportedAtEpochMs: Long, val exportSha256: String,
+    val assets: List<ExportAssetProvenance>, val unresolvedAssetIds: List<String>,
+    val warnings: List<String>,
+)
+
+/** Writes an auditable provenance sidecar beside a completed MP4. */
+object ExportProvenanceWriter {
+    private val json = Json { prettyPrint = true; encodeDefaults = true }
+
+    suspend fun write(
+        context: Context, project: StudioProject, directoryTreeUri: Uri,
+        finalVideoUri: Uri, planId: String,
+    ): Uri {
+        val allAssets = AssetStore(context).list()
+        val referencedIds = project.scenes.flatMap { it.images.map(com.sarim.studio.model.SceneImage::assetId) }.toSet()
+        val byId = allAssets.associateBy(AssetRecord::id)
+        val resolved = referencedIds.mapNotNull(byId::get).distinctBy(AssetRecord::id)
+        val missingIds = (referencedIds - byId.keys).sorted()
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(finalVideoUri)
+            ?: error("Cannot read the finished MP4 to create its provenance report")
+        input.use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val warnings = buildList {
+            add("This report records provenance for asset-linked scene images. Procedural graphics and generated motion have no external asset licence.")
+            add("Video and audio timeline source URIs are not yet linked to AssetRecord IDs in the project model, so their provider/licence provenance cannot be guaranteed in this report.")
+            if (missingIds.isNotEmpty()) add("Some referenced image asset IDs were not found in the local asset catalogue.")
+            if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
+                add("At least one used asset has unknown licence metadata; verify its reuse rights before publication.")
+            }
+        }
+        val report = ExportProvenanceReport(
+            projectId = project.id, projectTitle = project.title,
+            exportedAtEpochMs = System.currentTimeMillis(),
+            exportSha256 = digest.digest().joinToString("") { "%02x".format(it) },
+            assets = resolved.map { asset ->
+                ExportAssetProvenance(
+                    assetId = asset.id, title = asset.title, type = asset.type.name, sha256 = asset.sha256,
+                    provider = asset.provider, creator = asset.creator, sourceUrl = asset.sourceUrl,
+                    licenseId = asset.licenseId, licenseUrl = asset.licenseUrl,
+                    attribution = asset.attribution, restrictions = asset.restrictions,
+                    relativePath = asset.relativePath,
+                )
+            },
+            unresolvedAssetIds = missingIds, warnings = warnings,
+        )
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
+        )
+        val name = "studio-provenance-${project.id.take(8)}-${planId.take(8)}.json"
+        val uri = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name)
+            ?: error("Could not create the export provenance sidecar")
+        try {
+            context.contentResolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(json.encodeToString(report))
+            } ?: error("Could not write the export provenance sidecar")
+        } catch (error: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            throw error
+        }
+        return uri
+    }
+}
