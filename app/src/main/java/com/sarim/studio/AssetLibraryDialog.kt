@@ -40,10 +40,19 @@ fun AssetLibraryDialog(
     var assets by remember { mutableStateOf<List<AssetRecord>>(emptyList()) }
     var message by remember { mutableStateOf("Loading your imported assets…") }
     var filter by remember { mutableStateOf("ALL") }
+    var referencedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var deleteTarget by remember { mutableStateOf<AssetRecord?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(assetStore) {
-        runCatching { assetStore.list() }
-            .onSuccess { assets = it; message = if (it.isEmpty()) "No assets imported yet. Browse online or import files first." else "${it.size} assets in your library." }
-            .onFailure { message = "Could not read asset library: ${it.message}" }
+        runCatching {
+            val loadedAssets = assetStore.list()
+            val usedIds = assetStore.referencedAssetIds()
+            loadedAssets to usedIds
+        }.onSuccess { (loadedAssets, usedIds) ->
+            assets = loadedAssets
+            referencedIds = usedIds
+            message = if (loadedAssets.isEmpty()) "No assets imported yet. Browse online or import files first." else "${loadedAssets.size} assets in your library."
+        }.onFailure { message = "Could not safely inspect projects and assets: ${it.message}. Deletion is disabled until the scan succeeds." }
     }
     val visible = assets.filter { asset ->
         (filter == "ALL" || asset.type.name == filter) &&
@@ -87,6 +96,12 @@ fun AssetLibraryDialog(
                                     onClick = { onAddToTimeline(asset) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text(if (asset.type == AssetType.AUDIO) "Add audio track" else if (asset.type == AssetType.VIDEO) "Add video track" else "Add image layer") }
+                                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(
+                                        enabled = asset.id !in referencedIds,
+                                        onClick = { deleteTarget = asset },
+                                    ) { Text(if (asset.id in referencedIds) "Used by project" else "Delete unused asset") }
+                                }
                             }
                         }
                     }
@@ -95,4 +110,41 @@ fun AssetLibraryDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete asset?") },
+            text = { Text("Delete ${target.title} from the offline library? Saved projects are checked first. Assets referenced by a project cannot be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val deleting = target
+                    deleteTarget = null
+                    message = "Checking saved projects before deletion…"
+                    scope.launch {
+                        runCatching { assetStore.deleteUnusedAsset(deleting.id) }
+                            .onSuccess { result ->
+                                when (result) {
+                                    AssetStore.AssetDeleteResult.DELETED -> {
+                                        assets = assets.filterNot { it.id == deleting.id }
+                                        message = "Asset deleted from the offline library."
+                                    }
+                                    AssetStore.AssetDeleteResult.IN_USE -> {
+                                        referencedIds = runCatching { assetStore.referencedAssetIds() }
+                                            .getOrDefault(referencedIds + deleting.id)
+                                        message = "This asset is used by a saved project and was kept."
+                                    }
+                                    AssetStore.AssetDeleteResult.NOT_FOUND -> message = "Asset was already removed."
+                                    AssetStore.AssetDeleteResult.CLEANUP_PENDING -> {
+                                        assets = assets.filterNot { it.id == deleting.id }
+                                        message = "Asset removed from the library index; storage cleanup is pending."
+                                    }
+                                }
+                            }
+                            .onFailure { message = "Could not safely delete asset: ${it.message}" }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+        )
+    }
 }

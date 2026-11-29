@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.system.Os
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
+import com.sarim.studio.model.StudioProject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +28,7 @@ class AssetStore(context: Context) {
     private val root = File(context.filesDir, "assets").apply { mkdirs() }
     private val originals = File(root, "originals").apply { mkdirs() }
     private val indexFile = File(root, "assets.json")
+    private val projectsDirectory = File(context.filesDir, "projects").apply { mkdirs() }
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
     private val mutex = Mutex()
 
@@ -40,6 +42,49 @@ class AssetStore(context: Context) {
     suspend fun find(id: String): AssetRecord? = withContext(Dispatchers.IO) {
         mutex.withLock { readIndex().firstOrNull { it.id == id } }
     }
+
+    /** Scans saved project references; malformed projects make the scan fail closed. */
+    suspend fun referencedAssetIds(): Set<String> = withContext(Dispatchers.IO) {
+        mutex.withLock { readReferencedAssetIdsLocked() }
+    }
+
+    /** Deletes only unreferenced catalogue entries and never removes a shared original. */
+    suspend fun deleteUnusedAsset(assetId: String): AssetDeleteResult = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val records = readIndex()
+            val target = records.firstOrNull { it.id == assetId } ?: return@withLock AssetDeleteResult.NOT_FOUND
+            if (assetId in readReferencedAssetIdsLocked()) return@withLock AssetDeleteResult.IN_USE
+            val remaining = records.filterNot { it.id == assetId }
+            writeIndex(remaining)
+            if (AssetLibraryPolicy.shouldDeleteOriginal(
+                    target.relativePath, remaining.map { it.relativePath }.toSet()
+                )
+            ) {
+                val rootPath = originals.canonicalPath + File.separator
+                val file = File(root, target.relativePath).canonicalFile
+                if (file.path.startsWith(rootPath) && file.exists() && !file.delete()) {
+                    return@withLock AssetDeleteResult.CLEANUP_PENDING
+                }
+            }
+            AssetDeleteResult.DELETED
+        }
+    }
+
+    private fun readReferencedAssetIdsLocked(): Set<String> {
+        val files = projectsDirectory.listFiles { file -> file.isFile && file.extension == "studio" }.orEmpty()
+        return buildSet {
+            files.forEach { file ->
+                val project = json.decodeFromString<StudioProject>(file.readText())
+                project.scenes.forEach { scene ->
+                    scene.tracks.forEach { track -> track.clips.mapNotNullTo(this) { it.assetId } }
+                    scene.images.mapTo(this) { it.assetId }
+                    scene.drawingTracks.forEach { addAll(it.identityReferenceAssetIds) }
+                }
+            }
+        }
+    }
+
+    enum class AssetDeleteResult { DELETED, IN_USE, NOT_FOUND, CLEANUP_PENDING }
 
     suspend fun importUri(
         uri: Uri,
