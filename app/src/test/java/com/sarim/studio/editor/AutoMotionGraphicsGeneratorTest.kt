@@ -271,7 +271,7 @@ class AutoMotionGraphicsGeneratorTest {
                 keyPoints = listOf("The wave function does not collapse in the Everett interpretation"),
                 durationSeconds = 60,
             ),
-        ) { _, _ ->
+        , research = { _, _ ->
             com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
                 sources = listOf(
                 com.sarim.studio.ai.ResearchSource(
@@ -293,7 +293,7 @@ class AutoMotionGraphicsGeneratorTest {
                 ),
                 warnings = emptyList(),
             )
-        }
+        })
         val script = requireNotNull(result.project.directorPlan?.script)
         assertEquals(1, result.discoveredSources)
         assertTrue(result.warnings.any { it.contains("Rejected 2") })
