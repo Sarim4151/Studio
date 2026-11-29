@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlin.math.max
 
 data class WorkloadBenchmarkResult(
     val canvasFramesPerSecond: Double,
@@ -68,9 +67,9 @@ object StudioWorkloadBenchmark {
         var encodedFrames = 0
         try {
             val renderStart = System.nanoTime()
-            repeat(MAX_RENDER_FRAMES) { frame ->
+            for (frame in 0 until MAX_RENDER_FRAMES) {
                 currentCoroutineContext().ensureActive()
-                if (shouldStopForThermal(power)) { thermalStop = true; return@repeat }
+                if (shouldStopForThermal(power)) { thermalStop = true; break }
                 canvas.drawColor(Color.rgb(8, 12, 24))
                 for (item in 0 until 72) {
                     val x = ((item * 47 + frame * 13) % WIDTH).toFloat()
@@ -99,7 +98,7 @@ object StudioWorkloadBenchmark {
             val yuvElapsed = (System.nanoTime() - yuvStart).coerceAtLeast(1L)
             val yuvFps = yuvFrames * 1_000_000_000.0 / yuvElapsed
 
-            if (!thermalStop) {
+            if (!thermalStop && canvasFrames > 0) {
                 val codecResult = encodeSample(power, yuv)
                 encoderFps = codecResult?.let { result ->
                     encodedFrames = result.second
