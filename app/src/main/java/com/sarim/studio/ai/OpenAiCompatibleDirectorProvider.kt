@@ -20,7 +20,8 @@ import java.net.URL
  * Optional OpenAI-chat-completions-compatible director adapter.
  *
  * Configuration and credentials are supplied by the caller and are never persisted here.
- * HTTPS is mandatory for every configured endpoint; cleartext HTTP is rejected.
+ * Remote endpoints require HTTPS. Cleartext is permitted only for the literal localhost host,
+ * allowing a user-run on-device inference server without enabling cleartext to the network.
  */
 class OpenAiCompatibleDirectorProvider(
     private val endpoint: String,
@@ -28,7 +29,12 @@ class OpenAiCompatibleDirectorProvider(
     private val apiKey: String? = null,
     private val transport: DirectorHttpTransport = UrlConnectionDirectorTransport,
 ) : DirectorModelProvider {
-    override val providerName: String = "OpenAI-compatible · $model"
+    private val localEndpoint: Boolean = runCatching {
+        val candidate = URI(endpoint)
+        candidate.scheme.equals("http", true) &&
+            candidate.host.equals("localhost", true)
+    }.getOrDefault(false)
+    override val providerName: String = if (localEndpoint) "Local model · $model" else "Online model · $model"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     init {
@@ -38,8 +44,11 @@ class OpenAiCompatibleDirectorProvider(
             "API key contains unsupported control characters or is too long"
         }
         val uri = URI(endpoint)
-        require(uri.scheme.equals("https", true)) {
-            "Director endpoints must use HTTPS to protect the production brief and API credentials"
+        val isHttps = uri.scheme.equals("https", true)
+        val isLocalhostHttp = uri.scheme.equals("http", true) &&
+            uri.host.equals("localhost", true) && uri.port in -1..65535
+        require(isHttps || isLocalhostHttp) {
+            "Remote director endpoints must use HTTPS; HTTP is allowed only for localhost on this device"
         }
         require(uri.host != null && uri.userInfo == null && uri.fragment == null &&
             uri.query.orEmpty().none { Character.isISOControl(it) } &&
