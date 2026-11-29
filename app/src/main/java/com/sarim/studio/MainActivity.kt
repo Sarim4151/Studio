@@ -307,6 +307,9 @@ private fun ProjectEditor(
     var meshBrushRadius by remember(project.id) { mutableStateOf(0.35f) }
     var assetCount by remember { mutableStateOf(0) }
     var pendingCount by remember { mutableStateOf(0) }
+    var showAutoGenerator by remember { mutableStateOf(false) }
+    var isGeneratingAuto by remember { mutableStateOf(false) }
+    var autoGenerationStatus by remember { mutableStateOf<String?>(null) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
