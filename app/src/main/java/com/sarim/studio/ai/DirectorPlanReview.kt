@@ -49,6 +49,7 @@ object DirectorPlanReview {
     fun withClaimReviewStatus(script: ProductionScript): ProductionScript {
         val status = when {
             script.claims.isEmpty() -> FactCheckStatus.NOT_REVIEWED
+            script.claims.any { it.reviewStatus == ClaimReviewStatus.CONTRADICTED } -> FactCheckStatus.NEEDS_REVISION
             script.claims.all {
                 it.reviewStatus == ClaimReviewStatus.SUPPORTED && it.citations.isNotEmpty()
             } -> FactCheckStatus.REVIEWED
