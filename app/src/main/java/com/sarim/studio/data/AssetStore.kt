@@ -62,13 +62,14 @@ class AssetStore(context: Context) {
                     return@withProjectReadLock AssetDeleteResult.IN_USE
                 }
                 val remaining = records.filterNot { it.id == assetId }
-                writeIndex(remaining)
                 if (AssetLibraryPolicy.shouldDeleteOriginal(
                         target.relativePath, remaining.map { it.relativePath }.toSet()
                     )
                 ) {
                     val rootPath = originals.canonicalPath + File.separator
                     val file = File(root, target.relativePath).canonicalFile
+                    // Validate before mutating the catalogue. An unsafe path or failed
+                    // filesystem deletion must leave the record available for recovery.
                     if (!file.path.startsWith(rootPath)) {
                         return@withProjectReadLock AssetDeleteResult.CLEANUP_PENDING
                     }
@@ -76,6 +77,7 @@ class AssetStore(context: Context) {
                         return@withProjectReadLock AssetDeleteResult.CLEANUP_PENDING
                     }
                 }
+                writeIndex(remaining)
                 AssetDeleteResult.DELETED
             }
         }
