@@ -30,6 +30,20 @@ class AdaptiveRenderPolicySelectorTest {
         assertEquals(1, policy.maxConcurrentVideoDecoders)
     }
 
+    @Test fun missingBenchmarkKeepsHealthyDeviceOnConservativeDefault() {
+        val policy = AdaptiveRenderPolicySelector.select(
+            availableRamBytes = 3L * 1024L * 1024L * 1024L,
+            lowMemory = false,
+            thermalStatus = 0,
+            benchmark = null,
+        )
+        assertEquals("Conservative", policy.tier)
+        assertEquals(960, policy.previewLongEdgePx)
+        assertEquals(24, policy.previewFrameRate)
+        assertEquals(1, policy.maxConcurrentVideoDecoders)
+        assertTrue(policy.reason.contains("No Studio workload benchmark"))
+    }
+
     @Test fun measuredHealthyWorkloadCanSelectPerformanceProfile() {
         val benchmark = WorkloadBenchmarkResult(
             canvasFramesPerSecond = 45.0,
