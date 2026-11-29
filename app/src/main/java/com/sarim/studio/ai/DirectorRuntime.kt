@@ -1,5 +1,7 @@
 package com.sarim.studio.ai
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Provider boundary for genuine language-model planning.
  *
@@ -97,5 +99,62 @@ class DirectorToolRegistry(tools: List<DirectorTool>) {
         val validation = tool.validate(action, project)
         require(validation.accepted) { validation.message ?: "Action validation failed" }
         return tool.execute(action, project)
+    }
+}
+
+/** Immutable outcome so a failed tool keeps its action failure state and original project. */
+data class DirectorActionExecutionResult(
+    val plan: DirectorPlan,
+    val project: com.sarim.studio.model.StudioProject,
+    val validation: ToolValidation,
+)
+
+/** Executes one explicitly approved action and records its terminal state without losing the plan. */
+suspend fun DirectorToolRegistry.executeTracked(
+    plan: DirectorPlan,
+    actionId: String,
+    project: com.sarim.studio.model.StudioProject,
+): DirectorActionExecutionResult {
+    val action = plan.actions.firstOrNull { it.id == actionId }
+        ?: throw IllegalArgumentException("Action not found")
+    require(action.status == DirectorActionStatus.APPROVED) { "Action must be approved before execution" }
+
+    fun record(status: DirectorActionStatus, error: String? = null): DirectorPlan =
+        plan.copy(actions = plan.actions.map { current ->
+            if (current.id == actionId) current.copy(status = status, errorMessage = error?.take(1000))
+            else current
+        })
+
+    val validation = try {
+        validate(action, project)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val message = error.message ?: error.javaClass.simpleName
+        val failed = record(DirectorActionStatus.FAILED, message)
+        return DirectorActionExecutionResult(failed, project, ToolValidation(false, message.take(1000)))
+    }
+    if (!validation.accepted) {
+        val failed = record(DirectorActionStatus.FAILED, validation.message ?: "Action validation failed")
+        return DirectorActionExecutionResult(failed, project, validation)
+    }
+
+    val runningPlan = record(DirectorActionStatus.RUNNING)
+    return try {
+        val updatedProject = execute(action, project)
+        val succeeded = runningPlan.copy(actions = runningPlan.actions.map { current ->
+            if (current.id == actionId) current.copy(status = DirectorActionStatus.SUCCEEDED, errorMessage = null)
+            else current
+        })
+        DirectorActionExecutionResult(succeeded, updatedProject, validation)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val message = (error.message ?: error.javaClass.simpleName).take(1000)
+        val failed = runningPlan.copy(actions = runningPlan.actions.map { current ->
+            if (current.id == actionId) current.copy(status = DirectorActionStatus.FAILED, errorMessage = message)
+            else current
+        })
+        DirectorActionExecutionResult(failed, project, ToolValidation(false, message))
     }
 }
