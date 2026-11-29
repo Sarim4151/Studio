@@ -30,6 +30,7 @@ data class VideoExportResult(
     val frames: Int,
     val framesPerSecond: Int,
     val mimeType: String = "video/mp4",
+    val provenanceUri: Uri? = null,
 )
 
 /**
@@ -50,7 +51,8 @@ object Mp4VideoExporter {
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         val result = exportRange(context, project, outputUri, 0, preflight.totalFrames, false, onProgress)
         require(validateOutput(context, result)) { "The encoded MP4 did not pass metadata validation" }
-        return result
+        val provenanceUri = ExportProvenanceWriter.writeBesideDocument(context, project, result.uri)
+        return result.copy(provenanceUri = provenanceUri)
     }
 
     /** Encodes a half-open master-timeline frame range as an independently playable MP4 segment. */
