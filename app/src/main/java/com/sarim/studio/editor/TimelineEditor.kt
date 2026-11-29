@@ -86,6 +86,24 @@ object TimelineEditor {
             it.add(clipIndex, right)
             it.add(clipIndex, left)
         }
+        val splitGraphics = scene.graphics.flatMap { graphic ->
+            if (graphic.timelineClipId != clipId) listOf(graphic) else listOf(
+                graphic.copy(
+                    timelineStartFrame = left.startFrame,
+                    timelineDurationFrames = left.durationFrames,
+                    visible = left.visible,
+                ),
+                graphic.copy(
+                    id = java.util.UUID.randomUUID().toString(),
+                    timelineClipId = right.id,
+                    timelineStartFrame = right.startFrame,
+                    timelineDurationFrames = right.durationFrames,
+                    timelineKeyframeOffsetFrames = (graphic.timelineKeyframeOffsetFrames.toLong() + offsetFrames.toLong())
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    visible = right.visible,
+                ),
+            )
+        }
         val splitImages = scene.images.flatMap { image ->
             if (image.timelineClipId != clipId) listOf(image) else {
                 val leftEnd = (left.startFrame.toLong() + left.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -114,6 +132,7 @@ object TimelineEditor {
         return scene.copy(
             tracks = scene.tracks.toMutableList().also { it[trackIndex] = track.copy(clips = clips) },
             images = splitImages,
+            graphics = splitGraphics,
         )
     }
 
@@ -284,6 +303,7 @@ object TimelineEditor {
                 timelineDurationFrames = updatedClip.durationFrames.coerceAtLeast(1),
                 visible = updatedClip.visible,
                 keyframes = updatedClip.keyframes,
+                timelineKeyframeOffsetFrames = 0,
             )
         }
         val updatedImages = scene.images.map { image ->

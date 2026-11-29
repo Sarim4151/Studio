@@ -31,6 +31,8 @@ data class GraphicElement(
     val timelineClipId: String? = null,
     val timelineStartFrame: Int = 0,
     val timelineDurationFrames: Int = 0,
+    /** Offset into the original keyframe curve after a timeline split. */
+    val timelineKeyframeOffsetFrames: Int = 0,
     val keyframes: List<TimelineKeyframe> = emptyList(),
 )
 

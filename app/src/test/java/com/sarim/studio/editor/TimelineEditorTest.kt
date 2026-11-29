@@ -168,6 +168,52 @@ class TimelineEditorTest {
         assertTrue(deleted.graphics.isEmpty())
     }
 
+    @Test fun splittingLinkedGraphicPreservesOriginalKeyframeCurveAcrossBothSegments() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val keyed = TimelineEditor.setKeyframe(original, "track-1", clip.id, 0,
+            AnimatedProperty.POSITION_X, 0f)
+        val curved = TimelineEditor.setKeyframeEasing(
+            TimelineEditor.setKeyframe(keyed, "track-1", clip.id, 59,
+                AnimatedProperty.POSITION_X, 1f),
+            "track-1", clip.id, 0, AnimatedProperty.POSITION_X, KeyframeEasing.EASE_IN_OUT,
+        )
+        val sourceKeys = curved.tracks.single().clips.single().keyframes
+        val graphic = com.sarim.studio.model.GraphicElement(
+            kind = com.sarim.studio.model.GraphicElementKind.RECTANGLE,
+            timelineClipId = clip.id,
+            timelineStartFrame = clip.startFrame,
+            timelineDurationFrames = clip.durationFrames,
+            keyframes = sourceKeys,
+        )
+        val linked = curved.copy(graphics = listOf(graphic))
+        val split = TimelineEditor.splitClip(linked, "track-1", clip.id, 30)
+        val parts = split.tracks.single().clips
+        val leftGraphic = split.graphics.single { it.timelineClipId == parts[0].id }
+        val rightGraphic = split.graphics.single { it.timelineClipId == parts[1].id }
+        assertEquals(10, leftGraphic.timelineStartFrame)
+        assertEquals(30, leftGraphic.timelineDurationFrames)
+        assertEquals(40, rightGraphic.timelineStartFrame)
+        assertEquals(30, rightGraphic.timelineDurationFrames)
+        assertEquals(30, rightGraphic.timelineKeyframeOffsetFrames)
+        assertEquals(sourceKeys, rightGraphic.keyframes)
+        val originalAtFrame40 = com.sarim.studio.render.TimelineSampler.valueAt(
+            sourceKeys, AnimatedProperty.POSITION_X, 40, 0f,
+        )
+        val rightAtLocalFrame10 = com.sarim.studio.render.TimelineSampler.valueAt(
+            rightGraphic.keyframes, AnimatedProperty.POSITION_X,
+            10 + rightGraphic.timelineKeyframeOffsetFrames, 0f,
+        )
+        assertEquals(originalAtFrame40, rightAtLocalFrame10, 0f)
+
+        val editedRight = TimelineEditor.setKeyframe(
+            split, "track-1", parts[1].id, 5, AnimatedProperty.POSITION_X, 0.75f,
+        )
+        val syncedRight = editedRight.graphics.single { it.timelineClipId == parts[1].id }
+        assertEquals(0, syncedRight.timelineKeyframeOffsetFrames)
+        assertTrue(syncedRight.keyframes.any { it.frame == 5 && it.value == 0.75f })
+    }
+
     @Test fun imageTimelineKeyframesReachTheRenderableSceneImage() {
         val original = imageScene()
         val clip = original.tracks.single().clips.single()
