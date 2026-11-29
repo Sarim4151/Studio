@@ -6,6 +6,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchSourceSerializationTest {
+    @Test fun researchSourcePolicyRejectsUntrustedHostsAndUnsafeUrls() {
+        assertTrue(ResearchRepository.isTrustedSource(
+            ResearchSource("Wikipedia", "https://en.wikipedia.org/?curid=123", "Wikipedia"),
+        ))
+        assertTrue(ResearchRepository.isTrustedSource(
+            ResearchSource("OpenAlex", "https://api.openalex.org/works/W123", "OpenAlex"),
+        ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Lookalike", "https://en.wikipedia.org.attacker.example/page", "Unknown"),
+        ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Cleartext", "http://en.wikipedia.org/page", "Unknown"),
+        ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Credential URL", "https://user:pass@doi.org/10.1/test", "Unknown"),
+        ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Custom port", "https://openalex.org:8443/works", "Unknown"),
+        ))
+    }
+
     @Test fun linksResearchLeadsToBeatsByTextOverlapWithoutMarkingClaimsVerified() {
         val script = ProductionScript(
             title = "Orbital motion",
