@@ -90,6 +90,7 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
                     benchmark?.let { result ->
                         Text("Canvas: %.1f FPS · YUV conversion: %.1f FPS".format(result.canvasFramesPerSecond, result.yuvFramesPerSecond))
                         Text("H.264 encoder: ${result.encoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "unavailable"} · ${result.encoderName ?: "no encoder"}")
+                        Text("Video decoder: ${result.decoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "unavailable"} (MediaMetadataRetriever)")
                         Text("Last run: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(result.completedAtEpochMs))}")
                         if (result.thermalStop) Text("Last benchmark stopped because the device reached severe thermal status.", color = MaterialTheme.colorScheme.error)
                     } ?: Text("No workload benchmark has been run yet.")
