@@ -48,6 +48,24 @@ class AssetTimelineAttachmentTest {
         }
     }
 
+
+    @Test fun extendingFirstSceneUpdatesWholeMasterDurationAcrossMultipleScenes() {
+        val project = StudioProject(title = "Multi-scene").let { base ->
+            val second = base.scenes.single().copy(title = "Scene 2")
+            base.copy(
+                durationFrames = 240,
+                scenes = listOf(base.scenes.single().copy(durationFrames = 120), second.copy(durationFrames = 120)),
+            )
+        }
+        val updated = AssetTimelineAttachment.attach(
+            project, asset(AssetType.VIDEO), "file:///private/source", durationMs = 10_000L,
+        )
+        assertEquals(240, updated.scenes.first().durationFrames)
+        assertEquals(120, updated.scenes.last().durationFrames)
+        assertEquals(360, updated.durationFrames)
+        assertEquals(updated.scenes.sumOf { it.durationFrames }, updated.durationFrames)
+    }
+
     @Test fun unsupportedAssetTypesAreRejected() {
         val result = runCatching {
             AssetTimelineAttachment.attach(StudioProject(title = "Test"), asset(AssetType.ARCHIVE), "file:///x")
