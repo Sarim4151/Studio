@@ -16,9 +16,14 @@ data class ProductionBrief(
     val keyPoints: List<String> = emptyList(),
 ) {
     init {
-        require(topic.isNotBlank()) { "A production topic is required" }
+        require(topic.isNotBlank() && topic.length <= 240) { "Enter a topic of 240 characters or fewer" }
         require(targetDurationSeconds in 15..7200) { "Duration must be between 15 seconds and 2 hours" }
-        require(language.isNotBlank())
+        require(audience.isNotBlank() && audience.length <= 120) { "Audience must be 1–120 characters" }
+        require(language.isNotBlank() && language.length <= 64) { "Language must be 1–64 characters" }
+        require(tone.isNotBlank() && tone.length <= 160) { "Tone must be 1–160 characters" }
+        require(visualDirection.isNotBlank() && visualDirection.length <= 240) {
+            "Visual direction must be 1–240 characters"
+        }
         require(keyPoints.size <= 24) { "Use no more than 24 key points" }
         require(keyPoints.all { it.isNotBlank() }) { "Key points cannot be blank" }
         require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
