@@ -1,7 +1,9 @@
 package com.sarim.studio.ai
 
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,6 +30,28 @@ class ResearchSourceSerializationTest {
         assertTrue(!ResearchRepository.isTrustedSource(
             ResearchSource("Credential query", "https://en.wikipedia.org/?curid=123&token=secret", "Unknown"),
         ))
+    }
+
+    @Test fun researchDiscoveryRejectsOversizedInputsBeforeNetworkAccess() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { ResearchRepository.searchWithDiagnostics(" ") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { ResearchRepository.searchWithDiagnostics("T".repeat(241)) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                ResearchRepository.searchWithDiagnostics(
+                    "Topic",
+                    keyPoints = List(25) { "Point $it" },
+                )
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                ResearchRepository.searchWithDiagnostics("Topic", listOf("P".repeat(161)))
+            }
+        }
     }
 
     @Test fun linksResearchLeadsToBeatsByTextOverlapWithoutMarkingClaimsVerified() {
