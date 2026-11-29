@@ -42,9 +42,11 @@ object AutoMotionAssetPlanner {
         maxAssets: Int = 6,
         onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
+        val auditLock = Any()
+        fun audit(message: String) = synchronized(auditLock) { onAudit(message) }
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders && it.isConfigured }
-        if (providers.isEmpty()) onAudit("No supported online image provider is configured; the production will retain procedural visuals.")
+        if (providers.isEmpty()) audit("No supported online image provider is configured; the production will retain procedural visuals.")
         val queries = (listOf(brief.topic) + brief.keyPoints.take(2))
             .map(String::trim).filter(String::isNotEmpty).distinct()
         val rawCandidates = providers.flatMap { provider ->
@@ -109,6 +111,8 @@ object AutoMotionAssetPlanner {
         maxAssets: Int = 6,
         onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
+        val auditLock = Any()
+        fun audit(message: String) = synchronized(auditLock) { onAudit(message) }
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter {
             it.providerName in setOf("Pexels", "Pixabay") && it.isConfigured
@@ -203,6 +207,15 @@ object AutoMotionAssetPlanner {
     }
 
     private fun tokens(value: String): List<String> =
-        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+            .map { token ->
+                when {
+                    token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
+                    token.length > 5 && token.endsWith("ae") -> token.dropLast(2)
+                    token.length > 4 && token.endsWith("s") -> token.dropLast(1)
+                    else -> token
+                }
+            }
 
 }
