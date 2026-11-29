@@ -70,10 +70,13 @@ object ResearchRepository {
 
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
     fun linkSourcesToBeats(script: ProductionScript, sources: List<ResearchSource>): ProductionScript {
-        if (sources.isEmpty()) return script
+        val trustedSources = sources.filter(::isTrustedSource)
+            .distinctBy(ResearchSource::sourceUrl)
+            .take(12)
+        if (trustedSources.isEmpty()) return script
         val linked = script.narration.map { beat ->
             val terms = tokens(beat.narrationText).toSet()
-            val matches = sources.map { source ->
+            val matches = trustedSources.map { source ->
                 val sourceTerms = tokens("${source.title} ${source.snippet} ${source.excerpt}").toSet()
                 source to terms.intersect(sourceTerms)
             }.filter { (_, overlap) ->
