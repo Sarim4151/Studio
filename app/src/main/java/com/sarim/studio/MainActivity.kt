@@ -147,6 +147,7 @@ import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.plugins.PluginBrowserDialog
 import com.sarim.studio.device.DeviceCapabilityDialog
+import com.sarim.studio.device.DeviceCapabilityProfiler
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -334,6 +335,8 @@ private fun ProjectEditor(
     var pendingSingleExportProject by remember { mutableStateOf<StudioProject?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
+    val renderPolicy = remember(context) { DeviceCapabilityProfiler.currentRenderPolicy(context) }
+    val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
     val downloadManager = remember(context) { AssetDownloadManager(context) }
@@ -437,10 +440,10 @@ private fun ProjectEditor(
         }
     }
 
-    LaunchedEffect(isPlaying, current.framesPerSecond, maxFrame) {
+    LaunchedEffect(isPlaying, previewFps, maxFrame) {
         if (isPlaying) {
             while (isPlaying) {
-                delay(TimelinePlaybackClock.frameDurationMs(current.framesPerSecond.coerceIn(1, 240)))
+                delay(TimelinePlaybackClock.frameDurationMs(previewFps))
                 currentFrame = TimelinePlaybackClock.nextFrame(currentFrame.toInt(), maxFrame + 1, loop = true).toFloat()
             }
         }
@@ -837,7 +840,7 @@ private fun ProjectEditor(
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("COMPOSITION PREVIEW", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
+                Text("COMPOSITION PREVIEW · ADAPTIVE ${previewFps} FPS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(12.dp))
                 Canvas(
                     modifier = Modifier.fillMaxWidth().weight(1f)
