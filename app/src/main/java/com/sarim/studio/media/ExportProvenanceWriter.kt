@@ -93,17 +93,19 @@ object ExportProvenanceWriter {
         val parent = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, targetParentId)
         val name = "studio-provenance-${project.id.take(8)}-${planId.take(8)}.json"
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(directoryTreeUri, targetParentId)
-        context.contentResolver.query(
-            children,
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null, null, null,
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            while (cursor.moveToNext()) {
-                if (cursor.getString(nameColumn) == name) {
-                    val oldUri = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, cursor.getString(idColumn))
-                    runCatching { DocumentsContract.deleteDocument(context.contentResolver, oldUri) }
+        runCatching {
+            context.contentResolver.query(
+                children,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null,
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameColumn) == name) {
+                        val oldUri = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, cursor.getString(idColumn))
+                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, oldUri) }
+                    }
                 }
             }
         }
