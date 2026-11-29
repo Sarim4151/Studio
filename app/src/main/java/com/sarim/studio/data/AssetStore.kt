@@ -45,33 +45,48 @@ class AssetStore(context: Context) {
 
     /** Scans saved project references; malformed projects make the scan fail closed. */
     suspend fun referencedAssetIds(): Set<String> = withContext(Dispatchers.IO) {
-        mutex.withLock { readReferencedAssetIdsLocked() }
+        mutex.withLock {
+            ProjectAssetReferenceGuard.withProjectReadLock { readReferencedAssetIdsLocked() }
+        }
     }
 
     /** Deletes only unreferenced catalogue entries and never removes a shared original. */
     suspend fun deleteUnusedAsset(assetId: String): AssetDeleteResult = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val records = readIndex()
-            val target = records.firstOrNull { it.id == assetId } ?: return@withLock AssetDeleteResult.NOT_FOUND
-            if (assetId in readReferencedAssetIdsLocked()) return@withLock AssetDeleteResult.IN_USE
-            val remaining = records.filterNot { it.id == assetId }
-            writeIndex(remaining)
-            if (AssetLibraryPolicy.shouldDeleteOriginal(
-                    target.relativePath, remaining.map { it.relativePath }.toSet()
-                )
-            ) {
-                val rootPath = originals.canonicalPath + File.separator
-                val file = File(root, target.relativePath).canonicalFile
-                if (file.path.startsWith(rootPath) && file.exists() && !file.delete()) {
-                    return@withLock AssetDeleteResult.CLEANUP_PENDING
+            ProjectAssetReferenceGuard.withProjectReadLock {
+                val records = readIndex()
+                val target = records.firstOrNull { it.id == assetId }
+                    ?: return@withProjectReadLock AssetDeleteResult.NOT_FOUND
+                val referencedIds = readReferencedAssetIdsLocked()
+                if (!AssetLibraryPolicy.canDeleteAsset(assetId, referencedIds)) {
+                    return@withProjectReadLock AssetDeleteResult.IN_USE
                 }
+                val remaining = records.filterNot { it.id == assetId }
+                writeIndex(remaining)
+                if (AssetLibraryPolicy.shouldDeleteOriginal(
+                        target.relativePath, remaining.map { it.relativePath }.toSet()
+                    )
+                ) {
+                    val rootPath = originals.canonicalPath + File.separator
+                    val file = File(root, target.relativePath).canonicalFile
+                    if (!file.path.startsWith(rootPath)) {
+                        return@withProjectReadLock AssetDeleteResult.CLEANUP_PENDING
+                    }
+                    if (file.exists() && !file.delete()) {
+                        return@withProjectReadLock AssetDeleteResult.CLEANUP_PENDING
+                    }
+                }
+                AssetDeleteResult.DELETED
             }
-            AssetDeleteResult.DELETED
         }
     }
 
     private fun readReferencedAssetIdsLocked(): Set<String> {
-        val files = projectsDirectory.listFiles { file -> file.isFile && file.extension == "studio" }.orEmpty()
+        check(projectsDirectory.isDirectory && projectsDirectory.canRead()) {
+            "Saved projects directory is unavailable; asset deletion is unsafe"
+        }
+        val files = projectsDirectory.listFiles { file -> file.isFile && file.extension == "studio" }
+            ?: error("Could not enumerate saved projects; asset deletion is unsafe")
         return buildSet {
             files.forEach { file ->
                 val project = json.decodeFromString<StudioProject>(file.readText())
