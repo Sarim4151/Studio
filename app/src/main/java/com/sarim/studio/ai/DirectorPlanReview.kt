@@ -92,10 +92,18 @@ object DirectorPlanReview {
             }
             val duplicateClaimIds = script.claims.groupBy(ResearchClaim::id).filterValues { it.size > 1 }.keys
             if (duplicateClaimIds.isNotEmpty()) add("Script contains duplicate claim IDs")
+            val duplicateBeatIds = script.narration.groupBy(ScriptBeat::id).filterValues { it.size > 1 }.keys
+            if (duplicateBeatIds.isNotEmpty()) add("Script contains duplicate narration beat IDs")
             val beatIds = script.narration.map(ScriptBeat::id).toSet()
+            script.narration.forEachIndexed { index, beat ->
+                if (beat.estimatedStartSeconds + beat.estimatedDurationSeconds > script.estimatedDurationSeconds + 1f) {
+                    add("Narration beat ${index + 1} extends beyond the estimated script duration")
+                }
+            }
             val sourceUrls = script.researchSources.map(ResearchSource::sourceUrl).toSet()
             script.claims.forEachIndexed { index, claim ->
-                if (claim.text.isBlank()) add("Research claim ${index + 1} is empty")
+                if (claim.text.isBlank() || claim.text.length > 1000) add("Research claim ${index + 1} is empty or too long")
+                if (claim.reviewerNote.length > 1000) add("Research claim ${index + 1} has an oversized reviewer note")
                 if (claim.narrationBeatId != null && claim.narrationBeatId !in beatIds) {
                     add("Research claim ${index + 1} references a missing narration beat")
                 }
@@ -106,6 +114,7 @@ object DirectorPlanReview {
                     if (!citation.sourceUrl.startsWith("https://", true) || citation.sourceUrl !in sourceUrls) {
                         add("Research claim ${index + 1} has a citation outside the project research library")
                     }
+                    if (citation.locator.length > 240) add("Research claim ${index + 1} has an oversized citation locator")
                 }
             }
             if (script.factCheckStatus == FactCheckStatus.REVIEWED &&
@@ -114,8 +123,17 @@ object DirectorPlanReview {
                 })
             ) add("Script cannot be marked reviewed until every tracked claim is supported and cited")
         }
+        val duplicateSceneIds = plan.storyboard.groupBy(StoryboardScene::id).filterValues { it.size > 1 }.keys
+        if (duplicateSceneIds.isNotEmpty()) add("Storyboard contains duplicate scene IDs")
+        val duplicateShotIds = plan.storyboard.flatMap { it.shots }.groupBy(StoryboardShot::id)
+            .filterValues { it.size > 1 }.keys
+        if (duplicateShotIds.isNotEmpty()) add("Storyboard contains duplicate shot IDs")
+        val validBeatIds = plan.script?.narration.orEmpty().map(ScriptBeat::id).toSet()
         plan.storyboard.forEachIndexed { sceneIndex, scene ->
             if (scene.title.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no title")
+            if (plan.script != null && scene.narrationBeatIds.any { it !in validBeatIds }) {
+                add("Storyboard scene ${sceneIndex + 1} references a missing narration beat")
+            }
             scene.shots.forEachIndexed { shotIndex, shot ->
                 if (shot.description.isBlank()) add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has no description")
                 if (!shot.durationSeconds.isFinite() || shot.durationSeconds <= 0f) {
