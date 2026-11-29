@@ -2545,6 +2545,7 @@ private fun ProjectEditor(
                             claims = com.sarim.studio.ai.ProductionClaimComposer.compose(
                                 generatedScript.claims,
                                 alignedScript.narration,
+                                rawModelScript.claims,
                             ),
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
                             researchNotes = rawModelScript.researchNotes + listOfNotNull(
