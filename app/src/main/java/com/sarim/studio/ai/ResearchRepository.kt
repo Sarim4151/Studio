@@ -69,6 +69,7 @@ object ResearchRepository {
         val host = uri.host?.lowercase() ?: return false
         return uri.scheme.equals("https", true) && uri.userInfo == null &&
             (uri.port == -1 || uri.port == 443) &&
+            !uri.query.orEmpty().contains(Regex("(?i)(^|[&;])(key|api[_-]?key|token|access[_-]?token|secret|password)=")) &&
             host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org")
     }
 
@@ -184,7 +185,7 @@ object ResearchRepository {
             check(connection.responseCode in 200..299) { "Research provider returned HTTP ${connection.responseCode}" }
             val finalUri = URI(connection.url.toString())
             require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in
-                setOf("en.wikipedia.org", "api.openalex.org", "openalex.org")
+                setOf("en.wikipedia.org", "api.openalex.org")
             ) { "Research provider redirected outside the trusted HTTPS endpoints" }
             val body = connection.inputStream.use { input ->
                 val output = StringBuilder()
