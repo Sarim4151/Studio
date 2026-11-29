@@ -29,17 +29,20 @@ object AutoMotionVideoAttachment {
         }
         if (videos.isEmpty() || project.scenes.isEmpty()) return project
         val assigned = mutableSetOf<String>()
-        var placed = 0
         val updatedScenes = project.scenes.map { scene ->
-            val visibleText = scene.graphics.filter {
-                it.kind == com.sarim.studio.model.GraphicElementKind.TEXT && it.visible
-            }.map { it.text }
-            val terms = tokens((listOf(scene.title) + visibleText).joinToString(" "))
-            val headlineTerms = tokens(visibleText.getOrNull(1).orEmpty())
+            // Match the scene's main headline, not its repeated topic footer. This prevents
+            // unrelated footage from being attached to every chapter of the same project.
+            val headline = scene.graphics.filter {
+                it.kind == com.sarim.studio.model.GraphicElementKind.TEXT &&
+                    it.visible && it.y in 0.28f..0.58f
+            }.joinToString(" ") { it.text }
+            val headlineTerms = tokens(headline)
+            val sectionTerms = tokens(scene.title)
             val best = videos.asSequence().filter { it.asset.id !in assigned }
                 .map { source ->
                     val assetTerms = tokens(source.asset.title)
-                    source to (terms.count { it in assetTerms } + 3 * headlineTerms.count { it in assetTerms })
+                    source to (4 * headlineTerms.count { it in assetTerms } +
+                        sectionTerms.count { it in assetTerms })
                 }
                 .filter { it.second > 0 }
                 .maxByOrNull { it.second }?.first
@@ -66,7 +69,6 @@ object AutoMotionVideoAttachment {
                     )),
                 )
                 assigned += best.asset.id
-                placed++
                 scene.copy(layers = scene.layers + layer, tracks = scene.tracks + track)
             }
         }
@@ -74,5 +76,14 @@ object AutoMotionVideoAttachment {
     }
 
     private fun tokens(value: String): Set<String> =
-        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+            .map { token ->
+                when {
+                    token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
+                    token.length > 5 && token.endsWith("ae") -> token.dropLast(2)
+                    token.length > 4 && token.endsWith("s") -> token.dropLast(1)
+                    else -> token
+                }
+            }.toSet()
 }
