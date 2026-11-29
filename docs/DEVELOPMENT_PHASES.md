@@ -41,8 +41,9 @@ Phase 2 source work now includes remote and genuine on-device LLM provider paths
 - [x] Add SHA-256 deduplication, bounded SAF/remote imports, HTTPS-only redirect validation, streamed byte caps and stale temporary-file cleanup.
 - [x] Recover completed Android DownloadManager imports and prune only definitively failed or missing download records.
 - [x] Protect offline originals referenced by timeline clips, scene images, drawing identity references and character artwork; coordinate project saves with deletion, retain shared originals and fail closed on unreadable project data or unsafe filesystem paths.
-- [ ] Improve relevance ranking with visual quality, aspect ratio/orientation and stronger per-shot composition signals.
-- [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1..
+- [x] Improve relevance ranking with image-header dimensions, source-resolution scoring and project-aspect-ratio matching for landscape and portrait compositions; unknown dimensions remain neutral for older library records.
+- [ ] Add stronger per-shot composition signals beyond headline/title relevance and basic frame-fit scoring.
+- [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1.
 
 ## Phase 4 — Editable timeline and motion engine
 - [ ] Timeline editing, keyframe controls, track/layer operations and playback.
