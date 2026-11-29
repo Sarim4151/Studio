@@ -727,8 +727,6 @@ private fun ProjectEditor(
     }
 
     val firstScene = current.scenes.firstOrNull()
-    val maxFrame = (current.scenes.sumOf { it.durationFrames.toLong() }
-        .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val safeFrame = currentFrame.coerceIn(0f, maxFrame.toFloat())
     val previewPosition = current.scenes.takeIf { it.isNotEmpty() }
         ?.let { scenes -> runCatching { SceneFrameResolver.resolve(scenes, safeFrame.toInt()) }.getOrNull() }
