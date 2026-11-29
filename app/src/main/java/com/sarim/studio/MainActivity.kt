@@ -111,6 +111,7 @@ import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.ai.ResearchRepository
 import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.editor.MotionPreset
 import com.sarim.studio.editor.AssetTimelineAttachment
 import com.sarim.studio.editor.TimelinePlaybackClock
 import com.sarim.studio.model.AssetRecord
@@ -140,6 +141,7 @@ import com.sarim.studio.model.CharacterIKConstraint
 import com.sarim.studio.render.CharacterMeshFactory
 import com.sarim.studio.model.RigKeyframe
 import com.sarim.studio.model.AnimatedProperty
+import com.sarim.studio.model.KeyframeEasing
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
@@ -332,6 +334,8 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedTimelineClipId by remember(project.id) { mutableStateOf<String?>(null) }
+    var selectedKeyframeProperty by remember(project.id) { mutableStateOf(AnimatedProperty.OPACITY) }
+    var showMotionMenu by remember(project.id) { mutableStateOf(false) }
     var timelineZoom by remember(project.id) { mutableStateOf(1f) }
     var showAddMenu by remember(project.id) { mutableStateOf(false) }
     var showNarrationDraft by remember(project.id) { mutableStateOf(false) }
@@ -765,11 +769,24 @@ private fun ProjectEditor(
         applyEdit(current.copy(scenes = current.scenes.map { if (it.id == sceneId) edit(scene) else it }))
     }
 
-    fun addClipKeyframe(scene: StudioScene, track: TimelineTrack, clip: TimelineClip) {
+    fun addClipKeyframe(
+        scene: StudioScene,
+        track: TimelineTrack,
+        clip: TimelineClip,
+        property: AnimatedProperty = selectedKeyframeProperty,
+    ) {
+        val localFrame = TimelineEditor.clipLocalFrame(clip, currentFrame.toInt()) ?: return
+        selectedKeyframeProperty = property
+        val value = TimelineEditor.keyframeValueAt(clip, localFrame, property)
+        editClip(scene.id, track.id, clip.id) { target ->
+            TimelineEditor.setKeyframe(target, track.id, clip.id, localFrame, property, value)
+        }
+    }
+
+    fun setSelectedKeyframeEasing(scene: StudioScene, track: TimelineTrack, clip: TimelineClip, easing: KeyframeEasing) {
         val localFrame = TimelineEditor.clipLocalFrame(clip, currentFrame.toInt()) ?: return
         editClip(scene.id, track.id, clip.id) { target ->
-            TimelineEditor.setKeyframe(target, track.id, clip.id, localFrame,
-                AnimatedProperty.OPACITY, clip.opacity)
+            TimelineEditor.setKeyframeEasing(target, track.id, clip.id, localFrame, selectedKeyframeProperty, easing)
         }
     }
 
@@ -1807,9 +1824,43 @@ private fun ProjectEditor(
                         item { EditorDockButton(Icons.Filled.ChevronRight, "+12f", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) }
                         }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Keyframe",
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Opacity KF",
                             enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = { addClipKeyframe(scene, track, clip) }) }
+                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.OPACITY) }) }
+                        item { EditorDockButton(Icons.Filled.AddCircle, "X KF",
+                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.POSITION_X) }) }
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Y KF",
+                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.POSITION_Y) }) }
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Scale KF",
+                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                            onClick = {
+                                addClipKeyframe(scene, track, clip, AnimatedProperty.SCALE_X)
+                                addClipKeyframe(scene, track, clip, AnimatedProperty.SCALE_Y)
+                            }) }
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Rotate KF",
+                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.ROTATION_DEGREES) }) }
+                        item {
+                            Box {
+                                EditorDockButton(Icons.Filled.PlayArrow, "Motion", enabled = !track.locked,
+                                    onClick = { showMotionMenu = true })
+                                DropdownMenu(expanded = showMotionMenu, onDismissRequest = { showMotionMenu = false }) {
+                                    MotionPreset.entries.forEach { preset ->
+                                        DropdownMenuItem(
+                                            text = { Text(preset.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }) },
+                                            onClick = {
+                                                showMotionMenu = false
+                                                editClip(scene.id, track.id, clip.id) { target ->
+                                                    TimelineEditor.applyMotionPreset(target, track.id, clip.id, preset)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         item { EditorDockButton(Icons.Filled.ChevronRight, "Extend", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
                         }) }
@@ -1823,6 +1874,18 @@ private fun ProjectEditor(
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.deleteClip(it, track.id, clip.id) }
                             selectedTimelineClipId = null
                         }) }
+                    }
+                    Text("Easing · ${selectedKeyframeProperty.name.replace('_', ' ')}",
+                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.LINEAR) },
+                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Linear") } }
+                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_IN) },
+                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease in") } }
+                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_OUT) },
+                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease out") } }
+                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_IN_OUT) },
+                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease in/out") } }
                     }
                 }
             }
@@ -1969,6 +2032,15 @@ private fun ProjectEditor(
                                                 size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), size.height - 6f),
                                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f),
                                             )
+                                            clip.keyframes.forEach { keyframe ->
+                                                val keyframeX = ((clip.startFrame.toLong() + keyframe.frame.toLong()).toFloat() / total)
+                                                    .coerceIn(0f, 1f) * size.width
+                                                drawCircle(
+                                                    color = if (keyframe.property == AnimatedProperty.OPACITY) Color(0xFFFFD166) else Color(0xFFE0B7FF),
+                                                    radius = 3.5.dp.toPx(),
+                                                    center = androidx.compose.ui.geometry.Offset(keyframeX, size.height * 0.5f),
+                                                )
+                                            }
                                             val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
                                             drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
                                                 androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 2f)

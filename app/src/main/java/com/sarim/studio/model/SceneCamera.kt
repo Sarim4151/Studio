@@ -10,6 +10,7 @@ data class CameraKeyframe(
     val offsetY: Float = 0f,
     val zoom: Float = 1f,
     val rotationDegrees: Float = 0f,
+    val easingToNext: KeyframeEasing = KeyframeEasing.LINEAR,
 ) {
     init {
         require(frame >= 0)

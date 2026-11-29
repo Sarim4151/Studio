@@ -7,13 +7,16 @@ import com.sarim.studio.model.TimelineKeyframe
 
 /** Deterministic timeline sampling. Absolute project frames are converted to clip-local frames. */
 object TimelineSampler {
-    fun isActive(clip: TimelineClip, projectFrame: Int): Boolean =
-        clip.visible && projectFrame >= clip.startFrame &&
-            projectFrame < clip.startFrame + clip.durationFrames.coerceAtLeast(0)
+    fun isActive(clip: TimelineClip, projectFrame: Int): Boolean {
+        val localFrame = projectFrame.toLong() - clip.startFrame.toLong()
+        return clip.visible && localFrame >= 0L && localFrame < clip.durationFrames.toLong().coerceAtLeast(0L)
+    }
 
     fun sourceFrame(clip: TimelineClip, projectFrame: Int): Int {
-        val localFrame = (projectFrame - clip.startFrame).coerceAtLeast(0)
-        return clip.sourceInFrame + (localFrame * clip.playbackRate.coerceAtLeast(0f)).toInt()
+        val localFrame = (projectFrame.toLong() - clip.startFrame.toLong()).coerceAtLeast(0L)
+        val rate = clip.playbackRate.takeIf { it.isFinite() && it >= 0f } ?: 0f
+        val source = clip.sourceInFrame.toDouble() + localFrame.toDouble() * rate.toDouble()
+        return source.coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt()
     }
 
     fun valueAt(

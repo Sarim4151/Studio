@@ -47,17 +47,21 @@ Phase 2 source work now includes remote and genuine on-device LLM provider paths
 
 ## Phase 4 — Editable timeline and motion engine
 
-### Mobile editing workspace UX (in progress)
-- [x] Keep automatic topic-to-video generation as the primary workflow while adding a complementary touch-first manual editor.
-- [x] Add quick-add entry points for image media, video, audio, text, vector and drawing layers; connect them to existing import and track-creation flows.
-- [x] Add timeline clip selection and contextual actions for visibility, frame nudging, duration extension and keyframe insertion; preserve existing drag-to-move and trim controls.
-- [ ] Continue the KineMaster-inspired workspace redesign: compact multi-track lanes, improved clip gestures, media-browser presentation, keyframe editing, and responsive preview/timeline layout. No proprietary branding or assets.
-- [ ] Verify workspace interactions and preview/export parity on CMF Phone 1. (source work begins after Phase 3 CI verification; device verification pending)
-- [ ] Improve direct-manipulation timeline editing: drag-to-move clips, precise trim/resize gestures and clearer clip selection.
-- [ ] Expand keyframe controls beyond opacity to position, scale and rotation; provide visible keyframe markers and interpolation/easing controls.
-- [ ] Timeline editing, keyframe controls, track/layer operations and playback.
-- [ ] Motion presets, camera animation, transitions, visual hierarchy and scene composition.
-- [ ] Preview performance and device memory constraints.
+### Core editor and motion functionality
+- [x] Preserve automatic topic-to-video generation as the primary workflow alongside the touch-first manual editor.
+- [x] Add quick-add/import entry points for image, video, audio, text, vector and drawing lanes.
+- [x] Implement timeline clip selection, direct drag-to-move, trim-in/trim-out, split, delete, frame nudging, duration changes, visibility, track mute/lock and layer visibility/lock operations.
+- [x] Keep image timeline clips linked to their renderable scene images through move, trim, split, delete and keyframe edits; splitting preserves the image's interpolated entrance pose and rebases clip-local keyframes.
+- [x] Resolve video clips against scene-local timeline frames, source in-points, playback rate, track mute, layer visibility, clip visibility, source duration and clip-local transform/opacity keyframes.
+- [x] Add clip-local keyframe authoring for position X/Y, scale X/Y, rotation and opacity, with visible timeline markers and LINEAR / EASE_IN / EASE_OUT / EASE_IN_OUT interpolation controls.
+- [x] Add reusable clip motion presets: fade in/out, left/right pan, zoom in/out and rotate-in; presets remain editable keyframes rather than baked effects.
+- [x] Add eased camera interpolation while preserving linear defaults for existing projects.
+- [x] Keep scene frame stepping, playhead scrubbing, playback clock and preview resolution/frame-rate adaptation bounded by device policy.
+- [x] Keep editor history/autosave and JSON compatibility for all newly added optional/defaulted model fields.
+- [ ] Verify touch gestures, preview/export parity, sustained playback and memory behaviour on the CMF Phone 1. This is a physical-device gate and cannot be certified by CI.
+- [ ] Full visual redesign and further KineMaster-inspired presentation refinements remain intentionally paused; no proprietary assets or branding are used.
+
+Phase 4 source implementation is complete pending GitHub Actions verification. The editor uses the existing native Compose/Canvas, MediaCodec and MediaMetadataRetriever stack; no external repository or new runtime dependency was required. CI verifies compilation and deterministic unit tests, not device-level playback/export performance.
 
 ## Phase 5 — Audio, narration and accessibility
 - [ ] Narration workflow, timed captions, audio mixing, fades and ducking.

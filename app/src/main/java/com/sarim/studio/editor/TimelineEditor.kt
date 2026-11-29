@@ -8,6 +8,10 @@ import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineKeyframe
 import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.KeyframeEasing
+import com.sarim.studio.render.TimelineSampler
+
+enum class MotionPreset { FADE_IN, FADE_OUT, PAN_LEFT_TO_RIGHT, PAN_RIGHT_TO_LEFT, ZOOM_IN, ZOOM_OUT, ROTATE_IN }
 
 /** Pure immutable timeline operations. UI and future AI director both call these same operations. */
 object TimelineEditor {
@@ -31,10 +35,16 @@ object TimelineEditor {
     }
 
     fun moveClip(scene: StudioScene, trackId: String, clipId: String, newStartFrame: Int): StudioScene =
-        updateClip(scene, trackId, clipId) { it.copy(startFrame = newStartFrame.coerceAtLeast(0)) }
+        updateClip(scene, trackId, clipId) { clip ->
+            val maxStart = (Int.MAX_VALUE.toLong() - clip.durationFrames.coerceAtLeast(1)).coerceAtLeast(0L)
+            clip.copy(startFrame = newStartFrame.toLong().coerceIn(0L, maxStart).toInt())
+        }
 
     fun trimClip(scene: StudioScene, trackId: String, clipId: String, newDurationFrames: Int): StudioScene =
-        updateClip(scene, trackId, clipId) { it.copy(durationFrames = newDurationFrames.coerceAtLeast(1)) }
+        updateClip(scene, trackId, clipId) { clip ->
+            val maxDuration = (Int.MAX_VALUE.toLong() - clip.startFrame.coerceAtLeast(0)).coerceAtLeast(1L)
+            clip.copy(durationFrames = newDurationFrames.toLong().coerceIn(1L, maxDuration).toInt())
+        }
 
     /** Trims the clip's in-point while preserving its current out-point. */
     fun trimClipStart(scene: StudioScene, trackId: String, clipId: String, newStartFrame: Int): StudioScene =
@@ -80,17 +90,21 @@ object TimelineEditor {
             if (image.timelineClipId != clipId) listOf(image) else {
                 val leftEnd = (left.startFrame.toLong() + left.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val rightEnd = (right.startFrame.toLong() + right.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val progress = (offsetFrames.toFloat() / clip.durationFrames.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val eased = 1f - (1f - progress) * (1f - progress)
+                val splitX = image.startX + (image.endX - image.startX) * eased
+                val splitY = image.startY + (image.endY - image.startY) * eased
+                val splitScale = image.startScale + (image.endScale - image.startScale) * eased
                 listOf(
-                    image.copy(
-                        endFrameExclusive = leftEnd,
-                        visible = left.visible,
-                        keyframes = left.keyframes,
-                    ),
+                    image.copy(endFrameExclusive = leftEnd, visible = left.visible, keyframes = left.keyframes),
                     image.copy(
                         id = java.util.UUID.randomUUID().toString(),
                         timelineClipId = right.id,
                         startFrame = right.startFrame,
                         endFrameExclusive = rightEnd,
+                        startX = splitX,
+                        startY = splitY,
+                        startScale = splitScale,
                         visible = right.visible,
                         keyframes = right.keyframes,
                     ),
@@ -154,6 +168,71 @@ object TimelineEditor {
         return scene.copy(tracks = scene.tracks.map { if (it.id == trackId) update(it) else it })
     }
 
+    fun keyframeValueAt(clip: TimelineClip, localFrame: Int, property: AnimatedProperty): Float {
+        val defaultValue = when (property) {
+            AnimatedProperty.SCALE_X, AnimatedProperty.SCALE_Y -> 1f
+            AnimatedProperty.OPACITY -> clip.opacity
+            else -> 0f
+        }
+        return TimelineSampler.valueAt(clip.keyframes, property, localFrame, defaultValue)
+    }
+
+    fun setKeyframeEasing(
+        scene: StudioScene, trackId: String, clipId: String, frame: Int,
+        property: AnimatedProperty, easing: KeyframeEasing,
+    ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
+        clip.copy(keyframes = clip.keyframes.map { key ->
+            if (key.frame == frame && key.property == property) key.copy(easingToNext = easing) else key
+        })
+    }
+
+    fun removeKeyframe(
+        scene: StudioScene, trackId: String, clipId: String, frame: Int, property: AnimatedProperty,
+    ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
+        clip.copy(keyframes = clip.keyframes.filterNot { it.frame == frame && it.property == property })
+    }
+
+    fun applyMotionPreset(
+        scene: StudioScene, trackId: String, clipId: String, preset: MotionPreset,
+    ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
+        val last = (clip.durationFrames - 1).coerceAtLeast(0)
+        val generated = when (preset) {
+            MotionPreset.FADE_IN -> listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.OPACITY, value = 0f, easingToNext = KeyframeEasing.EASE_OUT),
+                TimelineKeyframe(frame = last, property = AnimatedProperty.OPACITY, value = clip.opacity),
+            )
+            MotionPreset.FADE_OUT -> listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.OPACITY, value = clip.opacity, easingToNext = KeyframeEasing.EASE_IN),
+                TimelineKeyframe(frame = last, property = AnimatedProperty.OPACITY, value = 0f),
+            )
+            MotionPreset.PAN_LEFT_TO_RIGHT, MotionPreset.PAN_RIGHT_TO_LEFT -> {
+                val from = if (preset == MotionPreset.PAN_LEFT_TO_RIGHT) -0.15f else 0.15f
+                listOf(
+                    TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_X, value = from, easingToNext = KeyframeEasing.EASE_IN_OUT),
+                    TimelineKeyframe(frame = last, property = AnimatedProperty.POSITION_X, value = -from),
+                )
+            }
+            MotionPreset.ZOOM_IN, MotionPreset.ZOOM_OUT -> {
+                val from = if (preset == MotionPreset.ZOOM_IN) 1f else 1.15f
+                val to = if (preset == MotionPreset.ZOOM_IN) 1.15f else 1f
+                listOf(
+                    TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_X, value = from, easingToNext = KeyframeEasing.EASE_IN_OUT),
+                    TimelineKeyframe(frame = last, property = AnimatedProperty.SCALE_X, value = to),
+                    TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_Y, value = from, easingToNext = KeyframeEasing.EASE_IN_OUT),
+                    TimelineKeyframe(frame = last, property = AnimatedProperty.SCALE_Y, value = to),
+                )
+            }
+            MotionPreset.ROTATE_IN -> listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.ROTATION_DEGREES, value = -8f, easingToNext = KeyframeEasing.EASE_OUT),
+                TimelineKeyframe(frame = last, property = AnimatedProperty.ROTATION_DEGREES, value = 0f),
+            )
+        }
+        val normalizedGenerated = if (last == 0) generated.groupBy { it.property }.values.map { it.last() } else generated
+        val replaced = normalizedGenerated.map { it.property }.toSet()
+        clip.copy(keyframes = (clip.keyframes.filterNot { it.property in replaced && it.frame in 0..last } + normalizedGenerated)
+            .sortedWith(compareBy(TimelineKeyframe::frame, { it.property.ordinal })))
+    }
+
     fun setKeyframe(
         scene: StudioScene,
         trackId: String,
@@ -200,11 +279,12 @@ object TimelineEditor {
         val updatedTrack = track.copy(clips = track.clips.map { if (it.id == clipId) updatedClip else it })
         val updatedImages = scene.images.map { image ->
             if (image.timelineClipId != clipId) image else {
-                val endFrame = (updatedClip.startFrame.toLong() + updatedClip.durationFrames.toLong())
-                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val safeStart = updatedClip.startFrame.coerceIn(0, Int.MAX_VALUE - 1)
+                val endFrame = (safeStart.toLong() + updatedClip.durationFrames.coerceAtLeast(1).toLong())
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(safeStart + 1)
                 image.copy(
-                    startFrame = updatedClip.startFrame,
-                    endFrameExclusive = endFrame.coerceAtLeast(updatedClip.startFrame + 1),
+                    startFrame = safeStart,
+                    endFrameExclusive = endFrame,
                     visible = updatedClip.visible,
                     keyframes = updatedClip.keyframes,
                 )

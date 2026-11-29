@@ -8,6 +8,8 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.model.SceneImage
 import com.sarim.studio.model.TimelineKeyframe
+import com.sarim.studio.model.KeyframeEasing
+import com.sarim.studio.editor.MotionPreset
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import org.junit.Assert.assertEquals
@@ -30,6 +32,52 @@ class TimelineEditorTest {
         assertEquals(59, TimelineEditor.clipLocalFrame(clip, 69))
         assertEquals(null, TimelineEditor.clipLocalFrame(clip, 9))
         assertEquals(null, TimelineEditor.clipLocalFrame(clip, 70))
+    }
+
+    @Test fun keyframeEasingCanBeChangedAndKeyframesCanBeRemoved() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val keyed = TimelineEditor.setKeyframe(original, "track-1", clip.id, 12, AnimatedProperty.POSITION_X, 0.4f)
+        val eased = TimelineEditor.setKeyframeEasing(keyed, "track-1", clip.id, 12,
+            AnimatedProperty.POSITION_X, KeyframeEasing.EASE_IN_OUT)
+        assertEquals(KeyframeEasing.EASE_IN_OUT, eased.tracks.single().clips.single().keyframes.single().easingToNext)
+        val removed = TimelineEditor.removeKeyframe(eased, "track-1", clip.id, 12, AnimatedProperty.POSITION_X)
+        assertTrue(removed.tracks.single().clips.single().keyframes.isEmpty())
+    }
+
+    @Test fun motionPresetsCreateClipLocalTransformKeyframes() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val zoomed = TimelineEditor.applyMotionPreset(original, "track-1", clip.id, MotionPreset.ZOOM_IN)
+        val keys = zoomed.tracks.single().clips.single().keyframes
+        assertEquals(4, keys.size)
+        assertEquals(0, keys.minOf { it.frame })
+        assertEquals(59, keys.maxOf { it.frame })
+        assertEquals(1f, keys.first { it.property == AnimatedProperty.SCALE_X }.value, 0f)
+        assertEquals(1.15f, keys.last { it.property == AnimatedProperty.SCALE_X }.value, 0f)
+        assertEquals(KeyframeEasing.EASE_IN_OUT, keys.first().easingToNext)
+    }
+
+    @Test fun singleFrameMotionPresetDoesNotCreateDuplicatePropertyFrames() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single().copy(durationFrames = 1)
+        val oneFrameScene = original.copy(tracks = listOf(original.tracks.single().copy(clips = listOf(clip))))
+        val faded = TimelineEditor.applyMotionPreset(oneFrameScene, "track-1", clip.id, MotionPreset.FADE_IN)
+        val keys = faded.tracks.single().clips.single().keyframes
+        assertEquals(1, keys.size)
+        assertEquals(clip.opacity, keys.single().value, 0f)
+    }
+
+    @Test fun clipFrameMathAndMovementRemainSafeNearIntegerLimit() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single().copy(startFrame = Int.MAX_VALUE - 60, durationFrames = 60)
+        val boundaryScene = original.copy(tracks = listOf(original.tracks.single().copy(clips = listOf(clip))))
+        assertEquals(59, TimelineEditor.clipLocalFrame(clip, Int.MAX_VALUE - 1))
+        assertEquals(null, TimelineEditor.clipLocalFrame(clip, Int.MAX_VALUE))
+        val moved = TimelineEditor.moveClip(boundaryScene, "track-1", clip.id, Int.MAX_VALUE)
+            .tracks.single().clips.single()
+        assertEquals(Int.MAX_VALUE - 60, moved.startFrame)
+        assertEquals(Int.MAX_VALUE.toLong(), moved.startFrame.toLong() + moved.durationFrames)
     }
 
     @Test fun moveAndTrimClipRespectFrameBounds() {
@@ -117,6 +165,19 @@ class TimelineEditorTest {
         val trimmed = TimelineEditor.trimClip(moved, "track-1", clip.id, 30)
         assertEquals(20, trimmed.images.single().startFrame)
         assertEquals(50, trimmed.images.single().endFrameExclusive)
+    }
+
+    @Test fun splittingImagePreservesItsInterpolatedMotionAtTheCut() {
+        val original = imageScene()
+        val clip = original.tracks.single().clips.single()
+        val image = original.images.single().copy(startX = 0f, endX = 1f, startY = 0.1f, endY = 0.9f,
+            startScale = 0.8f, endScale = 1.2f)
+        val animated = original.copy(images = listOf(image))
+        val split = TimelineEditor.splitClip(animated, "track-1", clip.id, 30)
+        val right = split.images.last()
+        assertEquals(0.75f, right.startX, 0.0001f)
+        assertEquals(0.7f, right.startY, 0.0001f)
+        assertEquals(1.1f, right.startScale, 0.0001f)
     }
 
     @Test fun splittingImageClipCreatesTwoLinkedRenderableSegments() {

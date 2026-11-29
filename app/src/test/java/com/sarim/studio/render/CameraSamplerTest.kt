@@ -24,6 +24,17 @@ class CameraSamplerTest {
         assertEquals(360f, CameraSampler.sample(camera, 5f).rotationDegrees, 0.0001f)
     }
 
+    @Test fun cameraKeyframeEasingChangesTheInterpolatedPose() {
+        val camera = SceneCamera(listOf(
+            CameraKeyframe(frame = 0, offsetX = 0f, zoom = 1f,
+                easingToNext = com.sarim.studio.model.KeyframeEasing.EASE_IN),
+            CameraKeyframe(frame = 20, offsetX = 1f, zoom = 2f),
+        ))
+        val pose = CameraSampler.sample(camera, 10f)
+        assertEquals(0.25f, pose.offsetX, 0.0001f)
+        assertEquals(1.25f, pose.zoom, 0.0001f)
+    }
+
     @Test fun emptyCameraIsIdentity() {
         assertEquals(CameraPose(), CameraSampler.sample(SceneCamera(), 10f))
     }
