@@ -10,14 +10,22 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Encrypts optional stock-provider API keys with a non-exportable Android Keystore key. */
-class AssetApiKeyStore(context: Context) {
+/** Abstraction over encrypted on-device credential storage for testability and provider decoupling. */
+interface SecureKeyVault {
+    fun put(provider: String, value: String)
+    fun get(provider: String): String?
+    fun remove(provider: String) = put(provider, "")
+    fun hasKey(provider: String): Boolean = !get(provider).isNullOrBlank()
+}
+
+/** Encrypts AI and stock-provider API keys with a non-exportable Android Keystore AES-256-GCM key. */
+class AssetApiKeyStore(context: Context) : SecureKeyVault {
     private val preferences = context.applicationContext
         .getSharedPreferences("asset_provider_credentials", Context.MODE_PRIVATE)
     private val alias = "studio_asset_provider_credentials_v1"
 
     @Synchronized
-    fun put(provider: String, value: String) {
+    override fun put(provider: String, value: String) {
         require(provider in SUPPORTED) { "Unsupported API-key provider" }
         if (value.isBlank()) {
             preferences.edit().remove(provider).apply()
@@ -30,7 +38,7 @@ class AssetApiKeyStore(context: Context) {
     }
 
     @Synchronized
-    fun get(provider: String): String? {
+    override fun get(provider: String): String? {
         require(provider in SUPPORTED) { "Unsupported API-key provider" }
         val packed = preferences.getString(provider, null)?.let {
             runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()
@@ -57,5 +65,15 @@ class AssetApiKeyStore(context: Context) {
         return generator.generateKey()
     }
 
-    companion object { private val SUPPORTED = setOf("Pexels", "Pixabay", "Freesound") }
+    companion object {
+        private val SUPPORTED = setOf("Gemini", "Pexels", "Pixabay", "Freesound")
+
+        /** Masks an API key for UI display without exposing the full credential. */
+        fun maskKey(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return "Not configured"
+            if (trimmed.length < 12) return "••••••••"
+            return "${trimmed.take(4)}••••••••${trimmed.takeLast(4)}"
+        }
+    }
 }

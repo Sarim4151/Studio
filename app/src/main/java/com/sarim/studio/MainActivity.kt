@@ -3210,10 +3210,13 @@ private fun ProjectEditor(
                                     },
                                 )
                             } else {
+                                val storedKey = com.sarim.studio.ai.GeminiKeyManager(
+                                    com.sarim.studio.data.AssetApiKeyStore(context),
+                                ).getKey()
                                 com.sarim.studio.ai.OpenAiCompatibleDirectorProvider(
                                     endpoint = endpoint,
                                     model = model,
-                                    apiKey = apiKey.ifBlank { null },
+                                    apiKey = apiKey.trim().ifBlank { storedKey },
                                 )
                             }
                         }.getOrNull()
@@ -3457,11 +3460,25 @@ private fun DirectorBriefDialog(
     var tone by remember { mutableStateOf(existing?.tone ?: "Clear, engaging documentary") }
     var visual by remember { mutableStateOf(existing?.visualDirection ?: "Cinematic 2D motion graphics") }
     var research by remember { mutableStateOf(existing?.factualResearchRequired ?: true) }
-    var endpoint by remember {
-        mutableStateOf(preferences.getString("endpoint", "https://your-provider.example/v1/chat/completions").orEmpty())
+    val geminiKeyManager = remember(context) {
+        com.sarim.studio.ai.GeminiKeyManager(com.sarim.studio.data.AssetApiKeyStore(context))
     }
-    var model by remember { mutableStateOf(preferences.getString("model", "").orEmpty()) }
+    var endpoint by remember {
+        val saved = preferences.getString("endpoint", null).orEmpty()
+        val initial = if (saved.isBlank() || saved.contains("your-provider.example")) {
+            com.sarim.studio.ai.GeminiKeyManager.DEFAULT_GEMINI_ENDPOINT
+        } else saved
+        mutableStateOf(initial)
+    }
+    var model by remember {
+        val saved = preferences.getString("model", null).orEmpty()
+        mutableStateOf(saved.ifBlank { com.sarim.studio.ai.GeminiKeyManager.DEFAULT_GEMINI_MODEL })
+    }
     var apiKey by remember { mutableStateOf("") }
+    var maskedSavedKey by remember { mutableStateOf(geminiKeyManager.maskedKey()) }
+    var hasSavedKey by remember { mutableStateOf(geminiKeyManager.isConfigured()) }
+    var keyTestStatus by remember { mutableStateOf<com.sarim.studio.ai.GeminiKeyTestResult?>(null) }
+    var testingKey by remember { mutableStateOf(false) }
     var localModelPath by remember {
         mutableStateOf(preferences.getString("local_model_path", "").orEmpty())
     }
@@ -3543,7 +3560,7 @@ private fun DirectorBriefDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Text(
-                        "Choose an online OpenAI-compatible HTTPS provider, a localhost model server, or import a .litertlm model for fully on-device inference. Local model files are copied to app-private storage and run with LiteRT-LM on CPU. Small models are recommended for this phone; model weights are not bundled in the APK.",
+                        "Gemini API is the primary AI director (fast, free tier via Google AI Studio, zero local RAM load). You can also point to any OpenAI-compatible HTTPS provider. All non-AI features remain usable without a key.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -3565,50 +3582,110 @@ private fun DirectorBriefDialog(
                         androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
                     }
                 }
+                item { Text("GEMINI / AI PROVIDER", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium) }
                 item {
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                Uri.parse("https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"),
-                            ))
-                        }.onFailure {
-                            android.widget.Toast.makeText(context, "Unable to open model download", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }) { Text("Download recommended Qwen3 0.6B model · about 586 MB") }
-                    OutlinedButton(
-                        onClick = { localModelPicker.launch(arrayOf("*/*")) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (localModelPath.isBlank()) "＋ Import downloaded .litertlm model" else "Change local model · imported") }
-                    if (localModelPath.isNotBlank()) {
-                        Text("Local model ready · ${java.io.File(localModelPath).length() / (1024L * 1024L)} MB", color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
-                    }
+                    Text(
+                        "Stored key · $maskedSavedKey (encrypted via Android Keystore AES-256-GCM)",
+                        color = if (hasSavedKey) Color(0xFF83D9C4) else Color(0xFFFFC66D),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                item { Text("LANGUAGE MODEL PROVIDER", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium) }
                 item {
                     OutlinedTextField(
-                        endpoint, { endpoint = it }, label = { Text("Chat completions endpoint") },
+                        endpoint, { endpoint = it }, label = { Text("Chat completions endpoint (HTTPS)") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                     )
                 }
                 item {
                     OutlinedTextField(
-                        model, { model = it }, label = { Text("Model name") },
+                        model, { model = it }, label = { Text("Model name (e.g. gemini-2.5-flash)") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                     )
                 }
                 item {
                     OutlinedTextField(
-                        apiKey, { apiKey = it }, label = { Text("API key (optional if provider allows; not saved)") },
+                        apiKey, { apiKey = it },
+                        label = { Text(if (hasSavedKey) "New API key (leave blank to use stored key)" else "Gemini API key") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                     )
                 }
                 item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            enabled = apiKey.isNotBlank() && !testingKey,
+                            onClick = {
+                                runCatching {
+                                    geminiKeyManager.saveKey(apiKey)
+                                    maskedSavedKey = geminiKeyManager.maskedKey()
+                                    hasSavedKey = geminiKeyManager.isConfigured()
+                                    apiKey = ""
+                                    keyTestStatus = null
+                                }.onFailure { err ->
+                                    android.widget.Toast.makeText(context, err.message ?: "Invalid API key", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            },
+                        ) { Text(if (hasSavedKey) "Replace key" else "Save key") }
+                        OutlinedButton(
+                            enabled = (hasSavedKey || apiKey.isNotBlank()) && !testingKey,
+                            onClick = {
+                                testingKey = true
+                                keyTestStatus = null
+                                scope.launch {
+                                    try {
+                                        keyTestStatus = geminiKeyManager.testKey(
+                                            candidateKey = apiKey.trim().ifBlank { null },
+                                            endpoint = endpoint,
+                                            model = model,
+                                        )
+                                    } finally {
+                                        testingKey = false
+                                    }
+                                }
+                            },
+                        ) { Text(if (testingKey) "Testing…" else "Test key") }
+                        if (hasSavedKey) {
+                            TextButton(
+                                enabled = !testingKey,
+                                onClick = {
+                                    geminiKeyManager.removeKey()
+                                    maskedSavedKey = geminiKeyManager.maskedKey()
+                                    hasSavedKey = false
+                                    keyTestStatus = null
+                                },
+                            ) { Text("Remove key", color = Color(0xFFFF8A80)) }
+                        }
+                        TextButton(
+                            enabled = !testingKey,
+                            onClick = {
+                                endpoint = com.sarim.studio.ai.GeminiKeyManager.DEFAULT_GEMINI_ENDPOINT
+                                model = com.sarim.studio.ai.GeminiKeyManager.DEFAULT_GEMINI_MODEL
+                            },
+                        ) { Text("Reset to Gemini") }
+                    }
+                    keyTestStatus?.let { result ->
+                        Text(
+                            result.message,
+                            color = if (result.isSuccess) Color(0xFF83D9C4) else Color(0xFFFF8A80),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                item {
                     Text(
-                        "Remote endpoint/model settings are saved on this device. API keys stay only in this dialog's memory. Remote endpoints require HTTPS; HTTP is accepted only for localhost. Imported local models stay in app-private storage. Your brief is sent only after Generate.",
+                        "Keys are encrypted on-device with Android Keystore, never exported in projects, and never written to logs. Remote endpoints require HTTPS. Your brief is sent only after Generate.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                item {
+                    Text("OPTIONAL ADVANCED · ON-DEVICE MODEL (NOT REQUIRED)", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                    OutlinedButton(
+                        onClick = { localModelPicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (localModelPath.isBlank()) "Import optional .litertlm model" else "Change optional local model · imported") }
                 }
                 if (isGenerating && statusMessage != null) {
                     item { Text(statusMessage, color = Color(0xFF83D9C4)) }
