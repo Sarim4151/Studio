@@ -2045,10 +2045,16 @@ private fun ProjectEditor(
                                 val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(
                                     brief, assetStore, onAudit = { assetAuditNotes += it },
                                 )
-                                selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(6)
+                                val combinedAssets = (localAssets + onlineAssets).distinctBy { it.id }
+                                selectedAssets = combinedAssets.take(6)
+                                combinedAssets.drop(6).forEach { asset ->
+                                    assetAuditNotes += "Skipped asset '${asset.title}': automatic placement is limited to six assets per production."
+                                }
                             }
                             if (selectedAssets.isNotEmpty()) {
                                 generated = AutoMotionGraphicsGenerator.attachAssets(generated, selectedAssets)
+                            } else {
+                                assetAuditNotes += "No reusable image assets were selected; procedural vector and typography visuals are the fallback."
                             }
                             if (includeOnlineAssets) {
                                 autoGenerationStatus = "Searching free Pexels and Pixabay footage…"
