@@ -1646,6 +1646,7 @@ private fun ProjectEditor(
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
         }
+        Text("Drag a clip bar horizontally to reposition it · locked tracks stay fixed", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(0.65f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1676,7 +1677,37 @@ private fun ProjectEditor(
                                 }
                                 track.clips.forEach { clip ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                        Canvas(Modifier.fillMaxWidth().height(18.dp).background(Color(0xFF101018), RoundedCornerShape(5.dp))) {
+                                        Canvas(
+                                            Modifier.fillMaxWidth().height(18.dp)
+                                                .background(Color(0xFF101018), RoundedCornerShape(5.dp))
+                                                .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames, track.locked) {
+                                                    var dragPixels = 0f
+                                                    detectDragGestures(
+                                                        onDragEnd = {
+                                                            if (!track.locked && size.width > 0) {
+                                                                val frameDelta = TimelineEditor.frameDeltaForDrag(
+                                                                    dragPixels,
+                                                                    size.width.toFloat(),
+                                                                    scene.durationFrames.coerceAtLeast(1),
+                                                                )
+                                                                if (frameDelta != 0) {
+                                                                    editClip(scene.id, track.id, clip.id) { target ->
+                                                                        TimelineEditor.moveClip(
+                                                                            target, track.id, clip.id, clip.startFrame + frameDelta,
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onDragCancel = { dragPixels = 0f },
+                                                    ) { change, dragAmount ->
+                                                        if (!track.locked) {
+                                                            change.consume()
+                                                            dragPixels += dragAmount.x
+                                                        }
+                                                    }
+                                                },
+                                        ) {
                                             val total = scene.durationFrames.coerceAtLeast(1).toFloat()
                                             val left = (clip.startFrame / total).coerceIn(0f, 1f) * size.width
                                             val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width

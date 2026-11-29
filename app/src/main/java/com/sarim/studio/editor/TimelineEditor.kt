@@ -1,5 +1,7 @@
 package com.sarim.studio.editor
 
+import kotlin.math.roundToInt
+
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioScene
@@ -9,6 +11,14 @@ import com.sarim.studio.model.TimelineTrack
 
 /** Pure immutable timeline operations. UI and future AI director both call these same operations. */
 object TimelineEditor {
+    /** Converts a horizontal drag distance into scene-frame movement without pixel assumptions. */
+    fun frameDeltaForDrag(deltaPixels: Float, timelineWidthPixels: Float, durationFrames: Int): Int {
+        require(deltaPixels.isFinite()) { "Drag distance must be finite" }
+        require(timelineWidthPixels.isFinite() && timelineWidthPixels > 0f) { "Timeline width must be positive" }
+        require(durationFrames >= 1) { "Timeline duration must contain at least one frame" }
+        return (deltaPixels / timelineWidthPixels * durationFrames).roundToInt()
+    }
+
     fun addTrack(scene: StudioScene, track: TimelineTrack): StudioScene {
         require(scene.tracks.none { it.id == track.id }) { "Track ID already exists" }
         return scene.copy(tracks = scene.tracks + track)

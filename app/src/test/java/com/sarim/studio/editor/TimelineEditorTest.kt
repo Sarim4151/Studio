@@ -118,4 +118,23 @@ class TimelineEditorTest {
         assertEquals(59, updated.tracks.single().clips.single().keyframes.single().frame)
     }
 
+
+    @Test fun dragDistanceMapsToSceneFramesInBothDirections() {
+        assertEquals(30, TimelineEditor.frameDeltaForDrag(100f, 200f, 60))
+        assertEquals(-15, TimelineEditor.frameDeltaForDrag(-50f, 200f, 60))
+        assertEquals(0, TimelineEditor.frameDeltaForDrag(0.1f, 200f, 60))
+    }
+
+    @Test fun dragFrameMappingRejectsInvalidGeometry() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.frameDeltaForDrag(10f, 0f, 60)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.frameDeltaForDrag(Float.NaN, 200f, 60)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.frameDeltaForDrag(10f, 200f, 0)
+        }
+    }
+
 }
