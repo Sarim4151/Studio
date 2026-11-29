@@ -2034,6 +2034,16 @@ private fun ProjectEditor(
                                 if (source.snippet.isNotBlank()) {
                                     Text(source.snippet, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (source.excerpt.isNotBlank()) {
+                                    Text("SOURCE EXCERPT", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelSmall)
+                                    Text(source.excerpt, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                }
+                                source.retrievedAtEpochMs?.let { retrieved ->
+                                    Text(
+                                        "Retrieved · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(retrieved))}",
+                                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
                                 TextButton(onClick = {
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
