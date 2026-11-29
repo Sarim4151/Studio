@@ -2440,8 +2440,14 @@ private fun ProjectEditor(
                         )
                         val fallbackStoryboard = requireNotNull(generated.directorPlan).storyboard
                         val storyboard = fallbackStoryboard.mapIndexed { index, fallback ->
-                            val candidate = if (modelPlan.script == null) fallback
-                                else modelPlan.storyboard.getOrNull(index) ?: fallback
+                            val candidate = if (modelPlan.script == null || modelPlan.storyboard.isEmpty()) {
+                                fallback
+                            } else {
+                                val sourceIndex = (index.toLong() * modelPlan.storyboard.size /
+                                    fallbackStoryboard.size.coerceAtLeast(1)).toInt()
+                                    .coerceIn(0, modelPlan.storyboard.lastIndex)
+                                modelPlan.storyboard[sourceIndex]
+                            }
                             val scene = generated.scenes[index]
                             val seconds = scene.durationFrames.toFloat() / generated.framesPerSecond
                             candidate.copy(
