@@ -2439,7 +2439,8 @@ private fun ProjectEditor(
                         )
                         val fallbackStoryboard = requireNotNull(generated.directorPlan).storyboard
                         val storyboard = fallbackStoryboard.mapIndexed { index, fallback ->
-                            val candidate = modelPlan.storyboard.getOrNull(index) ?: fallback
+                            val candidate = if (modelPlan.script == null) fallback
+                                else modelPlan.storyboard.getOrNull(index) ?: fallback
                             val scene = generated.scenes[index]
                             val seconds = scene.durationFrames.toFloat() / generated.framesPerSecond
                             candidate.copy(
