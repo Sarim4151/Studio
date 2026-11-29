@@ -79,13 +79,36 @@ class ResearchSourceSerializationTest {
             estimatedDurationSeconds = 10,
         )
         val sources = listOf(
-            ResearchSource("Orbital motion and satellite paths", "https://example.org/orbit", "OpenAlex", "A study of orbital motion"),
-            ResearchSource("Ancient pottery", "https://example.org/pottery", "Wikipedia"),
+            ResearchSource("Orbital motion and satellite paths", "https://api.openalex.org/works/W123", "OpenAlex", "A study of orbital motion"),
+            ResearchSource("Ancient pottery", "https://en.wikipedia.org/?curid=456", "Wikipedia"),
         )
         val linked = ResearchRepository.linkSourcesToBeats(script, sources)
-        assertEquals(listOf("https://example.org/orbit"), linked.narration.first().sourceUrls)
+        assertEquals(listOf("https://api.openalex.org/works/W123"), linked.narration.first().sourceUrls)
         assertTrue(linked.narration.last().sourceUrls.isEmpty())
         assertEquals(FactCheckStatus.NOT_REVIEWED, linked.factCheckStatus)
+    }
+
+    @Test fun untrustedResearchLeadsAreNeverAttachedToNarrationBeats() {
+        val script = ProductionScript(
+            title = "Orbital motion",
+            logline = "Draft",
+            narration = listOf(ScriptBeat(
+                narrationText = "Orbital motion shapes satellite paths",
+                estimatedStartSeconds = 0f,
+                estimatedDurationSeconds = 5f,
+            )),
+            estimatedDurationSeconds = 5,
+        )
+        val linked = ResearchRepository.linkSourcesToBeats(
+            script,
+            listOf(ResearchSource(
+                "Lookalike orbit source",
+                "https://openalex.org.attacker.example/works/W123",
+                "OpenAlex",
+                "Orbital motion shapes satellite paths",
+            )),
+        )
+        assertTrue(linked.narration.single().sourceUrls.isEmpty())
     }
 
     @Test fun genericStopWordOverlapDoesNotAttachIrrelevantSources() {
@@ -101,7 +124,7 @@ class ResearchSourceSerializationTest {
         )
         val linked = ResearchRepository.linkSourcesToBeats(
             script,
-            listOf(ResearchSource("The and from", "https://example.org/generic", "Test")),
+            listOf(ResearchSource("The and from", "https://doi.org/10.1234/generic", "OpenAlex")),
         )
         assertTrue(linked.narration.single().sourceUrls.isEmpty())
     }
