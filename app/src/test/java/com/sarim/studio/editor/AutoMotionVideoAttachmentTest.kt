@@ -46,6 +46,18 @@ class AutoMotionVideoAttachmentTest {
         assertTrue(updated.scenes.flatMap { it.tracks }.none { it.kind == TimelineTrackKind.VIDEO })
     }
 
+    @Test fun pluralHeadlineMatchesSingularFootageTitle() {
+        val project = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(topic = "Nebulae", durationSeconds = 30),
+        )
+        val updated = AutoMotionVideoAttachment.attach(project, listOf(video("Nebula telescope footage")))
+        val clips = updated.scenes.flatMap { scene ->
+            scene.tracks.filter { it.kind == TimelineTrackKind.VIDEO }.flatMap { it.clips }
+        }
+        assertEquals(1, clips.size)
+    }
+
     @Test fun aDownloadedClipIsNeverDuplicatedAcrossScenes() {
         val project = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
