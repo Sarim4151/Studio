@@ -2667,7 +2667,7 @@ private fun DirectorBriefDialog(
                 }
                 item {
                     OutlinedTextField(
-                        apiKey, { apiKey = it }, label = { Text("API key (optional for local servers; not saved)") },
+                        apiKey, { apiKey = it }, label = { Text("API key (optional if provider allows; not saved)") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                     )
