@@ -2405,8 +2405,14 @@ private fun ProjectEditor(
                                 beat.copy(sceneId = generated.scenes[sceneIndex].id)
                             },
                         )
-                        val researchResult = runCatching {
-                            com.sarim.studio.ai.ResearchRepository.search(brief.topic, brief.keyPoints)
+                        val researchResult = try {
+                            Result.success(
+                                com.sarim.studio.ai.ResearchRepository.search(brief.topic, brief.keyPoints),
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Result.failure(error)
                         }
                         val sources = researchResult.getOrDefault(emptyList())
                         val linkedScript = com.sarim.studio.ai.ResearchRepository.linkSourcesToBeats(
