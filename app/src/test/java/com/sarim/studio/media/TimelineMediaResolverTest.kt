@@ -49,6 +49,12 @@ class TimelineMediaResolverTest {
         ).isEmpty())
     }
 
+    @Test fun skipsFullyTransparentVideoClips() {
+        val clip = TimelineClip(layerId = "layer", durationFrames = 60,
+            sourceUri = "content://video/1", opacity = 0f)
+        assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 1, 24).isEmpty())
+    }
+
     @Test fun rejectsMissingOrNonVideoLayers() {
         val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = "content://video/1")
         val scene = sceneWith(clip)
