@@ -18,9 +18,9 @@ import kotlin.math.sqrt
  * The renderer invokes this between its first/background graphic and foreground image/vector,
  * drawing and character content. A unified layer stack is still needed for arbitrary z-order.
  */
-class VideoFrameCompositor(context: Context) : AutoCloseable {
+class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int = 1) : AutoCloseable {
     private val appContext = context.applicationContext
-    private val retrievers = mutableMapOf<String, MediaMetadataRetriever>()
+    private val retrievers = LinkedHashMap<String, MediaMetadataRetriever>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     fun drawBackground(
@@ -45,8 +45,15 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
         active.forEach { resolved ->
             val clip = resolved.clip
             val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
-            val retriever = retrievers.getOrPut(resolved.decoderKey) {
-                MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
+            val retriever = retrievers[resolved.decoderKey] ?: run {
+                while (retrievers.size >= maxCachedDecoders.coerceIn(1, 2)) {
+                    val oldestKey = retrievers.keys.firstOrNull() ?: break
+                    retrievers.remove(oldestKey)?.let { old -> runCatching { old.release() } }
+                }
+                MediaMetadataRetriever().also { created ->
+                    created.setDataSource(appContext, uri)
+                    retrievers[resolved.decoderKey] = created
+                }
             }
             val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
             val quarterTurn = rotation == 90 || rotation == 270
