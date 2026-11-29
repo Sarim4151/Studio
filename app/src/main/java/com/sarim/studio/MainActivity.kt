@@ -2665,7 +2665,7 @@ private fun DirectorBriefDialog(
                 }
                 item {
                     Text(
-                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory and is not written to project files or preferences. Remote endpoints must use HTTPS; HTTP is allowed only for localhost. Your brief is sent only after you press Generate.",
+                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory and is not written to project files or preferences. All endpoints must use HTTPS to protect your brief and credentials. Your brief is sent only after you press Generate.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
