@@ -28,6 +28,8 @@ class AssetTimelineAttachmentTest {
         assertEquals("originals/source.bin", scene.images.single().textureRelativePath)
         assertEquals(1, scene.tracks.size)
         assertEquals(1, scene.layers.size)
+        assertEquals(null, scene.tracks.single().clips.single().sourceUri)
+        assertTrue(com.sarim.studio.media.VideoExportValidator.inspect(updated).canExport)
     }
 
     @Test fun videoAndAudioBecomeEditableMediaClips() {
