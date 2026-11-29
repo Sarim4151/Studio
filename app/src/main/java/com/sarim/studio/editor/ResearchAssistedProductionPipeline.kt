@@ -27,7 +27,8 @@ object ResearchAssistedProductionPipeline {
     suspend fun prepare(
         project: StudioProject,
         brief: AutoMotionBrief,
-        research: suspend (String, List<String>) -> List<ResearchSource> = ResearchRepository::search,
+        research: suspend (String, List<String>) -> ResearchRepository.DiscoveryResult =
+            ResearchRepository::searchWithDiagnostics,
     ): Result {
         val generated = withContext(Dispatchers.Default) {
             AutoMotionGraphicsGenerator.generateInto(project, brief)
@@ -35,16 +36,25 @@ object ResearchAssistedProductionPipeline {
         val basePlan = requireNotNull(generated.directorPlan)
         val baseScript = requireNotNull(basePlan.script)
         val warnings = mutableListOf<String>()
-        val sources = try {
+        val discovery = try {
             research(brief.topic, brief.keyPoints)
-                .filter(ResearchRepository::isTrustedSource)
-                .distinctBy(ResearchSource::sourceUrl)
-                .take(12)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            warnings += "Research discovery was unavailable: ${error.message ?: "provider error"}. The script remains an unverified draft."
-            emptyList()
+            ResearchRepository.DiscoveryResult(
+                sources = emptyList(),
+                warnings = listOf(
+                    "Research discovery was unavailable: ${error.message ?: "provider error"}. The script remains an unverified draft.",
+                ),
+            )
+        }
+        warnings += discovery.warnings
+        val sources = discovery.sources
+            .filter(ResearchRepository::isTrustedSource)
+            .distinctBy(ResearchSource::sourceUrl)
+            .take(12)
+        if (sources.size < discovery.sources.size) {
+            warnings += "Rejected ${discovery.sources.size - sources.size} untrusted or duplicate research source entries."
         }
 
         val researchedScript = ResearchRepository.linkSourcesToBeats(baseScript, sources).copy(
