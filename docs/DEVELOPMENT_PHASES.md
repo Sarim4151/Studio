@@ -56,10 +56,10 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 ## Phase 7 — Integration, polish and verification
 - [ ] End-to-end production workflow, UI polish and failure states.
 - [x] Add runtime device inventory for CPU/ABI, RAM/heap, free storage, display modes, OpenGL ES, thermal status/headroom, battery temperature and Android-reported hardware/software video codec capabilities; expose a shareable device report.
-- [x] Add an opt-in bounded workload benchmark using Studio's ProceduralGraphicRenderer, ARGB-to-YUV420 conversion and an available H.264 MediaCodec encoder; persist results locally and use them to select conservative/balanced/performance policy tiers.
+- [x] Add an opt-in bounded workload benchmark using Studio's ProceduralGraphicRenderer, ARGB-to-YUV420 conversion, an available H.264 MediaCodec encoder and MediaMetadataRetriever decoding of a temporary self-generated MP4; persist results locally and use them to select conservative/balanced/performance policy tiers.
 - [x] Apply adaptive preview playback frame pacing and refresh the policy during playback; this caps playback cadence but does not yet render preview into a lower-resolution offscreen surface.
 - [x] Add deterministic policy-selection regression tests for memory, thermal and benchmark outcomes (tests added; execution pending).
-- [ ] Measure actual MediaMetadataRetriever decode throughput using representative user footage; current decoder concurrency is bounded heuristically from memory and benchmark results.
+- [ ] Validate decode throughput against representative imported footage and multiple simultaneous clips; synthetic benchmark footage does not capture all real-world codec profiles, resolutions or container behaviours.
 - [ ] Build/test verification and release readiness.
 
 ## Known base limitations (do not present as complete)
@@ -68,7 +68,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - Sourced VIDEO timeline clips are now decoded and composited as full-scene footage between the first/background graphic and scene foreground content in MP4 export. Overlapping video tracks are currently painted in scene track-list order, and decoder state is isolated by track-plus-clip identity. The renderer does not yet interleave video with individual image/vector/character layers, apply clip keyframes/transforms, or offer a unified per-layer z-order; unsupported clip types still block export. This first compositor path has not been device-tested.
 - Short-form single-file export does not mux narration/audio. Narrated automatic exports are routed through segmented AAC mixing and stitching.
 - Device builds and regression tests remain unverified until the billing restriction is lifted.
-- The workload benchmark is a short synthetic 640×360 renderer/encoder sample, not a full project export or footage-decoder benchmark. It must not be treated as a certified 1080p sustained-render score.
+- The workload benchmark is a short synthetic 640×360 renderer/encoder/decoder sample using a temporary generated MP4, not a full project export or representative footage compatibility test. It must not be treated as a certified 1080p sustained-render score.
 - Adaptive preview currently caps playback frame cadence; a separate low-resolution offscreen preview renderer remains future work.
 
 ## Execution rules
