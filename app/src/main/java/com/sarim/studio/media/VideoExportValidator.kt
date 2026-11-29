@@ -60,12 +60,15 @@ object VideoExportValidator {
                 val unsupportedClips = track.clips.filter { clip ->
                     val supportedAudio = allowAudioTracks && track.kind == TimelineTrackKind.AUDIO &&
                         !clip.sourceUri.isNullOrBlank()
+                    val supportedVideo = track.kind == TimelineTrackKind.VIDEO &&
+                        !clip.sourceUri.isNullOrBlank() &&
+                        scene.layers.any { it.id == clip.layerId && it.kind == LayerKind.VIDEO }
                     val supportedProceduralVector = track.kind == TimelineTrackKind.VECTOR &&
                         clip.sourceUri == null && scene.graphics.isNotEmpty() &&
                         scene.layers.any { it.id == clip.layerId && it.kind == LayerKind.VECTOR }
                     val supportedSceneImage = track.kind == TimelineTrackKind.IMAGE &&
                         clip.sourceUri == null && scene.images.any { it.layerId == clip.layerId }
-                    !(supportedAudio || supportedProceduralVector || supportedSceneImage)
+                    !(supportedAudio || supportedVideo || supportedProceduralVector || supportedSceneImage)
                 }
                 if (unsupportedClips.isNotEmpty()) {
                     errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path does not support these clip types."
@@ -75,7 +78,7 @@ object VideoExportValidator {
         if (project.scenes.sumOf { it.durationFrames.toLong() } != project.durationFrames.toLong()) {
             warnings += "Scene durations differ from the master project duration; export follows the sum of scene durations."
         }
-        warnings += "This export includes procedural graphics, particles, rigged meshes, frame drawings, camera motion and supported color effects. Sourced video clips and unsupported timeline clip types are not included; provenance-linked scene images are composited."
+        warnings += "This export composites sourced VIDEO timeline clips as scene backgrounds beneath procedural graphics, particles, rigged meshes, frame drawings, camera motion and supported color effects. Video clips are not yet interleaved with individual image/vector/character layers; unsupported timeline clip types remain export-blocking."
         return VideoExportPreflight(totalFramesLong.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), errors, warnings)
     }
 }
