@@ -11,6 +11,12 @@ class AssetLibraryPolicyTest {
         assertFalse(AssetLibraryPolicy.canDeleteAsset("", emptySet()))
     }
 
+    @Test fun cleanupRejectsPathsOutsideOriginalsDirectory() {
+        assertTrue(AssetLibraryPolicy.isSafeOriginalPath("/data/app/assets/originals", "/data/app/assets/originals/hash.jpg"))
+        assertFalse(AssetLibraryPolicy.isSafeOriginalPath("/data/app/assets/originals", "/data/app/assets/other/hash.jpg"))
+        assertFalse(AssetLibraryPolicy.isSafeOriginalPath("/data/app/assets/originals", "/data/app/assets/originals-evil/hash.jpg"))
+    }
+
     @Test fun sharedOriginalIsKeptUntilLastCatalogueRecordIsRemoved() {
         assertFalse(AssetLibraryPolicy.shouldDeleteOriginal("originals/hash.jpg", setOf("originals/hash.jpg")))
         assertTrue(AssetLibraryPolicy.shouldDeleteOriginal("originals/hash.jpg", emptySet()))
