@@ -272,7 +272,8 @@ class AutoMotionGraphicsGeneratorTest {
                 durationSeconds = 60,
             ),
         ) { _, _ ->
-            listOf(
+            com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
+                sources = listOf(
                 com.sarim.studio.ai.ResearchSource(
                     title = "Many-worlds interpretation",
                     sourceUrl = "https://en.wikipedia.org/?curid=123",
@@ -289,6 +290,7 @@ class AutoMotionGraphicsGeneratorTest {
                     sourceUrl = "https://en.wikipedia.org/?curid=123&token=secret",
                     provider = "Wikipedia",
                 ),
+                warnings = emptyList(),
             )
         }
         val script = requireNotNull(result.project.directorPlan?.script)
@@ -303,7 +305,12 @@ class AutoMotionGraphicsGeneratorTest {
         val result = ResearchAssistedProductionPipeline.prepare(
             StudioProject(title = "Draft"),
             AutoMotionBrief("Orbital mechanics", durationSeconds = 30),
-        ) { _, _ -> throw IllegalStateException("offline") }
+        ) { _, _ ->
+            com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
+                sources = emptyList(),
+                warnings = listOf("Wikipedia unavailable · offline"),
+            )
+        }
         val script = requireNotNull(result.project.directorPlan?.script)
         assertEquals(0, result.discoveredSources)
         assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
