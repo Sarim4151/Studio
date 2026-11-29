@@ -9,7 +9,6 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
-import android.view.Display
 import android.hardware.display.DisplayManager
 import java.util.Locale
 
