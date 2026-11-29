@@ -12,7 +12,7 @@ import com.sarim.studio.model.StudioScene
 
 /**
  * Decodes timeline video clips one frame at a time and paints them as the scene's footage
- * background. It deliberately retains only one decoded frame per active clip.
+ * background. Frames are decoded at output resolution and recycled immediately after compositing.
  *
  * Video footage is currently composited beneath the procedural scene renderer. A future
  * unified layer-stack renderer can interleave footage with image/vector/character layers.
@@ -41,9 +41,14 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
             val retriever = retrievers.getOrPut(clip.id) {
                 MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
             }
-            val frame = retriever.getFrameAtTime(
+            val quarterTurn = (clip.sourceRotationDegrees ?: 0).let { ((it % 360) + 360) % 360 } in setOf(90, 270)
+            val decodeWidth = if (quarterTurn) height else width
+            val decodeHeight = if (quarterTurn) width else height
+            val frame = retriever.getScaledFrameAtTime(
                 resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
                 MediaMetadataRetriever.OPTION_CLOSEST,
+                decodeWidth,
+                decodeHeight,
             ) ?: error("Could not decode video frame for clip ${clip.id}")
             try {
                 drawCover(canvas, frame, width, height, clip.opacity, clip.sourceRotationDegrees ?: 0)
