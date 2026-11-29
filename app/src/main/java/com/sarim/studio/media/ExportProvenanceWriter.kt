@@ -11,6 +11,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Serializable
 data class ExportAssetProvenance(
@@ -137,11 +139,11 @@ object ExportProvenanceWriter {
         context: Context,
         project: StudioProject,
         finalVideoUri: Uri,
-    ): Uri? {
-        if (android.os.Build.VERSION.SDK_INT < 26 || finalVideoUri.scheme != "content") return null
-        return try {
+    ): Uri? = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < 26 || finalVideoUri.scheme != "content") return@withContext null
+        try {
             val path = DocumentsContract.findDocumentPath(context.contentResolver, finalVideoUri)
-            val authority = finalVideoUri.authority ?: return null
+            val authority = finalVideoUri.authority ?: return@withContext null
             val parentId = path.path.dropLast(1).lastOrNull() ?: path.rootId
             val treeUri = DocumentsContract.buildTreeDocumentUri(authority, path.rootId)
             val planId = MessageDigest.getInstance("SHA-256")
