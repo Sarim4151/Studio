@@ -366,11 +366,13 @@ object ManualAssetAcquisitionEngine {
                         val layer = StudioLayer(name = "Image · ${asset.title.take(32)}", kind = LayerKind.IMAGE)
                         val sceneImage = SceneImage(
                             assetId = asset.id,
+                            layerId = layer.id,
                             textureRelativePath = asset.relativePath,
                             x = 0.5f,
                             y = 0.5f,
                             width = 0.86f,
                             height = 0.86f,
+                            endFrameExclusive = scene.durationFrames.coerceAtLeast(1),
                             fit = SceneImageFit.CONTAIN,
                         )
                         val track = TimelineTrack(
@@ -383,6 +385,7 @@ object ManualAssetAcquisitionEngine {
                                     durationFrames = scene.durationFrames.coerceAtLeast(1),
                                     sourceUri = assetUri,
                                     assetId = asset.id,
+                            layerId = layer.id,
                                     sourceMimeType = asset.mimeType,
                                     sourceWidth = asset.imageWidth.takeIf { it > 0 },
                                     sourceHeight = asset.imageHeight.takeIf { it > 0 },
@@ -412,6 +415,7 @@ object ManualAssetAcquisitionEngine {
                                     durationFrames = clipFrames,
                                     sourceUri = assetUri,
                                     assetId = asset.id,
+                            layerId = layer.id,
                                     sourceMimeType = asset.mimeType,
                                     sourceDurationMs = effectiveDuration,
                                     sourceWidth = asset.imageWidth.takeIf { it > 0 },
