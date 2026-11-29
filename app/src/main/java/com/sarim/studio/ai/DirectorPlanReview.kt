@@ -87,7 +87,7 @@ object DirectorPlanReview {
             if (script.researchNotes.size > 50 || script.researchNotes.any { it.length > 1000 }) add("Script research notes exceed the supported limits")
             if (script.researchSources.size > 50 || script.researchSources.any {
                 it.title.isBlank() || it.title.length > 300 || it.sourceUrl.length > 2048 ||
-                    it.snippet.length > 1000 || it.excerpt.length > 1800 ||
+                    it.snippet.length > 1000 || it.excerpt.length > 10_000 ||
                     !ResearchRepository.isTrustedSource(it)
             }) add("Script research sources contain an untrusted URL or exceed the supported limits")
             if (script.researchSources.map(ResearchSource::sourceUrl).distinct().size != script.researchSources.size) {
