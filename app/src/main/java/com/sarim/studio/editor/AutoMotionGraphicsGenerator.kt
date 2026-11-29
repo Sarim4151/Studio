@@ -369,14 +369,14 @@ object AutoMotionGraphicsGenerator {
         val visualDirection = directorVisualElements.joinToString(" ").lowercase()
         when {
             listOf("branch", "path", "alternative", "split").any(visualDirection::contains) -> {
-                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, -0.12f, palette.muted,
+                shape(GraphicElementKind.LINE, 0.62f, 0.36f, 0.13f, 0f, palette.muted,
                     delay = 0.42f, seconds = 0.7f, filled = false)
-                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, 0f, palette.muted,
+                shape(GraphicElementKind.LINE, 0.62f, 0.36f, 0.13f, 0.12f, palette.muted,
                     delay = 0.48f, seconds = 0.7f, filled = false)
-                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, 0.12f, palette.muted,
+                shape(GraphicElementKind.LINE, 0.62f, 0.36f, 0.13f, 0.24f, palette.muted,
                     delay = 0.54f, seconds = 0.7f, filled = false)
-                shape(GraphicElementKind.ELLIPSE, 0.59f, 0.48f, 0.055f, 0.055f, palette.accent)
-                listOf(0.36f, 0.485f, 0.61f).forEachIndexed { node, y ->
+                shape(GraphicElementKind.ELLIPSE, 0.59f, 0.335f, 0.055f, 0.055f, palette.accent)
+                listOf(0.335f, 0.455f, 0.575f).forEachIndexed { node, y ->
                     shape(GraphicElementKind.ELLIPSE, 0.74f, y, 0.055f, 0.055f,
                         if (node == 1) palette.accent2 else palette.accent)
                 }
