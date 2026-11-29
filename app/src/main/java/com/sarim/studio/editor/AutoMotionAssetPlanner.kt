@@ -57,7 +57,7 @@ object AutoMotionAssetPlanner {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        onAudit("Provider ${provider.providerName} image search failed: ${error.message ?: "provider error"}.")
+                        audit("Provider ${provider.providerName} image search failed: ${error.message ?: "provider error"}.")
                         emptyList()
                     }
                 }
@@ -74,7 +74,7 @@ object AutoMotionAssetPlanner {
                 !asset.downloadUrl.startsWith("https://", ignoreCase = true) -> "download URL is not HTTPS"
                 else -> "licence is unknown or does not permit reuse/adaptation"
             }
-            onAudit("Skipped online image '${asset.title}': $reason.")
+            audit("Skipped online image '${asset.title}': $reason.")
         }
         val scoredCandidates = rawCandidates.filter { asset ->
             asset.mimeType.startsWith("image/", ignoreCase = true) &&
@@ -82,7 +82,7 @@ object AutoMotionAssetPlanner {
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
         scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
-            onAudit("Skipped online image '${asset.title}': no topic or key-point title match.")
+            audit("Skipped online image '${asset.title}': no topic or key-point title match.")
         }
         val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }.take(maxAssets)
@@ -93,12 +93,12 @@ object AutoMotionAssetPlanner {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                onAudit("Skipped online image '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
+                audit("Skipped online image '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
                 null
             }
         }
         if (imported.isEmpty() && providers.isNotEmpty()) {
-            onAudit("No usable online image assets were imported; procedural visuals remain the fallback.")
+            audit("No usable online image assets were imported; procedural visuals remain the fallback.")
         }
         imported
     }
@@ -117,7 +117,7 @@ object AutoMotionAssetPlanner {
         val providers = AssetProviderCatalog.providers.filter {
             it.providerName in setOf("Pexels", "Pixabay") && it.isConfigured
         }
-        if (providers.isEmpty()) onAudit("No Pexels or Pixabay video provider is configured; procedural motion backgrounds remain the fallback.")
+        if (providers.isEmpty()) audit("No Pexels or Pixabay video provider is configured; procedural motion backgrounds remain the fallback.")
         val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
             .map(String::trim).filter(String::isNotEmpty).distinct()
         val rawCandidates = providers.flatMap { provider ->
@@ -128,7 +128,7 @@ object AutoMotionAssetPlanner {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        onAudit("Provider ${provider.providerName} footage search failed: ${error.message ?: "provider error"}.")
+                        audit("Provider ${provider.providerName} footage search failed: ${error.message ?: "provider error"}.")
                         emptyList()
                     }
                 }
@@ -142,7 +142,7 @@ object AutoMotionAssetPlanner {
                 asset.provider in setOf("Pexels", "Pixabay") &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }.forEach { asset ->
-            onAudit("Skipped online footage '${asset.title}': unsupported media format, provider or licence.")
+            audit("Skipped online footage '${asset.title}': unsupported media format, provider or licence.")
         }
         val scoredCandidates = rawCandidates.filter { asset ->
             asset.assetType.equals("Video", ignoreCase = true) &&
@@ -152,7 +152,7 @@ object AutoMotionAssetPlanner {
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
         scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
-            onAudit("Skipped online footage '${asset.title}': no topic or key-point title match.")
+            audit("Skipped online footage '${asset.title}': no topic or key-point title match.")
         }
         val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }.take(maxAssets)
@@ -162,12 +162,12 @@ object AutoMotionAssetPlanner {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                onAudit("Skipped online footage '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
+                audit("Skipped online footage '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
                 null
             }
         }
         if (imported.isEmpty() && providers.isNotEmpty()) {
-            onAudit("No usable online footage was imported; procedural motion backgrounds remain the fallback.")
+            audit("No usable online footage was imported; procedural motion backgrounds remain the fallback.")
         }
         imported
     }
