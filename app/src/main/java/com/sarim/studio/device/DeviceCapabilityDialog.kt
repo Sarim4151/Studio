@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +47,8 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
             try {
                 report = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.inspect(context) }
                 benchmark = DeviceCapabilityProfiler.loadBenchmark(context)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Throwable) {
                 error = failure.message ?: "Device capability scan failed"
             } finally {
@@ -103,6 +106,8 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
                                 try {
                                     benchmark = StudioWorkloadBenchmark.run(context)
                                     report = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.inspect(context) }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (failure: Throwable) {
                                     error = failure.message ?: "Workload benchmark failed"
                                 } finally {
