@@ -4,6 +4,7 @@ import com.sarim.studio.ai.FactCheckStatus
 import com.sarim.studio.ai.ProductionScript
 import com.sarim.studio.ai.ScriptBeat
 import com.sarim.studio.ai.ResearchClaim
+import com.sarim.studio.ai.ResearchClaimOrigin
 import com.sarim.studio.model.StudioScene
 
 /**
@@ -74,6 +75,13 @@ object AutoMotionScriptComposer {
                     narrationBeatId = matchingBeat?.sceneId?.let { sceneId ->
                         beats.firstOrNull { it.sceneId == sceneId }?.id
                     },
+                    origin = ResearchClaimOrigin.USER_KEY_POINT,
+                )
+            } + beats.map { beat ->
+                ResearchClaim(
+                    text = beat.narrationText,
+                    narrationBeatId = beat.id,
+                    origin = ResearchClaimOrigin.NARRATION_BEAT,
                 )
             },
         )
