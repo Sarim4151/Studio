@@ -46,7 +46,6 @@ class NarrationClaimExtractorTest {
         )
         assertEquals(1, NarrationClaimExtractor.extract(beat).size)
     }
-}
 
     @Test fun keepsCommonAbbreviationsAndDecimalNumbersInsideTheirSentence() {
         val beat = ScriptBeat(
@@ -62,3 +61,4 @@ class NarrationClaimExtractorTest {
             NarrationClaimExtractor.extract(beat).map(ResearchClaim::text),
         )
     }
+}
