@@ -38,7 +38,7 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
                 MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
             }
             val frame = retriever.getFrameAtTime(
-                resolved.sourcePositionMs * 1_000L,
+                resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
                 MediaMetadataRetriever.OPTION_CLOSEST,
             ) ?: error("Could not decode video frame for clip ${clip.id}")
             try {
