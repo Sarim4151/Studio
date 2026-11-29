@@ -242,7 +242,7 @@ object ResearchRepository {
         }
     }
 
-    private fun extractArticleText(xml: String): String {
+    internal fun extractArticleText(xml: String): String {
         if (xml.isBlank() || xml.length > 2_000_000) return ""
         val body = Regex("(?is)<body[^>]*>(.*?)</body>").find(xml)?.groupValues?.get(1).orEmpty()
         if (body.isBlank()) return ""
@@ -322,7 +322,7 @@ object ResearchRepository {
             check(connection.responseCode in 200..299) { "Research provider returned HTTP ${connection.responseCode}" }
             val finalUri = URI(connection.url.toString())
             require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in
-                setOf("en.wikipedia.org", "api.openalex.org")
+                setOf("en.wikipedia.org", "api.openalex.org", "www.ebi.ac.uk")
             ) { "Research provider redirected outside the trusted HTTPS endpoints" }
             val body = connection.inputStream.use { input ->
                 val output = StringBuilder()
