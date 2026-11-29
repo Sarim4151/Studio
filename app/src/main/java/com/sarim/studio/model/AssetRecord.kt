@@ -20,6 +20,9 @@ data class AssetRecord(
     val licenseUrl: String = "",
     val attribution: String = "",
     val restrictions: String = "",
+    /** Decoded from image headers without allocating a full bitmap; zero means unknown. */
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
 )
 
 @Serializable
