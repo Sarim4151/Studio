@@ -82,7 +82,7 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                 decodeHeight,
             ) ?: error("Could not decode video frame for clip ${clip.id}")
             try {
-                drawCover(canvas, frame, width, height, clip.opacity, clip.sourceRotationDegrees ?: 0)
+                drawCover(canvas, frame, width, height, resolved.opacity, clip.sourceRotationDegrees ?: 0, resolved.positionX, resolved.positionY, resolved.scaleX, resolved.scaleY, resolved.rotationDegrees)
             } finally {
                 if (!frame.isRecycled) frame.recycle()
             }
@@ -98,10 +98,15 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
         width: Int,
         height: Int,
         opacity: Float,
-        rotationDegrees: Int,
+        sourceRotationDegrees: Int,
+        positionX: Float,
+        positionY: Float,
+        scaleX: Float,
+        scaleY: Float,
+        animatedRotationDegrees: Float,
     ) {
         if (opacity <= 0f || bitmap.isRecycled) return
-        val rotation = ((rotationDegrees % 360) + 360) % 360
+        val rotation = ((sourceRotationDegrees % 360) + 360) % 360
         val quarterTurn = rotation == 90 || rotation == 270
         val drawWidth = if (quarterTurn) height else width
         val drawHeight = if (quarterTurn) width else height
@@ -122,10 +127,10 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
         )
         paint.alpha = (opacity.coerceIn(0f, 1f) * 255f).toInt()
         val save = canvas.save()
-        canvas.rotate(rotation.toFloat(), width * 0.5f, height * 0.5f)
-        canvas.drawBitmap(bitmap, source, destination.apply {
-            offset(width * 0.5f, height * 0.5f)
-        }, paint)
+        canvas.translate(width * 0.5f + positionX * width, height * 0.5f + positionY * height)
+        canvas.scale(scaleX.coerceIn(0.01f, 10f), scaleY.coerceIn(0.01f, 10f))
+        canvas.rotate(rotation.toFloat() + animatedRotationDegrees)
+        canvas.drawBitmap(bitmap, source, destination, paint)
         canvas.restoreToCount(save)
         paint.alpha = 255
     }

@@ -1,9 +1,11 @@
 package com.sarim.studio.media
 
+import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineKeyframe
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import org.junit.Assert.assertEquals
@@ -110,6 +112,49 @@ class TimelineMediaResolverTest {
 
         assertEquals(listOf("track-a:shared-clip", "track-b:shared-clip"), active.map { it.decoderKey })
         assertEquals(listOf("content://video/a", "content://video/b"), active.map { it.clip.sourceUri })
+    }
+
+
+    @Test fun samplesClipTransformAndOpacityKeyframesAtLocalFrame() {
+        val clip = TimelineClip(
+            layerId = "layer",
+            durationFrames = 40,
+            opacity = 0.8f,
+            sourceUri = "content://video/animated",
+            keyframes = listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_X, value = -0.5f),
+                TimelineKeyframe(frame = 20, property = AnimatedProperty.POSITION_X, value = 0.5f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_Y, value = 0.2f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_X, value = 1f),
+                TimelineKeyframe(frame = 20, property = AnimatedProperty.SCALE_X, value = 2f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_Y, value = 0.5f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.ROTATION_DEGREES, value = 10f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.OPACITY, value = 0.2f),
+                TimelineKeyframe(frame = 20, property = AnimatedProperty.OPACITY, value = 1f),
+            ),
+        )
+        val active = TimelineMediaResolver.activeVideoClips(sceneWith(clip), 10, 24).single()
+        assertEquals(0f, active.positionX, 0.0001f)
+        assertEquals(0.2f, active.positionY, 0.0001f)
+        assertEquals(1.5f, active.scaleX, 0.0001f)
+        assertEquals(0.5f, active.scaleY, 0.0001f)
+        assertEquals(10f, active.rotationDegrees, 0.0001f)
+        assertEquals(0.6f, active.opacity, 0.0001f)
+    }
+
+    @Test fun animatedOpacityCanRevealClipWithZeroBaseOpacity() {
+        val clip = TimelineClip(
+            layerId = "layer",
+            durationFrames = 20,
+            opacity = 0f,
+            sourceUri = "content://video/fade",
+            keyframes = listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.OPACITY, value = 0f),
+                TimelineKeyframe(frame = 10, property = AnimatedProperty.OPACITY, value = 1f),
+            ),
+        )
+        assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 0, 24).isEmpty())
+        assertEquals(1, TimelineMediaResolver.activeVideoClips(sceneWith(clip), 10, 24).size)
     }
 
     private fun sceneWith(clip: TimelineClip) = StudioScene(
