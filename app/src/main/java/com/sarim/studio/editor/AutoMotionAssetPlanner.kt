@@ -24,11 +24,14 @@ object AutoMotionAssetPlanner {
         brief: AutoMotionBrief,
         assets: List<AssetRecord>,
         maxAssets: Int = 6,
+        targetAspectRatio: Float = 16f / 9f,
     ): List<AssetRecord> {
         require(maxAssets in 1..6)
         return assets.asSequence()
             .filter { it.type == com.sarim.studio.model.AssetType.IMAGE && isAutoUsableOpenLicense(it.licenseId, it.provider) }
-            .map { asset -> asset to relevance(asset.title, brief) }
+            .map { asset -> asset to (relevance(asset.title, brief) + visualSuitabilityScore(
+                asset.imageWidth, asset.imageHeight, targetAspectRatio
+            )) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
             .take(maxAssets)
@@ -205,6 +208,30 @@ object AutoMotionAssetPlanner {
             normalized.contains("creativecommons.org/publicdomain/mark") ||
             normalized.contains("creativecommons.org/licenses/by/") ||
             normalized.contains("creativecommons.org/licenses/by-sa/")
+    }
+
+    /**
+     * Adds a small deterministic bonus for useful source resolution and a frame-compatible
+     * aspect ratio. Unknown dimensions remain neutral so older catalogue entries still rank.
+     */
+    internal fun visualSuitabilityScore(width: Int, height: Int, targetAspectRatio: Float): Int {
+        if (width !in 1..30_000 || height !in 1..30_000 ||
+            !targetAspectRatio.isFinite() || targetAspectRatio <= 0f
+        ) return 0
+        val pixels = width.toLong() * height.toLong()
+        val resolutionBonus = when {
+            pixels >= 2_000_000L -> 2
+            pixels >= 500_000L -> 1
+            else -> 0
+        }
+        val actualRatio = width.toFloat() / height.toFloat()
+        val relativeRatioDifference = kotlin.math.abs(actualRatio - targetAspectRatio) / targetAspectRatio
+        val aspectBonus = when {
+            relativeRatioDifference <= 0.15f -> 2
+            relativeRatioDifference <= 0.35f -> 1
+            else -> 0
+        }
+        return resolutionBonus + aspectBonus
     }
 
     internal fun relevance(title: String, brief: AutoMotionBrief): Int {
