@@ -68,7 +68,7 @@ object SegmentedRenderCoordinator {
         val recoveryWarnings = mutableListOf<String>()
         val previousManifest = loadManifest(checkpointFile)
         if (checkpointFile.baseFile.exists() && previousManifest == null) {
-            recoveryWarnings += "The previous render checkpoint was unreadable; a fresh render plan was created."
+            recoveryWarnings += "The previous render checkpoint was unreadable; a fresh render plan was created. Unreferenced segment files from the interrupted attempt may remain in the chosen output folder."
         }
         val reusableManifest = previousManifest?.takeIf {
             it.projectId == project.id && it.projectFingerprint == fingerprint &&
@@ -77,7 +77,7 @@ object SegmentedRenderCoordinator {
                 isReusableManifest(it, preflight.totalFrames)
         }
         if (previousManifest != null && reusableManifest == null) {
-            recoveryWarnings += "The previous checkpoint did not match this project revision or had invalid segment state; a fresh render plan was created."
+            recoveryWarnings += "The previous checkpoint did not match this project revision or had invalid segment state; a fresh render plan was created. Its old output files were not deleted because their ownership could not be safely re-established."
         }
         var manifest = reusableManifest
             ?: createManifest(project, fingerprint, preflight.totalFrames, effectiveSegmentFrames)
