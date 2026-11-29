@@ -71,7 +71,7 @@ object AdaptiveRenderPolicySelector {
             benchmark != null && benchmark.encoderFramesPerSecond != null &&
             benchmark.decoderFramesPerSecond != null && !benchmarkConstrained &&
             !benchmark.thermalStop && thermalStatus < 2
-        val conservative = deviceConstrained || benchmarkConstrained
+        val conservative = deviceConstrained || benchmarkConstrained || benchmark == null
         return AdaptiveRenderPolicy(
             tier = when { conservative -> "Conservative"; highHeadroom -> "Performance"; else -> "Balanced" },
             previewLongEdgePx = when { conservative -> 960; highHeadroom -> 1600; else -> 1280 },
