@@ -36,6 +36,8 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
     var report by remember { mutableStateOf<DeviceCapabilityReport?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(true) }
+    var benchmarking by remember { mutableStateOf(false) }
+    var benchmark by remember { mutableStateOf<WorkloadBenchmarkResult?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -43,6 +45,7 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
             error = null
             try {
                 report = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.inspect(context) }
+                benchmark = DeviceCapabilityProfiler.loadBenchmark(context)
             } catch (failure: Throwable) {
                 error = failure.message ?: "Device capability scan failed"
             } finally {
@@ -83,6 +86,31 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
                     Text("${data.renderPolicy.tier}: ${data.renderPolicy.previewLongEdgePx}px preview, ${data.renderPolicy.previewFrameRate} FPS, recommended decoder concurrency ${data.renderPolicy.maxConcurrentVideoDecoders}, ${data.renderPolicy.recommendedSegmentMinutes}-minute segments.")
                     Text(data.renderPolicy.reason, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(4.dp))
+                    Text("Studio workload benchmark", style = MaterialTheme.typography.titleSmall)
+                    benchmark?.let { result ->
+                        Text("Canvas: %.1f FPS · YUV conversion: %.1f FPS".format(result.canvasFramesPerSecond, result.yuvFramesPerSecond))
+                        Text("H.264 encoder: ${result.encoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "unavailable"} · ${result.encoderName ?: "no encoder"}")
+                        Text("Last run: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(result.completedAtEpochMs))}")
+                        if (result.thermalStop) Text("Last benchmark stopped because the device reached severe thermal status.", color = MaterialTheme.colorScheme.error)
+                    } ?: Text("No workload benchmark has been run yet.")
+                    Button(
+                        enabled = !benchmarking && !scanning,
+                        onClick = {
+                            scope.launch {
+                                benchmarking = true
+                                error = null
+                                try {
+                                    benchmark = StudioWorkloadBenchmark.run(context)
+                                    report = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.inspect(context) }
+                                } catch (failure: Throwable) {
+                                    error = failure.message ?: "Workload benchmark failed"
+                                } finally {
+                                    benchmarking = false
+                                }
+                            }
+                        },
+                    ) { Text(if (benchmarking) "Benchmarking…" else "Run workload benchmark") }
+                    Spacer(Modifier.height(4.dp))
                     Text("Supported video codecs", style = MaterialTheme.typography.titleSmall)
                     if (data.codecs.isEmpty()) Text("No matching codec capabilities were reported.")
                     data.codecs.forEach { codec ->
@@ -95,12 +123,12 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
                     }
                     Text("Codec limits are Android-reported capability ranges, not a guarantee that every size/rate combination works.", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { refresh() }, enabled = !scanning) { Text("Rescan") }
+                        OutlinedButton(onClick = { refresh() }, enabled = !scanning && !benchmarking) { Text("Rescan") }
                         Button(onClick = {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "Studio device capability report")
-                                putExtra(Intent.EXTRA_TEXT, data.toReportText())
+                                putExtra(Intent.EXTRA_TEXT, data.toReportText() + "\n\n" + (benchmark?.toReportText() ?: "No Studio workload benchmark recorded."))
                             }
                             context.startActivity(Intent.createChooser(share, "Share device report"))
                         }) { Text("Share report") }
