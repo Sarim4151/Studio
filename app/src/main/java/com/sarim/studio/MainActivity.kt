@@ -2909,6 +2909,9 @@ private fun DirectorBriefDialog(
                     .apply()
                 endpoint = "litert://local"
                 model = "local-model"
+            } catch (cancelled: CancellationException) {
+                java.io.File(context.filesDir, "director-model.litertlm.part").delete()
+                throw cancelled
             } catch (error: Exception) {
                 java.io.File(context.filesDir, "director-model.litertlm.part").delete()
                 android.widget.Toast.makeText(context, "Local model import failed: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
