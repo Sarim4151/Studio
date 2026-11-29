@@ -98,11 +98,51 @@ class AutoMotionGraphicsGeneratorTest {
         )
         val attached = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(asset))
         val placements = attached.scenes.flatMap { it.images }
-        assertTrue(placements.isNotEmpty())
+        assertEquals(1, placements.size)
         assertTrue(placements.all { it.assetId == asset.id && it.textureRelativePath == asset.relativePath })
         assertTrue(attached.scenes.any { scene -> scene.tracks.any { it.kind == com.sarim.studio.model.TimelineTrackKind.IMAGE } })
         assertEquals(generated.durationFrames, attached.durationFrames)
         assertTrue(VideoExportValidator.inspect(attached).canExport)
+    }
+
+    @Test fun sceneAwarePlacementUsesHeadlineMatchOnceAndLeavesUnrelatedAssetsOut() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(
+                topic = "Ocean currents",
+                keyPoints = listOf("Warm water carries energy", "Cold water sinks"),
+                durationSeconds = 60,
+            ),
+        )
+        val matching = AssetRecord(
+            id = "ocean-current", title = "Ocean current photograph", type = AssetType.IMAGE,
+            mimeType = "image/jpeg", relativePath = "originals/ocean-current.jpg",
+            byteSize = 1024, sha256 = "e".repeat(64), licenseId = "CC0-1.0",
+        )
+        val unrelated = matching.copy(
+            id = "pottery", title = "Ancient Roman pottery",
+            relativePath = "originals/pottery.jpg",
+        )
+        val attached = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(matching, unrelated))
+        val placements = attached.scenes.flatMap { scene -> scene.images.map { scene.title to it } }
+        assertEquals(1, placements.size)
+        assertEquals("Opening", placements.single().first)
+        assertEquals("ocean-current", placements.single().second.assetId)
+        assertTrue(placements.single().second.x in 0f..1f)
+        assertTrue(placements.single().second.y in 0f..1f)
+        assertTrue(attached.productionAuditNotes.any { it.contains("pottery") && it.contains("not placed") })
+    }
+
+    @Test fun localAssetRelevanceNormalizesCommonPluralForms() {
+        val asset = AssetRecord(
+            id = "nebula", title = "Nebula photograph", type = AssetType.IMAGE,
+            mimeType = "image/jpeg", relativePath = "originals/nebula.jpg",
+            byteSize = 128, sha256 = "f".repeat(64), licenseId = "CC0-1.0",
+        )
+        val selected = AutoMotionAssetPlanner.selectRelevantLocalAssets(
+            AutoMotionBrief("Nebulae", durationSeconds = 30), listOf(asset),
+        )
+        assertEquals(listOf("nebula"), selected.map { it.id })
     }
 
     @Test fun attachAssetsRejectsUnknownOrRestrictedLicences() {
