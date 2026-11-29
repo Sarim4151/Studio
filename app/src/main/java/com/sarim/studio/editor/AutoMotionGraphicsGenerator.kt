@@ -130,6 +130,15 @@ object AutoMotionGraphicsGenerator {
             val visualElements = directorScene?.shots.orEmpty()
                 .flatMap { it.visualElements }
                 .map(String::trim).filter(String::isNotBlank).distinct().take(2)
+            val visualSearchHints = directorScene?.let { scene ->
+                (listOf(scene.title, scene.purpose) + scene.shots.flatMap { shot ->
+                    listOf(shot.description) + shot.visualElements
+                })
+                    .map(String::trim)
+                    .filter(String::isNotBlank)
+                    .distinct()
+                    .take(20)
+            }.orEmpty()
             createScene(
                 index = index,
                 total = sceneCount,
@@ -144,7 +153,7 @@ object AutoMotionGraphicsGenerator {
                 closing = isClosing,
                 fps = fps,
                 directorVisualElements = visualElements,
-            )
+            ).copy(visualSearchHints = visualSearchHints)
         }
         val savedBrief = ProductionBrief(
             topic = brief.topic.trim(),
@@ -226,17 +235,19 @@ object AutoMotionGraphicsGenerator {
             val headline = headlineElements.joinToString(" ") { it.text }
             val headlineTerms = motionTokens(headline)
             val sectionTerms = motionTokens(scene.title)
+            val shotHintTerms = motionTokens(scene.visualSearchHints.joinToString(" "))
             val ranked = images.asSequence()
                 .filter { it.id !in alreadyPlaced }
                 .map { asset ->
                     val assetTerms = motionTokens(asset.title)
                     val headlineScore = headlineTerms.count { it in assetTerms }
                     val sectionScore = sectionTerms.count { it in assetTerms }
+                    val shotCompositionScore = shotHintTerms.count { it in assetTerms } * 3
                     val targetAspectRatio = project.width.toFloat() / project.height.coerceAtLeast(1)
                     val visualScore = AutoMotionAssetPlanner.visualSuitabilityScore(
                         asset.imageWidth, asset.imageHeight, targetAspectRatio
                     )
-                    asset to (headlineScore * 4 + sectionScore + visualScore)
+                    asset to (headlineScore * 4 + sectionScore + shotCompositionScore + visualScore)
                 }
                 .filter { it.second > 0 }
                 .sortedByDescending { it.second }
