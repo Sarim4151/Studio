@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -889,11 +890,21 @@ private fun ProjectEditor(
         Text(saveStatus, color = if (saveStatus.startsWith("Save failed")) Color(0xFFFF8A80) else Color.Gray,
             style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(16.dp))
-        Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("${current.width} × ${current.height}  •  ${current.framesPerSecond} fps", color = Color.Gray)
-        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("${current.width} × ${current.height}  ·  ${current.framesPerSecond} fps",
+                    color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            }
+            Text("EDIT", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
         Box(
-            Modifier.fillMaxWidth().weight(1f).background(Color(0xFF171720), RoundedCornerShape(16.dp)).padding(12.dp),
+            Modifier.fillMaxWidth()
+                .aspectRatio(current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
+                .heightIn(max = 340.dp)
+                .background(Color(0xFF171720), RoundedCornerShape(16.dp))
+                .padding(10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1030,11 +1041,23 @@ private fun ProjectEditor(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD6CEFF))
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { isPlaying = !isPlaying }) { Text(if (isPlaying) "Pause" else "Play") }
-            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec",
+                style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            OutlinedButton(
+                onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false },
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
+            ) { Text("−1f") }
+            Button(
+                onClick = { isPlaying = !isPlaying },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+            ) { Text(if (isPlaying) "Ⅱ" else "▶") }
+            OutlinedButton(
+                onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false },
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
+            ) { Text("+1f") }
         }
         Slider(
             value = safeFrame,
