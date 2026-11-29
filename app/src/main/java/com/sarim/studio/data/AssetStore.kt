@@ -66,11 +66,10 @@ class AssetStore(context: Context) {
                         target.relativePath, remaining.map { it.relativePath }.toSet()
                     )
                 ) {
-                    val rootPath = originals.canonicalPath + File.separator
                     val file = File(root, target.relativePath).canonicalFile
                     // Validate before mutating the catalogue. An unsafe path or failed
                     // filesystem deletion must leave the record available for recovery.
-                    if (!file.path.startsWith(rootPath)) {
+                    if (!AssetLibraryPolicy.isSafeOriginalPath(originals.canonicalPath, file.path)) {
                         return@withProjectReadLock AssetDeleteResult.CLEANUP_PENDING
                     }
                     if (file.exists() && !file.delete()) {
