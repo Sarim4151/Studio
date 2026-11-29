@@ -12,6 +12,10 @@ import android.media.MediaMuxer
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.app.ActivityManager
+import android.os.PowerManager
+import kotlinx.coroutines.delay
+import com.sarim.studio.device.DeviceCapabilityProfiler
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +122,8 @@ object Mp4VideoExporter {
         var muxerTrack = -1
         val canvas = Canvas(bitmap)
         val renderer = ProceduralGraphicRenderer(context.filesDir.resolve("assets"))
-        var videoCompositor = VideoFrameCompositor(context)
+        val devicePolicy = DeviceCapabilityProfiler.inspect(context).renderPolicy
+        var videoCompositor = VideoFrameCompositor(context, devicePolicy.maxConcurrentVideoDecoders)
         var compositorSceneId = project.scenes.first().id
         try {
             val activeEncoder = MediaCodec.createByCodecName(codecInfo.name)
@@ -177,6 +182,7 @@ object Mp4VideoExporter {
             var scene = project.scenes.first()
             for (frameIndex in startFrame until endFrameExclusive) {
                 currentCoroutineContext().ensureActive()
+                if ((frameIndex - startFrame) % fps.coerceAtLeast(1) == 0) awaitRenderHeadroom(context)
                 while (sceneIndex < project.scenes.lastIndex &&
                     frameIndex >= sceneStart + scene.durationFrames
                 ) {
@@ -184,12 +190,12 @@ object Mp4VideoExporter {
                     sceneIndex++
                     scene = project.scenes[sceneIndex]
                     videoCompositor.close()
-                    videoCompositor = VideoFrameCompositor(context)
+                    videoCompositor = VideoFrameCompositor(context, devicePolicy.maxConcurrentVideoDecoders)
                     compositorSceneId = scene.id
                 }
                 if (scene.id != compositorSceneId) {
                     videoCompositor.close()
-                    videoCompositor = VideoFrameCompositor(context)
+                    videoCompositor = VideoFrameCompositor(context, devicePolicy.maxConcurrentVideoDecoders)
                     compositorSceneId = scene.id
                 }
                 val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
@@ -270,6 +276,27 @@ object Mp4VideoExporter {
             runCatching { videoCompositor.close() }
             runCatching { bitmap.recycle() }
             runCatching { descriptor.close() }
+        }
+    }
+
+    private suspend fun awaitRenderHeadroom(context: Context) {
+        val app = context.applicationContext
+        val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        check(!memory.lowMemory && memory.availMem >= 512L * 1024L * 1024L) {
+            "Rendering paused because Android reports critically low available memory. The current segment can be retried."
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) return
+        var waitedMs = 0
+        while (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE && waitedMs < 60_000) {
+            currentCoroutineContext().ensureActive()
+            delay(5_000)
+            waitedMs += 5_000
+        }
+        check(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) {
+            "Rendering stopped because the device remained at severe thermal status. Retry after cooling."
         }
     }
 
