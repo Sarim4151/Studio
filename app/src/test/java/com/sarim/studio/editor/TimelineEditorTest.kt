@@ -146,6 +146,28 @@ class TimelineEditorTest {
         )
     }
 
+    @Test fun graphicTimelineKeyframesFollowClipEditsAndDeletion() {
+        val base = scene()
+        val clip = base.tracks.single().clips.single()
+        val graphic = com.sarim.studio.model.GraphicElement(
+            kind = com.sarim.studio.model.GraphicElementKind.RECTANGLE,
+            timelineClipId = clip.id,
+            timelineStartFrame = clip.startFrame,
+            timelineDurationFrames = clip.durationFrames,
+        )
+        val withGraphic = base.copy(graphics = listOf(graphic))
+        val keyed = TimelineEditor.setKeyframe(withGraphic, "track-1", clip.id, 24,
+            AnimatedProperty.POSITION_X, 0.35f)
+        assertEquals(1, keyed.graphics.single().keyframes.size)
+        assertEquals(0.35f, keyed.graphics.single().keyframes.single().value, 0f)
+        val moved = TimelineEditor.moveClip(keyed, "track-1", clip.id, 30)
+        assertEquals(30, moved.graphics.single().timelineStartFrame)
+        assertEquals(60, moved.graphics.single().timelineDurationFrames)
+        assertEquals(30, moved.graphics.single().keyframes.single().frame)
+        val deleted = TimelineEditor.deleteClip(moved, "track-1", clip.id)
+        assertTrue(deleted.graphics.isEmpty())
+    }
+
     @Test fun imageTimelineKeyframesReachTheRenderableSceneImage() {
         val original = imageScene()
         val clip = original.tracks.single().clips.single()

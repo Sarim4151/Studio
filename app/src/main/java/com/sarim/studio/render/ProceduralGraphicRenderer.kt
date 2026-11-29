@@ -78,7 +78,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.translate(-width * 0.5f + cameraPose.offsetX * width, -height * 0.5f + cameraPose.offsetY * height)
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
-        elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds) }
+        elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds, frame) }
         underlayAfterBackground?.invoke()
         images.forEach { drawSceneImage(canvas, it, frame) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
@@ -242,17 +242,37 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.restoreToCount(save)
     }
 
-    private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float) {
+    private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float, projectFrame: Float) {
         if (!element.visible) return
+        val linked = element.timelineClipId != null
+        val localFrame = projectFrame - element.timelineStartFrame
+        if (linked && (localFrame < 0f || localFrame >= element.timelineDurationFrames.coerceAtLeast(1))) return
         val progress = AnimationMath.progress(timeSeconds, element.startSeconds, element.durationSeconds)
         val eased = when (element.easing) {
             "easeInOut" -> AnimationMath.easeInOut(progress)
             "easeOut" -> AnimationMath.easeOut(progress)
             else -> progress
         }
-        val x = AnimationMath.lerp(element.startX, element.endX, eased)
-        val y = AnimationMath.lerp(element.startY, element.endY, eased)
-        val alpha = AnimationMath.lerp(element.startAlpha, element.endAlpha, eased).coerceIn(0f, 1f)
+        var x = AnimationMath.lerp(element.startX, element.endX, eased)
+        var y = AnimationMath.lerp(element.startY, element.endY, eased)
+        var alpha = AnimationMath.lerp(element.startAlpha, element.endAlpha, eased).coerceIn(0f, 1f)
+        val clipLocalFrame = localFrame.coerceIn(0f, Int.MAX_VALUE.toFloat()).toInt()
+        val sx = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.SCALE_X, clipLocalFrame, 1f) else 1f
+        val sy = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.SCALE_Y, clipLocalFrame, 1f) else 1f
+        val dx = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.POSITION_X, clipLocalFrame, 0f) else 0f
+        val dy = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.POSITION_Y, clipLocalFrame, 0f) else 0f
+        val rotation = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.ROTATION_DEGREES, clipLocalFrame, 0f) else 0f
+        val opacity = if (linked) TimelineSampler.valueAt(element.keyframes, AnimatedProperty.OPACITY, clipLocalFrame, 1f) else 1f
+        x += dx
+        y += dy
+        alpha = (alpha * opacity).coerceIn(0f, 1f)
+        val save = canvas.save()
+        val centerX = x + element.width * 0.5f
+        val centerY = y + element.height * 0.5f
+        canvas.translate(centerX, centerY)
+        canvas.rotate(rotation)
+        canvas.scale(sx, sy)
+        canvas.translate(-centerX, -centerY)
         paint.color = element.colorArgb
         paint.alpha = (alpha * 255f).toInt()
         paint.strokeWidth = element.strokeWidth.coerceAtLeast(0.001f)
@@ -264,6 +284,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             GraphicElementKind.LINE -> canvas.drawLine(x, y, x + element.width, y + element.height, paint)
             GraphicElementKind.TEXT -> { paint.style = Paint.Style.FILL; paint.textSize = element.textSize.coerceAtLeast(0.01f); canvas.drawText(element.text, x, y + paint.textSize, paint) }
         }
+        canvas.restoreToCount(save)
     }
 
     private fun drawParticles(canvas: Canvas, emitter: ParticleEmitter, timeSeconds: Float) {

@@ -129,6 +129,7 @@ object TimelineEditor {
                 tracks[trackIndex] = track.copy(clips = track.clips.filterNot { it.id == clipId })
             },
             images = scene.images.filterNot { it.timelineClipId == clipId },
+            graphics = scene.graphics.filterNot { it.timelineClipId == clipId },
         )
     }
 
@@ -277,6 +278,14 @@ object TimelineEditor {
         require(track.clips.any { it.id == clipId }) { "Clip not found" }
         val updatedClip = update(track.clips.first { it.id == clipId })
         val updatedTrack = track.copy(clips = track.clips.map { if (it.id == clipId) updatedClip else it })
+        val updatedGraphics = scene.graphics.map { graphic ->
+            if (graphic.timelineClipId != clipId) graphic else graphic.copy(
+                timelineStartFrame = updatedClip.startFrame.coerceAtLeast(0),
+                timelineDurationFrames = updatedClip.durationFrames.coerceAtLeast(1),
+                visible = updatedClip.visible,
+                keyframes = updatedClip.keyframes,
+            )
+        }
         val updatedImages = scene.images.map { image ->
             if (image.timelineClipId != clipId) image else {
                 val safeStart = updatedClip.startFrame.coerceIn(0, Int.MAX_VALUE - 1)
@@ -293,6 +302,7 @@ object TimelineEditor {
         return scene.copy(
             tracks = scene.tracks.toMutableList().also { it[trackIndex] = updatedTrack },
             images = updatedImages,
+            graphics = updatedGraphics,
         )
     }
 }

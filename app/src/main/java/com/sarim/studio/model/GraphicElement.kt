@@ -27,6 +27,11 @@ data class GraphicElement(
     val filled: Boolean = true,
     val visible: Boolean = true,
     val easing: String = "linear",
+    /** Owning timeline clip; null preserves legacy time-based animation. */
+    val timelineClipId: String? = null,
+    val timelineStartFrame: Int = 0,
+    val timelineDurationFrames: Int = 0,
+    val keyframes: List<TimelineKeyframe> = emptyList(),
 )
 
 @Serializable
