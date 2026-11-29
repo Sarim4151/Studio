@@ -228,7 +228,7 @@ object AutoMotionGraphicsGenerator {
 
     private fun isSafeAssetRelativePath(path: String): Boolean {
         if (path.isBlank() || path.length > 512 || path.startsWith('/') ||
-            path.startsWith('\\\\') || path.contains('\\u0000') || path.contains('\\\\')
+            path.startsWith(92.toChar()) || path.contains(92.toChar()) || path.any { it.code == 0 }
         ) return false
         val segments = path.split('/')
         return segments.all { it.isNotBlank() && it != "." && it != ".." } &&
