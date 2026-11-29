@@ -92,4 +92,24 @@ class AdaptiveRenderPolicySelectorTest {
         assertEquals("Conservative", policy.tier)
     }
 
+    @Test fun slowDecoderBenchmarkPreventsPerformanceTier() {
+        val benchmark = WorkloadBenchmarkResult(
+            canvasFramesPerSecond = 45.0,
+            yuvFramesPerSecond = 32.0,
+            encoderFramesPerSecond = 38.0,
+            decoderFramesPerSecond = 10.0,
+            encoderName = "test.hardware.encoder",
+            encodedFrames = 90,
+            elapsedMs = 2_000,
+            thermalStop = false,
+        )
+        val policy = AdaptiveRenderPolicySelector.select(
+            availableRamBytes = 3L * 1024L * 1024L * 1024L,
+            lowMemory = false,
+            thermalStatus = 0,
+            benchmark = benchmark,
+        )
+        assertEquals("Conservative", policy.tier)
+    }
+
 }
