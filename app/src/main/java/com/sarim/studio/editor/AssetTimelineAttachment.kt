@@ -44,7 +44,9 @@ object AssetTimelineAttachment {
         val clip = TimelineClip(
             layerId = layer.id,
             durationFrames = duration,
-            sourceUri = sourceUri,
+            // Images are rendered from their provenance-linked SceneImage path; a source URI
+            // would classify this as an unsupported external-media clip in export preflight.
+            sourceUri = if (asset.type == AssetType.IMAGE || asset.type == AssetType.TEXTURE) null else sourceUri,
             sourceMimeType = asset.mimeType.takeIf { it.isNotBlank() }
                 ?: when (asset.type) {
                     AssetType.VIDEO -> "video/mp4"
