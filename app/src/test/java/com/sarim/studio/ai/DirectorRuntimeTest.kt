@@ -98,6 +98,58 @@ class DirectorRuntimeTest {
         assertEquals(1, tool.executions)
     }
 
+
+    @Test
+    fun trackedExecutionRecordsSuccessAndReturnsUpdatedProject() = runBlocking {
+        val tool = TestTool()
+        val registry = DirectorToolRegistry(listOf(tool))
+        val project = StudioProject(title = "Original")
+        val action = DirectorAction(id = "tracked", type = DirectorActionType.CREATE_SCENE,
+            parametersJson = "{}", rationale = "Test", status = DirectorActionStatus.APPROVED)
+        val plan = DirectorPlan(brief = ProductionBrief("Test"), actions = listOf(action))
+        val result = registry.executeTracked(plan, "tracked", project)
+        assertEquals(DirectorActionStatus.SUCCEEDED, result.plan.actions.single().status)
+        assertEquals("Executed", result.project.title)
+        assertEquals(null, result.plan.actions.single().errorMessage)
+    }
+
+    @Test
+    fun trackedExecutionRecordsValidationFailureAndPreservesProject() = runBlocking {
+        val tool = TestTool()
+        val registry = DirectorToolRegistry(listOf(tool))
+        val project = StudioProject(title = "Original")
+        val action = DirectorAction(id = "tracked", type = DirectorActionType.CREATE_SCENE,
+            parametersJson = "invalid", rationale = "Test", status = DirectorActionStatus.APPROVED)
+        val plan = DirectorPlan(brief = ProductionBrief("Test"), actions = listOf(action))
+        val result = registry.executeTracked(plan, "tracked", project)
+        assertEquals(DirectorActionStatus.FAILED, result.plan.actions.single().status)
+        assertEquals("Invalid test payload", result.plan.actions.single().errorMessage)
+        assertEquals("Original", result.project.title)
+        assertFalse(result.validation.accepted)
+        assertEquals(0, tool.executions)
+    }
+
+    @Test
+    fun trackedExecutionCapturesToolExceptionAndPreservesProject() = runBlocking {
+        val failing = object : DirectorTool {
+            override val type = DirectorActionType.CREATE_SCENE
+            override suspend fun validate(action: DirectorAction, project: StudioProject) = ToolValidation(true)
+            override suspend fun execute(action: DirectorAction, project: StudioProject): StudioProject {
+                error("simulated failure")
+            }
+        }
+        val registry = DirectorToolRegistry(listOf(failing))
+        val project = StudioProject(title = "Original")
+        val action = DirectorAction(id = "tracked", type = DirectorActionType.CREATE_SCENE,
+            parametersJson = "{}", rationale = "Test", status = DirectorActionStatus.APPROVED)
+        val plan = DirectorPlan(brief = ProductionBrief("Test"), actions = listOf(action))
+        val result = registry.executeTracked(plan, "tracked", project)
+        assertEquals(DirectorActionStatus.FAILED, result.plan.actions.single().status)
+        assertEquals("simulated failure", result.plan.actions.single().errorMessage)
+        assertEquals("Original", result.project.title)
+        assertFalse(result.validation.accepted)
+    }
+
     @Test
     fun registryRejectsUnregisteredAction() = runBlocking {
         val registry = DirectorToolRegistry(emptyList())
