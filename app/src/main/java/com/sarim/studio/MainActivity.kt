@@ -1915,14 +1915,22 @@ private fun ProjectEditor(
                                 )
                                 Text(beat.narrationText)
                                 val relatedSources = script?.researchSources.orEmpty()
-                                    .filter { it.sourceUrl in beat.sourceUrls }
+                                    .filter {
+                                        it.sourceUrl in beat.sourceUrls &&
+                                            com.sarim.studio.ai.ResearchRepository.isTrustedSource(it)
+                                    }
                                 relatedSources.forEach { source ->
                                     TextButton(
+                                        enabled = com.sarim.studio.ai.ResearchRepository.isTrustedSource(source),
                                         onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
-                                            }.onFailure {
-                                                Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
+                                            if (!com.sarim.studio.ai.ResearchRepository.isTrustedSource(source)) {
+                                                Toast.makeText(context, "Untrusted research URL blocked", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
+                                                }.onFailure {
+                                                    Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                         },
                                     ) {
