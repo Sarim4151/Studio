@@ -32,7 +32,7 @@ object ExportProvenanceWriter {
 
     suspend fun write(
         context: Context, project: StudioProject, directoryTreeUri: Uri,
-        finalVideoUri: Uri, planId: String,
+        finalVideoUri: Uri, planId: String, additionalWarnings: List<String> = emptyList(),
     ): Uri {
         val allAssets = AssetStore(context).list()
         val referencedIds = project.scenes.flatMap { scene ->
@@ -61,6 +61,7 @@ object ExportProvenanceWriter {
             add("This report records provenance for every timeline or scene asset that retains a catalogue asset ID. Procedural graphics and generated motion have no external asset licence.")
             if (untrackedMediaCount > 0) add("$untrackedMediaCount imported media clip(s) have no catalogue asset ID and could not be attributed automatically.")
             addAll(project.productionAuditNotes)
+            addAll(additionalWarnings)
             if (missingIds.isNotEmpty()) add("Some referenced asset IDs were not found in the local asset catalogue.")
             if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
                 add("At least one used asset has unknown licence metadata; verify its reuse rights before publication.")
