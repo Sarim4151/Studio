@@ -51,7 +51,7 @@ class DirectorRuntimeTest {
     }
 
     @Test
-    fun orchestratorRejectsOversizedModelActionPayload() = runBlocking {
+    fun orchestratorRejectsOversizedModelActionPayload(): Unit = runBlocking {
         val provider = object : DirectorModelProvider {
             override val providerName = "test"
             override suspend fun createPlan(brief: ProductionBrief) = DirectorPlan(
