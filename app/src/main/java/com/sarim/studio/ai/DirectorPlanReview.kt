@@ -13,7 +13,11 @@ object DirectorPlanReview {
         locator: String = "",
     ): ProductionScript {
         require(sourceUrl.startsWith("https://", ignoreCase = true)) { "Citation URLs must use HTTPS" }
-        require(script.researchSources.any { it.sourceUrl == sourceUrl }) { "Citation source is not in this project's research library" }
+        val source = script.researchSources.firstOrNull { it.sourceUrl == sourceUrl }
+            ?: throw IllegalArgumentException("Citation source is not in this project's research library")
+        require(ResearchRepository.isTrustedSource(source)) {
+            "Citation source must use a recognized HTTPS research provider"
+        }
         require(script.claims.any { it.id == claimId }) { "Claim not found" }
         val claims = script.claims.map { claim ->
             if (claim.id != claimId) claim else claim.copy(
