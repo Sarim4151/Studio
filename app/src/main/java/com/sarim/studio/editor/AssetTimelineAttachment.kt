@@ -68,6 +68,7 @@ object AssetTimelineAttachment {
                 textureRelativePath = asset.relativePath,
                 x = 0.05f, y = 0.05f, width = 0.9f, height = 0.9f,
                 endFrameExclusive = scene.durationFrames,
+                timelineClipId = clip.id,
             ))
         }
         updatedScene = updatedScene.copy(durationFrames = max(scene.durationFrames, duration))

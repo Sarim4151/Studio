@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.util.LruCache
 import java.io.File
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.AnimatedProperty
+import com.sarim.studio.render.TimelineSampler
 import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
@@ -183,15 +185,23 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
 
     /** Image layers sit above the scene background and below vector/text overlays. */
     private fun drawSceneImage(canvas: Canvas, image: SceneImage, frame: Float) {
-        if (!image.visible || frame < image.startFrame || frame >= image.endFrameExclusive || image.opacity <= 0f) return
+        if (!image.visible || frame < image.startFrame || frame >= image.endFrameExclusive) return
         val bitmap = loadTexture(image.textureRelativePath) ?: return
         val progress = ((frame - image.startFrame) / (image.endFrameExclusive - image.startFrame).toFloat()).coerceIn(0f, 1f)
         val eased = AnimationMath.easeOut(progress)
+        val localFrame = (frame - image.startFrame).toInt().coerceAtLeast(0)
         val x = AnimationMath.lerp(image.startX, image.endX, eased)
         val y = AnimationMath.lerp(image.startY, image.endY, eased)
         val scale = AnimationMath.lerp(image.startScale, image.endScale, eased)
-        val targetWidth = image.width * scale
-        val targetHeight = image.height * scale
+        val scaleX = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.SCALE_X, localFrame, 1f).coerceIn(0.01f, 10f)
+        val scaleY = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.SCALE_Y, localFrame, 1f).coerceIn(0.01f, 10f)
+        val targetWidth = image.width * scale * scaleX
+        val targetHeight = image.height * scale * scaleY
+        val centerX = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.POSITION_X, localFrame, x + targetWidth * 0.5f)
+        val centerY = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.POSITION_Y, localFrame, y + targetHeight * 0.5f)
+        val rotationDegrees = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.ROTATION_DEGREES, localFrame, image.rotationDegrees)
+        val opacity = TimelineSampler.valueAt(image.keyframes, AnimatedProperty.OPACITY, localFrame, image.opacity).coerceIn(0f, 1f)
+        if (opacity <= 0f) return
         val targetAspect = targetWidth / targetHeight
         val bitmapAspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
         val destination = RectF(-targetWidth * 0.5f, -targetHeight * 0.5f,
@@ -221,10 +231,10 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             }
         }
         val save = canvas.save()
-        canvas.translate(x + targetWidth * 0.5f, y + targetHeight * 0.5f)
-        canvas.rotate(image.rotationDegrees)
+        canvas.translate(centerX, centerY)
+        canvas.rotate(rotationDegrees)
         paint.color = android.graphics.Color.WHITE
-        paint.alpha = (image.opacity * 255f).toInt().coerceIn(0, 255)
+        paint.alpha = (opacity * 255f).toInt().coerceIn(0, 255)
         paint.style = Paint.Style.FILL
         paint.isFilterBitmap = true
         canvas.drawBitmap(bitmap, source, destination, paint)

@@ -70,7 +70,31 @@ object TimelineEditor {
             it.add(clipIndex, right)
             it.add(clipIndex, left)
         }
-        return scene.copy(tracks = scene.tracks.toMutableList().also { it[trackIndex] = track.copy(clips = clips) })
+        val splitImages = scene.images.flatMap { image ->
+            if (image.timelineClipId != clipId) listOf(image) else {
+                val leftEnd = (left.startFrame.toLong() + left.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val rightEnd = (right.startFrame.toLong() + right.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                listOf(
+                    image.copy(
+                        endFrameExclusive = leftEnd,
+                        visible = left.visible,
+                        keyframes = left.keyframes,
+                    ),
+                    image.copy(
+                        id = java.util.UUID.randomUUID().toString(),
+                        timelineClipId = right.id,
+                        startFrame = right.startFrame,
+                        endFrameExclusive = rightEnd,
+                        visible = right.visible,
+                        keyframes = right.keyframes,
+                    ),
+                )
+            }
+        }
+        return scene.copy(
+            tracks = scene.tracks.toMutableList().also { it[trackIndex] = track.copy(clips = clips) },
+            images = splitImages,
+        )
     }
 
     /** Removes a clip without deleting its layer, which may still be referenced by other scene content. */
@@ -80,9 +104,12 @@ object TimelineEditor {
         val track = scene.tracks[trackIndex]
         require(!track.locked) { "Track is locked" }
         require(track.clips.any { it.id == clipId }) { "Clip not found" }
-        return scene.copy(tracks = scene.tracks.toMutableList().also { tracks ->
-            tracks[trackIndex] = track.copy(clips = track.clips.filterNot { it.id == clipId })
-        })
+        return scene.copy(
+            tracks = scene.tracks.toMutableList().also { tracks ->
+                tracks[trackIndex] = track.copy(clips = track.clips.filterNot { it.id == clipId })
+            },
+            images = scene.images.filterNot { it.timelineClipId == clipId },
+        )
     }
 
     fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
@@ -163,7 +190,23 @@ object TimelineEditor {
         val track = scene.tracks[trackIndex]
         require(!track.locked) { "Track is locked" }
         require(track.clips.any { it.id == clipId }) { "Clip not found" }
-        val updatedTrack = track.copy(clips = track.clips.map { if (it.id == clipId) update(it) else it })
-        return scene.copy(tracks = scene.tracks.toMutableList().also { it[trackIndex] = updatedTrack })
+        val updatedClip = update(track.clips.first { it.id == clipId })
+        val updatedTrack = track.copy(clips = track.clips.map { if (it.id == clipId) updatedClip else it })
+        val updatedImages = scene.images.map { image ->
+            if (image.timelineClipId != clipId) image else {
+                val endFrame = (updatedClip.startFrame.toLong() + updatedClip.durationFrames.toLong())
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                image.copy(
+                    startFrame = updatedClip.startFrame,
+                    endFrameExclusive = endFrame.coerceAtLeast(updatedClip.startFrame + 1),
+                    visible = updatedClip.visible,
+                    keyframes = updatedClip.keyframes,
+                )
+            }
+        }
+        return scene.copy(
+            tracks = scene.tracks.toMutableList().also { it[trackIndex] = updatedTrack },
+            images = updatedImages,
+        )
     }
 }

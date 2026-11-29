@@ -6,8 +6,13 @@ import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
+import com.sarim.studio.model.SceneImage
+import com.sarim.studio.model.TimelineKeyframe
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimelineEditorTest {
@@ -68,6 +73,61 @@ class TimelineEditorTest {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineEditor.deleteClip(locked, "track-1", clip.id)
         }
+    }
+
+    private fun imageScene(): StudioScene {
+        val base = scene()
+        val clip = base.tracks.single().clips.single()
+        return base.copy(
+            layers = listOf(StudioLayer(id = "layer-1", name = "Image", kind = LayerKind.IMAGE)),
+            images = listOf(SceneImage(
+                assetId = "asset-1", layerId = "layer-1", textureRelativePath = "assets/image.webp",
+                x = 0.1f, y = 0.1f, width = 0.8f, height = 0.8f,
+                startFrame = clip.startFrame, endFrameExclusive = clip.startFrame + clip.durationFrames,
+                timelineClipId = clip.id,
+            )),
+        )
+    }
+
+    @Test fun imageTimelineKeyframesReachTheRenderableSceneImage() {
+        val original = imageScene()
+        val clip = original.tracks.single().clips.single()
+        val updated = TimelineEditor.setKeyframe(
+            original, "track-1", clip.id, 24, AnimatedProperty.POSITION_X, 0.65f,
+        )
+        assertEquals(1, updated.images.single().keyframes.size)
+        assertEquals(24, updated.images.single().keyframes.single().frame)
+        assertEquals(0.65f, updated.images.single().keyframes.single().value, 0f)
+        assertEquals(0, original.images.single().keyframes.size)
+    }
+
+    @Test fun movingAndTrimmingImageClipUpdatesItsRenderRange() {
+        val original = imageScene()
+        val clip = original.tracks.single().clips.single()
+        val moved = TimelineEditor.moveClip(original, "track-1", clip.id, 20)
+        val trimmed = TimelineEditor.trimClip(moved, "track-1", clip.id, 30)
+        assertEquals(20, trimmed.images.single().startFrame)
+        assertEquals(50, trimmed.images.single().endFrameExclusive)
+    }
+
+    @Test fun splittingImageClipCreatesTwoLinkedRenderableSegments() {
+        val original = imageScene()
+        val clip = original.tracks.single().clips.single()
+        val keyed = TimelineEditor.setKeyframe(original, "track-1", clip.id, 45, AnimatedProperty.OPACITY, 0.4f)
+        val split = TimelineEditor.splitClip(keyed, "track-1", clip.id, 30)
+        assertEquals(2, split.images.size)
+        assertEquals(40, split.images[0].endFrameExclusive)
+        assertEquals(40, split.images[1].startFrame)
+        assertEquals(70, split.images[1].endFrameExclusive)
+        assertEquals(15, split.images[1].keyframes.single().frame)
+        assertEquals(2, split.images.map { it.timelineClipId }.distinct().size)
+    }
+
+    @Test fun deletingImageClipAlsoRemovesItsRenderableImage() {
+        val original = imageScene()
+        val clip = original.tracks.single().clips.single()
+        val deleted = TimelineEditor.deleteClip(original, "track-1", clip.id)
+        assertTrue(deleted.images.isEmpty())
     }
 
     @Test fun settingKeyframeReplacesSamePropertyAtFrame() {

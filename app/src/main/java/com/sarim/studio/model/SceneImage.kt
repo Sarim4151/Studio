@@ -29,6 +29,10 @@ data class SceneImage(
     val rotationDegrees: Float = 0f,
     val fit: SceneImageFit = SceneImageFit.CONTAIN,
     val visible: Boolean = true,
+    /** Timeline clip that owns this renderable image, when attached through the editor. */
+    val timelineClipId: String? = null,
+    /** Clip-local animation shared with the owning timeline clip. */
+    val keyframes: List<TimelineKeyframe> = emptyList(),
 ) {
     init {
         require(id.isNotBlank() && assetId.isNotBlank() && layerId.isNotBlank() && textureRelativePath.isNotBlank())
