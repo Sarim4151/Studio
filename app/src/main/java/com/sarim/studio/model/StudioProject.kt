@@ -36,6 +36,8 @@ data class StudioScene(
     val camera: SceneCamera = SceneCamera(),
     val effects: List<SceneEffect> = emptyList(),
     val images: List<SceneImage> = emptyList(),
+    /** Shot-level director descriptions and visual cues used for asset matching; empty for legacy scenes. */
+    val visualSearchHints: List<String> = emptyList(),
 )
 
 @Serializable
