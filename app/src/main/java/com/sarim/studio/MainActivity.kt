@@ -146,6 +146,7 @@ import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.plugins.PluginBrowserDialog
+import com.sarim.studio.device.DeviceCapabilityDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -181,6 +182,7 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
     var selected by remember { mutableStateOf<StudioProject?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
+    var showDeviceProfile by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         projects = projectStore.listProjects()
@@ -200,6 +202,10 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
                 Spacer(Modifier.height(24.dp))
                 Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("＋  New project")
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { showDeviceProfile = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Device & rendering profile")
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("RECENT PROJECTS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelMedium)
@@ -235,6 +241,10 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
                 },
             )
         }
+    }
+
+    if (showDeviceProfile) {
+        DeviceCapabilityDialog(onDismiss = { showDeviceProfile = false })
     }
 
     if (showCreate) {
