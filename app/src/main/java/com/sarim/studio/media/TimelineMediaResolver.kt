@@ -55,7 +55,7 @@ object TimelineMediaResolver {
                     val sampledOpacity = TimelineSampler.valueAt(
                         clip.keyframes, AnimatedProperty.OPACITY, localFrame, clip.opacity, clip.keyframeFrameOffset,
                     )
-                    val opacity = sampledOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+                    val opacity = sampledOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: clip.opacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
                     if (opacity <= 0f) return@mapNotNull null
                     fun finiteSample(property: AnimatedProperty, default: Float): Float =
                         TimelineSampler.valueAt(clip.keyframes, property, localFrame, default, clip.keyframeFrameOffset)
