@@ -50,9 +50,14 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                     val oldestKey = retrievers.keys.firstOrNull() ?: break
                     retrievers.remove(oldestKey)?.let { old -> runCatching { old.release() } }
                 }
-                MediaMetadataRetriever().also { created ->
+                val created = MediaMetadataRetriever()
+                try {
                     created.setDataSource(appContext, uri)
                     retrievers[resolved.decoderKey] = created
+                    created
+                } catch (failure: Throwable) {
+                    runCatching { created.release() }
+                    throw failure
                 }
             }
             val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
