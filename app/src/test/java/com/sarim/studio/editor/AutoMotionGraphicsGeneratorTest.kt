@@ -290,6 +290,7 @@ class AutoMotionGraphicsGeneratorTest {
                     sourceUrl = "https://en.wikipedia.org/?curid=123&token=secret",
                     provider = "Wikipedia",
                 ),
+                ),
                 warnings = emptyList(),
             )
         }
