@@ -374,7 +374,12 @@ private fun ProjectEditor(
                     val result = Mp4VideoExporter.export(context, exportProject, uri) { completed, total ->
                         exportProgress = completed.toFloat() / total.coerceAtLeast(1)
                     }
-                    Toast.makeText(context, "MP4 exported · ${result.width}×${result.height} · ${result.framesPerSecond} fps", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        "MP4 exported · ${result.width}×${result.height} · ${result.framesPerSecond} fps" +
+                            if (result.provenanceUri != null) " · provenance report saved" else " · provenance sidecar unavailable for this document provider",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 } catch (cancelled: CancellationException) {
                     Toast.makeText(context, "Export cancelled", Toast.LENGTH_SHORT).show()
                     throw cancelled
@@ -406,7 +411,7 @@ private fun ProjectEditor(
                     }
                     Toast.makeText(
                         context,
-                        "Segmented MP4 complete · ${result.segmentCount} sections · ${result.framesPerSecond} fps",
+                        "Segmented MP4 complete · ${result.segmentCount} sections · ${result.framesPerSecond} fps · provenance report saved",
                         Toast.LENGTH_LONG,
                     ).show()
                 } catch (cancelled: CancellationException) {
