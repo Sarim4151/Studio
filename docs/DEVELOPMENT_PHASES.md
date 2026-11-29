@@ -52,7 +52,8 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 
 ## Phase 7 — Integration, polish and verification
 - [ ] End-to-end production workflow, UI polish and failure states.
-- [ ] Device profiling and compatibility.
+- [x] Add runtime device inventory for CPU/ABI, RAM/heap, free storage, display modes, OpenGL ES, thermal status/headroom, battery temperature and Android-reported hardware/software video codec capabilities; expose a shareable device report and conservative/balanced starting render policy.
+- [ ] Benchmark Studio's own preview/compositor/encoder throughput and use measured results to calibrate adaptive settings; current policy is a safe heuristic, not a device-certified profile.
 - [ ] Build/test verification and release readiness.
 
 ## Known base limitations (do not present as complete)
