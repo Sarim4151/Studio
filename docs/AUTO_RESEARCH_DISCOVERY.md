@@ -1,19 +1,25 @@
 # Automatic research discovery
 
-Automatic motion-graphics generation now performs optional keyless source discovery for the topic and up to two supplied key points.
+Automatic production can optionally discover source leads using keyless Wikipedia and OpenAlex endpoints.
 
 ## Providers
 
-- Wikimedia Wikipedia Search API: encyclopedic background and page snippets.
+- Wikimedia Wikipedia Search API: encyclopedic page titles and search snippets.
 - OpenAlex Works API: scholarly work titles, DOI links, publication years and available author names.
 
-Requests use HTTPS, bounded response sizes, connection/read timeouts and no API key. Provider failures are isolated so offline or unavailable research services do not prevent project generation.
+Requests use HTTPS, bounded response sizes, connection/read timeouts and no API key. Provider failures are isolated so generation can continue offline. Results are deduplicated and limited to a small set.
 
 ## How results are used
 
-- Up to 12 deduplicated source leads are stored in the project's production script.
-- The narration review displays provider, title, snippet and a link to the source.
-- Finding source leads changes the script status to IN_PROGRESS, not REVIEWED.
-- The user must compare every factual claim with the original source and revise the narration before publication.
+- Up to 12 source leads are stored in the project's production script.
+- Beat-level links use normalized, stop-word-filtered title/snippet overlap. They are relevance hints only and never establish that a source supports a claim.
+- User-supplied key points are stored as individual `ResearchClaim` records. A reviewer explicitly attaches a source lead to a claim, opens the original page, inspects it, and marks the claim supported, contradicted or insufficient.
+- A claim cannot be marked supported without at least one explicit citation. Overall status becomes REVIEWED only when every tracked claim is supported and cited; contradicted claims set NEEDS_REVISION.
+- Source lead links and explicit claim citations are separate fields and are never automatically conflated.
 
-This is research discovery, not automated fact verification. Wikipedia snippets and scholarly search metadata are leads; the app does not infer that a source supports a claim merely because its title matched the search.
+## Important limitations
+
+- Full source-page content is not ingested or archived yet; source records currently hold provider metadata and search snippets.
+- Claim citations currently point to a source URL. Exact page/section/table locators are supported by the data model but not yet editable in the UI.
+- Only key points explicitly supplied by the user are tracked as claims. Additional factual assertions in model-generated narration must still be reviewed separately.
+- No claim is automatically fact-checked. A human must compare the claim with the original source and make the review decision.
