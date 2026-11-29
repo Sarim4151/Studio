@@ -37,6 +37,36 @@ class ProductionClaimComposerTest {
         assertTrue(claims.all { it.citations.isEmpty() })
     }
 
+    @Test fun preservesModelExtractedCompoundAssertionsAsUnverifiedCandidates() {
+        val beat = ScriptBeat(
+            id = "beat-1",
+            narrationText = "The Moon raises ocean tides and tidal friction slows Earth's rotation.",
+            estimatedStartSeconds = 0f,
+            estimatedDurationSeconds = 8f,
+        )
+        val modelClaims = listOf(
+            ResearchClaim(
+                text = "The Moon raises ocean tides.",
+                narrationBeatId = "beat-1",
+                reviewStatus = ClaimReviewStatus.SUPPORTED,
+                citations = listOf(ClaimCitation("https://example.org")),
+            ),
+            ResearchClaim(
+                text = "Tidal friction slows Earth's rotation.",
+                narrationBeatId = "beat-1",
+            ),
+        )
+        val claims = ProductionClaimComposer.compose(
+            generatedClaims = emptyList(),
+            narration = listOf(beat),
+            modelExtractedClaims = modelClaims,
+        )
+        assertEquals(2, claims.size)
+        assertTrue(claims.all { it.origin == ResearchClaimOrigin.NARRATION_BEAT })
+        assertTrue(claims.all { it.reviewStatus == ClaimReviewStatus.NOT_REVIEWED })
+        assertTrue(claims.all { it.citations.isEmpty() })
+    }
+
     @Test fun enforcesOverallClaimLimitWithoutDroppingUserKeyPointsFirst() {
         val userClaims = List(24) { index ->
             ResearchClaim(text = "User point $index", origin = ResearchClaimOrigin.USER_KEY_POINT)
