@@ -38,6 +38,21 @@ class NarrationClaimExtractorTest {
         )
     }
 
+    @Test fun splitsSemicolonSeparatedFactualClauses() {
+        val beat = ScriptBeat(
+            narrationText = "The Moon affects tides; ocean currents redistribute heat across the planet.",
+            estimatedStartSeconds = 0f,
+            estimatedDurationSeconds = 8f,
+        )
+        assertEquals(
+            listOf(
+                "The Moon affects tides;",
+                "ocean currents redistribute heat across the planet.",
+            ),
+            NarrationClaimExtractor.extract(beat).map(ResearchClaim::text),
+        )
+    }
+
     @Test fun retainsSingleSentenceWithoutTerminalPunctuation() {
         val beat = ScriptBeat(
             narrationText = "Electrons occupy quantized energy levels",
