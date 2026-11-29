@@ -57,6 +57,32 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun rejectsNarrationBeyondDurationAndDanglingStoryboardBeatReferences() {
+        val plan = samplePlan().copy(
+            script = ProductionScript(
+                title = "Test",
+                logline = "Draft",
+                narration = listOf(ScriptBeat(
+                    id = "beat-1",
+                    narrationText = "A short narration",
+                    estimatedStartSeconds = 8f,
+                    estimatedDurationSeconds = 5f,
+                )),
+                estimatedDurationSeconds = 10,
+            ),
+            storyboard = listOf(StoryboardScene(
+                id = "scene-1",
+                title = "Opening",
+                purpose = "Introduce the topic",
+                narrationBeatIds = listOf("missing-beat"),
+            )),
+        )
+        val errors = DirectorPlanReview.validate(plan)
+        assertTrue(errors.any { it.contains("extends beyond") })
+        assertTrue(errors.any { it.contains("missing narration beat") })
+    }
+
+    @Test
     fun claimCannotBeMarkedSupportedWithoutAnExplicitCitation() {
         val script = ProductionScript(
             title = "Stars",
