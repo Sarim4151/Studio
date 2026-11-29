@@ -30,7 +30,8 @@ class AssetStore(context: Context) {
     private val indexFile = File(root, "assets.json")
     private val projectsDirectory = File(context.filesDir, "projects").apply { mkdirs() }
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
-    private val mutex = Mutex()
+    // AssetStore instances share one catalogue; per-instance locks can lose concurrent index updates.
+    private val mutex: Mutex = processMutex
 
     suspend fun list(): List<AssetRecord> = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -440,6 +441,8 @@ class AssetStore(context: Context) {
     }
 
     companion object {
+        // All instances share the same filesDir catalogue, so all index mutations must serialize.
+        private val processMutex = Mutex()
         // Shared across AssetStore instances in this app process; process death clears abandoned entries.
         private val activeTemporaryPaths = ConcurrentHashMap.newKeySet<String>()
     }
