@@ -2459,7 +2459,7 @@ private fun ProjectEditor(
                                     )
                                 ).take(224),
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
-                            researchNotes = modelScript.researchNotes + listOfNotNull(
+                            researchNotes = rawModelScript.researchNotes + listOfNotNull(
                                 "Research results are source leads only. Each factual claim requires human review against the original source.",
                                 "User key points and sentence-level narration assertions are tracked as separate review candidates. Compound clauses within one sentence may still need manual splitting.",
                                 if (sources.isEmpty()) "No research leads were retrieved; the generated script remains NOT_REVIEWED." else null,
