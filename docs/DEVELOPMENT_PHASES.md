@@ -57,7 +57,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] End-to-end production workflow, UI polish and failure states.
 - [x] Add runtime device inventory for CPU/ABI, RAM/heap, free storage, display modes, OpenGL ES, thermal status/headroom, battery temperature and Android-reported hardware/software video codec capabilities; expose a shareable device report.
 - [x] Add an opt-in bounded workload benchmark using Studio's ProceduralGraphicRenderer, ARGB-to-YUV420 conversion, an available H.264 MediaCodec encoder and MediaMetadataRetriever decoding of a temporary self-generated MP4; persist results locally and use them to select conservative/balanced/performance policy tiers.
-- [x] Apply adaptive preview playback frame pacing and render the composition into a reusable, lifecycle-managed offscreen bitmap capped by the active profile's long-edge budget.
+- [x] Apply adaptive preview playback frame pacing and render the composition into a reusable, lifecycle-managed offscreen bitmap capped by the active profile's long-edge budget; add pure dimension-policy regression tests.
 - [x] Add deterministic policy-selection regression tests for memory, thermal and benchmark outcomes (tests added; execution pending).
 - [ ] Validate decode throughput against representative imported footage and multiple simultaneous clips; synthetic benchmark footage does not capture all real-world codec profiles, resolutions or container behaviours.
 - [ ] Build/test verification and release readiness.
