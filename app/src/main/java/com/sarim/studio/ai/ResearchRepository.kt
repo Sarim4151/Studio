@@ -78,6 +78,28 @@ object ResearchRepository {
         DiscoveryResult(trusted, warnings.distinct().take(12).map { it.take(240) })
     }
 
+    data class EvidenceComparison(
+        val matchedTerms: List<String>,
+        val missingTerms: List<String>,
+    ) {
+        val coveragePercent: Int
+            get() = if (matchedTerms.size + missingTerms.size == 0) 0
+            else (matchedTerms.size * 100 / (matchedTerms.size + missingTerms.size))
+    }
+
+    /**
+     * Compares claim vocabulary with a source's bounded text. This is a navigation aid only:
+     * lexical overlap cannot establish entailment, contradiction, causality, or truth.
+     */
+    fun compareClaimToSource(claimText: String, source: ResearchSource): EvidenceComparison {
+        val claimTerms = tokens(claimText).toSet()
+        val sourceTerms = tokens("${source.title} ${source.snippet} ${source.excerpt}").toSet()
+        return EvidenceComparison(
+            matchedTerms = claimTerms.intersect(sourceTerms).sorted(),
+            missingTerms = claimTerms.subtract(sourceTerms).sorted(),
+        )
+    }
+
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
     fun linkSourcesToBeats(script: ProductionScript, sources: List<ResearchSource>): ProductionScript {
         val trustedSources = sources.filter(::isTrustedSource)
