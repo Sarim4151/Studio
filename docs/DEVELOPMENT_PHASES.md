@@ -12,14 +12,18 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Define consistent project/scene/shot time boundaries and clip validation.
 - [x] Bind generated storyboard scene IDs to their corresponding editable timeline scene IDs; regression assertion added (verification pending).
 - [ ] Continue improving scene-aware visual composition and metadata.
-- [ ] Ensure imported assets are safely attached, provenance preserved, and graceful fallback reported.
+- [x] Gate automatic image placement on recognized reuse/adaptation licences and safe app-relative paths; retain asset IDs for traceability (regression tests added, verification pending).
+- [x] Validate scene-image layer references, paths and frame ranges during export preflight (verification pending).
+- [ ] Verify complete provenance display/persistence through project reopen and final export; report skipped assets and fallback reasons.
 - [x] Add manifest structure checks before reusing render checkpoints (build/test verification pending).
 - [x] Expand render-segment planner regression coverage for duplicate/out-of-range boundaries and short final segments (verification pending).
 - [ ] Verify interrupted-render recovery and output cleanup end to end.
 
 ## Phase 2 — Automatic director and research workflow
-- [ ] Research ingestion, source citation and claim-to-source traceability.
-- [ ] Script/beat planning and storyboard tied to timeline scene IDs.
+- [x] Connect research discovery to generated production scripts and attach relevance-based source leads to narration beats; keep fact-check status NOT_REVIEWED (tests added, verification pending).
+- [ ] Research ingestion, source citation and claim-to-source traceability at individual factual-claim level; keyword overlap is not verification.
+- [x] Deterministic script/beat planning and storyboard tied to timeline scene IDs; real model-generated directing remains unimplemented.
+- [ ] Script/beat planning from a genuine configurable language-model director.
 - [ ] Safe director action proposals, validation and execution with bounded tools.
 
 ## Phase 3 — Asset discovery and visual library
