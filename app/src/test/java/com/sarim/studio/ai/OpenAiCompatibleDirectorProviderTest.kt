@@ -6,7 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -66,12 +65,9 @@ class OpenAiCompatibleDirectorProviderTest {
     }
 
     @Test
-    fun permitsLoopbackHttpForAnExplicitLocalModelServer() {
-        val provider = OpenAiCompatibleDirectorProvider(
-            "http://127.0.0.1:11434/v1/chat/completions",
-            "local-model",
-            transport = DirectorHttpTransport { _, _, _ -> error("not called") },
-        )
-        assertTrue(provider.providerName.contains("local-model"))
+    fun rejectsCleartextLoopbackEndpointsToo() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleDirectorProvider("http://127.0.0.1:11434/v1/chat/completions", "local-model")
+        }
     }
 }
