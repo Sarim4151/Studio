@@ -9,8 +9,8 @@
 - No routine user confirmations. Preserve architecture, test/document changes, report evidence and limitations truthfully.
 
 ## Verified checkpoint
-- Commit: `788aa84dce149d8acd28f37f4f17b180a249317d` (storyboard coverage/timing validation).
-- Run #1037, ID `46300461011`: completed successfully (build, tests and artifacts).
+- Latest checkpoint commit before this run: `977471f2049e9aa8d3f7ef33983c5c00a4271662` (autonomous continuation checkpoint).
+- Run #1038, ID `46304171268`: completed successfully (build, tests and artifacts).
 - Verified from GitHub API on 2026-11-30.
 - Phase 0 and Phase 1 source implementation marked complete in docs/DEVELOPMENT_PHASES.md; on-device validation still outstanding.
 - Phase 2 source implementation marked complete in docs/DEVELOPMENT_PHASES.md; on-device validation still outstanding.
@@ -27,3 +27,11 @@ Known gaps from docs:
 
 ## Continuation protocol
 At every context/runtime boundary, update this document with the current exact commit, milestone, latest CI run/result, work performed, remaining steps and blockers. If the environment supports spawning/handoff to a fresh conversation/agent, transfer this document and resume without user confirmation. If automatic chat creation is unavailable, use durable repository notes and whatever supported continuation mechanism exists; never claim that a new chat was created unless it actually was.
+
+
+## Run 1 progress (2026-11-30)
+- Audited the latest main tree and phase roadmap. Phase 5 still lacked timed captions; audio mixing/export was partially implemented, while ducking and device validation remain.
+- Added automatic editable caption overlays when generated offline narration is attached: caption text is split into at most two-line chunks, each chunk becomes a linked TEXT timeline clip with background/text graphics, and durations are distributed by word count over the measured synthesized-audio length. All words are preserved; timing is approximate (not word-level alignment).
+- Added regression coverage for audio/caption attachment, long narration, caption chunking/word preservation, and repeated generation without duplicate tracks.
+- Current milestone: Phase 5 caption integration; remaining next steps include CI verification, then review Phase 6 compositor/layer-order limits and Phase 7 end-to-end.
+- No device verification is possible in this tool run.

@@ -63,10 +63,12 @@ Phase 2 source work now includes remote and genuine on-device LLM provider paths
 
 Phase 4 source implementation is complete pending GitHub Actions verification. The editor uses the existing native Compose/Canvas, MediaCodec and MediaMetadataRetriever stack; no external repository or new runtime dependency was required. CI verifies compilation and deterministic unit tests, not device-level playback/export performance.
 
-## Phase 5 — Audio, narration and accessibility
-- [ ] Narration workflow, timed captions, audio mixing, fades and ducking.
-- [ ] Sound sourcing with licence/provenance and no copyrighted audio use.
-- [ ] Audio/video sync and timing checks.
+## Phase 5 — Audio, narration and accessibility (partially integrated; device verification pending)
+- [x] Local/offline Android TTS narration synthesis, consistent voice/rate within a synthesis session, scene-linked WAV clips and editable timeline controls for gain, pan, mute and fades.
+- [x] Segmented master-timeline PCM mixing, bounded file-backed decoding, AAC-LC encoding and audio/video mux; narration and soundtrack continue across segment boundaries.
+- [x] Generate editable timed caption clips for synthesized scene narration. Captions wrap into two-line chunks, are linked to TEXT timeline clips, preserve all words and divide the measured synthesized-audio duration across chunks proportionally by word count.
+- [ ] Integrate automatic side-chain ducking and normalization into master export; the existing side-chain and RMS utilities remain foundations, not automatic export features.
+- [ ] Sound sourcing with licence/provenance and no copyrighted audio use; multi-track synchronized preview, accurate word-level subtitle timing, comprehensive A/V sync checks and physical-device verification remain outstanding.
 
 ## Phase 6 — Rendering, long-form and recovery
 - [x] Add sequential MediaMetadataRetriever-based video-frame decoding and composite sourced VIDEO clips between the first/background graphic and scene foreground during MP4 rendering; use bounded aspect-preserving decode sizes, recycle each frame immediately, and release inactive decoders (source-level implementation only; device verification pending).
