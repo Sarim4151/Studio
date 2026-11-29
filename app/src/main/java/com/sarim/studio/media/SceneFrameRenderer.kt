@@ -2,6 +2,7 @@ package com.sarim.studio.media
 
 import android.graphics.Canvas
 import com.sarim.studio.model.StudioScene
+import com.sarim.studio.render.TimelineLinkedGraphicVisibilityResolver
 import com.sarim.studio.render.CameraPose
 import com.sarim.studio.render.ProceduralGraphicRenderer
 
@@ -34,7 +35,7 @@ object SceneFrameRenderer {
 
         renderer.render(
             canvas = canvas,
-            elements = scene.graphics,
+            elements = TimelineLinkedGraphicVisibilityResolver.visibleGraphics(scene),
             images = scene.images,
             underlayAfterBackground = {
                 videoCompositor.drawBackground(

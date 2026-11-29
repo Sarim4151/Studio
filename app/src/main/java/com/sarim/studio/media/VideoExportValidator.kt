@@ -103,7 +103,10 @@ object VideoExportValidator {
                     val supportedSceneImage = track.kind == TimelineTrackKind.IMAGE &&
                         layer?.kind == LayerKind.IMAGE && clip.sourceUri == null &&
                         scene.images.any { it.layerId == clip.layerId }
-                    !(supportedAudio || supportedVideo || supportedProceduralVector || supportedSceneImage)
+                    val supportedProceduralText = track.kind == TimelineTrackKind.TEXT &&
+                        layer?.kind == LayerKind.TEXT && clip.sourceUri == null &&
+                        scene.graphics.any { it.timelineClipId == clip.id && it.visible }
+                    !(supportedAudio || supportedVideo || supportedProceduralVector || supportedSceneImage || supportedProceduralText)
                 }
                 if (unsupportedClips.isNotEmpty()) {
                     errors += "Scene ${index + 1} contains ${track.kind.name.lowercase()} timeline clips; this export path does not support these clip types."

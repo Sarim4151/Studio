@@ -4,6 +4,7 @@ import com.sarim.studio.media.NarrationAudioFile
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.TimelineTrackKind
+import com.sarim.studio.media.VideoExportValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,7 @@ class AutoMotionNarrationAudioTest {
         assertEquals(GraphicElementKind.ROUNDED_RECTANGLE, captionElements.first().kind)
         assertTrue(captionElements.drop(1).all { it.kind == GraphicElementKind.TEXT })
         assertTrue(scene.layers.any { it.name == "Generated captions" && it.kind.name == "TEXT" })
+        assertTrue(VideoExportValidator.inspect(updated, allowAudioTracks = true).errors.none { it.contains("text timeline clips") })
         assertEquals(project.scenes.drop(1), updated.scenes.drop(1))
     }
 

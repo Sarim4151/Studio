@@ -11,6 +11,7 @@
 ## Verified checkpoint
 - Latest checkpoint commit before this run: `977471f2049e9aa8d3f7ef33983c5c00a4271662` (autonomous continuation checkpoint).
 - Run #1038, ID `46304171268`: completed successfully (build, tests and artifacts).
+- Commit `6474f7e8463f665565e9827b7053a3cc316f37ae` (captions) Run #1039, ID `46305233149`: APK build succeeded; unit tests failed at `AutoMotionNarrationAudioTest.kt:31` because the test phrase wrapped into three lines and therefore two caption clips.
 - Verified from GitHub API on 2026-11-30.
 - Phase 0 and Phase 1 source implementation marked complete in docs/DEVELOPMENT_PHASES.md; on-device validation still outstanding.
 - Phase 2 source implementation marked complete in docs/DEVELOPMENT_PHASES.md; on-device validation still outstanding.
@@ -35,3 +36,10 @@ At every context/runtime boundary, update this document with the current exact c
 - Added regression coverage for audio/caption attachment, long narration, caption chunking/word preservation, and repeated generation without duplicate tracks.
 - Current milestone: Phase 5 caption integration; remaining next steps include CI verification, then review Phase 6 compositor/layer-order limits and Phase 7 end-to-end.
 - No device verification is possible in this tool run.
+
+
+## Run 1 follow-up (CI failure repair)
+- Corrected the first caption test's wording to produce two lines and one chunk.
+- Added export preflight support for source-free TEXT clips whose graphic elements are linked to the clip.
+- Added a pure resolver that filters linked procedural graphics through their clip visibility, track mute, and owning layer visibility, and regression coverage.
+- CI #1039 diagnostics identified the single failing assertion above; the debug APK compilation passed. Follow-up commit and CI verification pending.

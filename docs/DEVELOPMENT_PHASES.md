@@ -66,7 +66,7 @@ Phase 4 source implementation is complete pending GitHub Actions verification. T
 ## Phase 5 — Audio, narration and accessibility (partially integrated; device verification pending)
 - [x] Local/offline Android TTS narration synthesis, consistent voice/rate within a synthesis session, scene-linked WAV clips and editable timeline controls for gain, pan, mute and fades.
 - [x] Segmented master-timeline PCM mixing, bounded file-backed decoding, AAC-LC encoding and audio/video mux; narration and soundtrack continue across segment boundaries.
-- [x] Generate editable timed caption clips for synthesized scene narration. Captions wrap into two-line chunks, are linked to TEXT timeline clips, preserve all words and divide the measured synthesized-audio duration across chunks proportionally by word count.
+- [x] Generate editable timed caption clips for synthesized scene narration. Captions wrap into two-line chunks, are linked to TEXT timeline clips, preserve all words and divide the measured synthesized-audio duration across chunks proportionally by word count. Source-free linked TEXT clips pass export preflight, and linked graphic visibility follows clip, track mute and layer visibility.
 - [ ] Integrate automatic side-chain ducking and normalization into master export; the existing side-chain and RMS utilities remain foundations, not automatic export features.
 - [ ] Sound sourcing with licence/provenance and no copyrighted audio use; multi-track synchronized preview, accurate word-level subtitle timing, comprehensive A/V sync checks and physical-device verification remain outstanding.
 
