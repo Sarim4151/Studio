@@ -31,6 +31,10 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
         height: Int,
     ) {
         val active = TimelineMediaResolver.activeVideoClips(scene, timelineFrame, framesPerSecond)
+        val activeIds = active.mapTo(mutableSetOf()) { it.clip.id }
+        retrievers.keys.filter { it !in activeIds }.forEach { staleId ->
+            retrievers.remove(staleId)?.let { stale -> runCatching { stale.release() } }
+        }
         active.forEach { resolved ->
             val clip = resolved.clip
             val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
