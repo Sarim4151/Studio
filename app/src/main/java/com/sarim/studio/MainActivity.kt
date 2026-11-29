@@ -1963,6 +1963,13 @@ private fun ProjectEditor(
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                Text(
+                                    if (claim.origin == com.sarim.studio.ai.ResearchClaimOrigin.NARRATION_BEAT)
+                                        "NARRATION BEAT · REVIEW THE FULL PASSAGE"
+                                    else "USER-SUPPLIED KEY POINT",
+                                    color = Color(0xFF83D9C4),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                                 Text(claim.text, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "Status: ${claim.reviewStatus.name.replace('_', ' ')} · ${claim.citations.size} citation(s)",
