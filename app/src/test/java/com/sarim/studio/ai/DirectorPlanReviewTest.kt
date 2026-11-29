@@ -78,7 +78,10 @@ class DirectorPlanReviewTest {
         val script = ProductionScript(
             title = "Stars",
             logline = "Draft",
-            narration = emptyList(),
+            narration = listOf(ScriptBeat(
+                id = "beat-1", narrationText = "Stars form in nebulae",
+                estimatedStartSeconds = 0f, estimatedDurationSeconds = 5f,
+            )),
             estimatedDurationSeconds = 30,
             researchSources = listOf(source),
             claims = listOf(ResearchClaim(id = "claim-1", text = "Stars form in nebulae")),
