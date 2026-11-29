@@ -13,7 +13,7 @@ object NarrationClaimExtractor {
             .map { it.trim().trim('"', '\'', '“', '”') }
             .filter { sentence ->
                 sentence.endsWith("?").not() &&
-                    sentence.split(Regex("[^\\p{L}\\p{N}]+")).count { it.length >= 2 } >= 4
+                    sentence.split(Regex("[^\\p{L}\\p{N}]+")).count { it.length >= 2 } >= 3
             }
             .distinctBy { it.lowercase() }
         return sentences.map { sentence ->
