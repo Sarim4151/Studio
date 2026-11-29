@@ -129,6 +129,7 @@ import com.sarim.studio.editor.AutoMotionDataPoint
 import com.sarim.studio.editor.AutoMotionStyle
 import com.sarim.studio.editor.AutoMotionPreset
 import com.sarim.studio.editor.AutoMotionGraphicsGenerator
+import com.sarim.studio.editor.ResearchAssistedProductionPipeline
 import com.sarim.studio.editor.AutoMotionAssetPlanner
 import com.sarim.studio.editor.AutoMotionVideoAttachment
 import com.sarim.studio.editor.AutoMotionVideoSource
