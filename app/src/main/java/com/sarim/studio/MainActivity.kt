@@ -146,6 +146,7 @@ import com.sarim.studio.media.readAudioSourceMetadata
 import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
+import com.sarim.studio.media.VideoFrameCompositor
 import com.sarim.studio.plugins.PluginBrowserDialog
 import com.sarim.studio.device.DeviceCapabilityDialog
 import com.sarim.studio.device.DeviceCapabilityProfiler
@@ -370,6 +371,12 @@ private fun ProjectEditor(
         .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
+    val previewVideoCompositor = remember(context, renderPolicy.maxConcurrentVideoDecoders) {
+        VideoFrameCompositor(context, renderPolicy.maxConcurrentVideoDecoders)
+    }
+    DisposableEffect(previewVideoCompositor) {
+        onDispose { previewVideoCompositor.close() }
+    }
     val scope = rememberCoroutineScope()
     val directorTools = remember { com.sarim.studio.ai.DirectorProductionTools.createRegistry() }
     val downloadManager = remember(context) { AssetDownloadManager(context) }
@@ -975,6 +982,20 @@ private fun ProjectEditor(
                             canvas = previewCanvas,
                             elements = previewScene?.graphics.orEmpty(),
                             images = previewScene?.images.orEmpty(),
+                            underlayAfterBackground = {
+                                previewScene?.let { scene ->
+                                    runCatching {
+                                        previewVideoCompositor.drawBackground(
+                                            canvas = previewCanvas,
+                                            scene = scene,
+                                            timelineFrame = previewFrame.toInt().coerceAtLeast(0),
+                                            framesPerSecond = current.framesPerSecond.coerceAtLeast(1),
+                                            width = renderWidth,
+                                            height = renderHeight,
+                                        )
+                                    }
+                                }
+                            },
                             particleEmitters = previewScene?.particleEmitters.orEmpty(),
                             characterRigs = previewScene?.characterRigs.orEmpty(),
                             drawingTracks = previewScene?.drawingTracks.orEmpty(),
