@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -79,6 +78,7 @@ object StudioWorkloadBenchmark {
                 colorArgb = Color.rgb((index * 37) % 255, (index * 67) % 255, (index * 97) % 255),
                 text = "Studio $index",
                 textSize = 0.025f,
+                durationSeconds = 10f,
             )
         }
         val pixels = IntArray(WIDTH * HEIGHT)
