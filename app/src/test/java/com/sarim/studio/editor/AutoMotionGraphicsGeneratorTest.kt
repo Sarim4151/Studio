@@ -58,6 +58,50 @@ class AutoMotionGraphicsGeneratorTest {
         })
     }
 
+    @Test fun modelStoryboardDirectsEditableSceneTitlesAndVisualElements() {
+        val storyboard = listOf(
+            com.sarim.studio.ai.StoryboardScene(
+                id = "model-scene-1",
+                title = "Branching possibilities",
+                purpose = "A branching wave function illustrates alternative outcomes",
+                shots = listOf(com.sarim.studio.ai.StoryboardShot(
+                    id = "model-shot-1",
+                    description = "The wave branches into distinct paths",
+                    visualElements = listOf("Branching wave paths", "Probability amplitudes"),
+                    durationSeconds = 8f,
+                )),
+            ),
+            com.sarim.studio.ai.StoryboardScene(
+                id = "model-scene-2",
+                title = "Decoherence",
+                purpose = "Interactions make branches stop interfering",
+                shots = listOf(com.sarim.studio.ai.StoryboardShot(
+                    id = "model-shot-2",
+                    description = "Show environmental interaction",
+                    visualElements = listOf("Environment particles", "Separated branches"),
+                    durationSeconds = 8f,
+                )),
+            ),
+        )
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(
+                topic = "Many-Worlds Interpretation",
+                keyPoints = listOf("The wave function does not collapse"),
+                durationSeconds = 30,
+                directorStoryboard = storyboard,
+            ),
+        )
+        assertEquals("Branching possibilities", generated.scenes.first().title)
+        assertEquals("Decoherence", generated.scenes.last().title)
+        val firstSceneText = generated.scenes.first().graphics
+            .filter { it.kind == GraphicElementKind.TEXT }.joinToString(" ") { it.text }
+        assertTrue(firstSceneText.contains("branching wave function"))
+        assertTrue(firstSceneText.contains("Branching wave paths"))
+        assertTrue(generated.directorPlan?.storyboard?.first()?.title == "Branching possibilities")
+        assertTrue(VideoExportValidator.inspect(generated).canExport)
+    }
+
     @Test fun usesNeutralPlaceholdersRatherThanInventingFactsWhenNoPointsAreProvided() {
         val result = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
