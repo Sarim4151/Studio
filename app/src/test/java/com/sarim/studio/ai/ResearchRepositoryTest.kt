@@ -42,7 +42,7 @@ class ResearchRepositoryTest {
             "Gravity shapes planetary orbital motion",
             source,
         )
-        assertTrue(comparison.matchedTerms.containsAll(listOf("gravity", "orbit", "motion")))
+        assertTrue(comparison.matchedTerms.containsAll(listOf("gravity", "orbital", "motion")))
         assertTrue(comparison.coveragePercent > 0)
         assertTrue(comparison.missingTerms.isEmpty())
     }
