@@ -339,6 +339,8 @@ private fun ProjectEditor(
     var showAutoGenerator by remember { mutableStateOf(false) }
     var isGeneratingAuto by remember { mutableStateOf(false) }
     var autoGenerationStatus by remember { mutableStateOf<String?>(null) }
+    var showProductionAuditNotes by remember { mutableStateOf(false) }
+    var productionAuditNotesForDialog by remember { mutableStateOf<List<String>>(emptyList()) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
@@ -2129,6 +2131,8 @@ private fun ProjectEditor(
                                         .distinct().takeLast(200),
                                 )
                             }
+                            productionAuditNotesForDialog = generated.productionAuditNotes
+                            showProductionAuditNotes = generated.productionAuditNotes.isNotEmpty()
                             applyEdit(generated)
                             currentFrame = 0f
                             isPlaying = false
@@ -2174,6 +2178,25 @@ private fun ProjectEditor(
                             isGeneratingAuto = false
                         }
                     }
+                }
+            },
+        )
+    }
+
+    if (showProductionAuditNotes) {
+        AlertDialog(
+            onDismissRequest = { showProductionAuditNotes = false },
+            title = { Text("Production audit notes · ${productionAuditNotesForDialog.size}") },
+            text = {
+                LazyColumn(modifier = Modifier.height(360.dp)) {
+                    items(productionAuditNotesForDialog) { note ->
+                        Text(note, modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProductionAuditNotes = false }) {
+                    Text("Close")
                 }
             },
         )
