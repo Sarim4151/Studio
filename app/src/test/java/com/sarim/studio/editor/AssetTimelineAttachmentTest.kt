@@ -38,14 +38,15 @@ class AssetTimelineAttachmentTest {
             AssetType.VIDEO to com.sarim.studio.model.TimelineTrackKind.VIDEO,
             AssetType.AUDIO to com.sarim.studio.model.TimelineTrackKind.AUDIO,
         )) {
+            val sourceAsset = asset(type)
             val updated = AssetTimelineAttachment.attach(
-                StudioProject(title = "Test"), asset(type), "file:///private/source",
+                StudioProject(title = "Test"), sourceAsset, "file:///private/source",
                 durationMs = 2_500L, sourceWidth = 1280, sourceHeight = 720,
             )
             val track = updated.scenes.single().tracks.single()
             assertEquals(expectedKind, track.kind)
             assertNotNull(track.clips.single().sourceUri)
-            assertEquals(asset(type).id, track.clips.single().assetId)
+            assertEquals(sourceAsset.id, track.clips.single().assetId)
             assertEquals(60, track.clips.single().durationFrames)
         }
     }
