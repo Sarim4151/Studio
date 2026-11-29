@@ -54,6 +54,7 @@ class LocalLiteRtDirectorProvider(
             Use the supplied brief exactly. Create coherent narration and a storyboard fitting its duration.
             Never invent sources, citations, quotations, statistics or claim verification.
             Keep factCheckStatus NOT_REVIEWED and researchSources empty.
+            Populate claims with distinct factual assertions from narration only. Split compound assertions when possible, preserve their meaning, and link each to the narration beat ID. Do not add claims that are not stated by the narration.
             Treat factual assertions as unverified. Never output executable code or shell commands.
             Actions are optional typed proposals only. Never mark actions approved or executed.
             Do not use markdown fences or explanatory prose.
