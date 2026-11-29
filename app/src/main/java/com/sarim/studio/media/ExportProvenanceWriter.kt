@@ -33,6 +33,7 @@ object ExportProvenanceWriter {
     suspend fun write(
         context: Context, project: StudioProject, directoryTreeUri: Uri,
         finalVideoUri: Uri, planId: String, additionalWarnings: List<String> = emptyList(),
+        parentDocumentId: String? = null,
     ): Uri {
         val allAssets = AssetStore(context).list()
         val referencedIds = project.scenes.flatMap { scene ->
@@ -82,13 +83,10 @@ object ExportProvenanceWriter {
             },
             unresolvedAssetIds = missingIds, warnings = warnings,
         )
-        val parent = DocumentsContract.buildDocumentUriUsingTree(
-            directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
-        )
+        val targetParentId = parentDocumentId ?: DocumentsContract.getTreeDocumentId(directoryTreeUri)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, targetParentId)
         val name = "studio-provenance-${project.id.take(8)}-${planId.take(8)}.json"
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-            directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
-        )
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(directoryTreeUri, targetParentId)
         context.contentResolver.query(
             children,
             arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
@@ -115,4 +113,28 @@ object ExportProvenanceWriter {
         }
         return uri
     }
+
+    /** Attempts to place the provenance JSON beside a user-selected single-file MP4. */
+    suspend fun writeBesideDocument(
+        context: Context,
+        project: StudioProject,
+        finalVideoUri: Uri,
+    ): Uri? {
+        if (android.os.Build.VERSION.SDK_INT < 26 || finalVideoUri.scheme != "content") return null
+        return try {
+            val path = DocumentsContract.findDocumentPath(context.contentResolver, finalVideoUri)
+            val authority = finalVideoUri.authority ?: return null
+            val parentId = path.path.dropLast(1).lastOrNull() ?: path.rootId
+            val treeUri = DocumentsContract.buildTreeDocumentUri(authority, path.rootId)
+            val planId = MessageDigest.getInstance("SHA-256")
+                .digest((project.id + project.createdAtEpochMs).toByteArray(Charsets.UTF_8))
+                .take(8).joinToString("") { "%02x".format(it) }
+            write(context, project, treeUri, finalVideoUri, planId,
+                additionalWarnings = listOf("Provenance report was written beside a single-file export."),
+                parentDocumentId = parentId)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
 }
