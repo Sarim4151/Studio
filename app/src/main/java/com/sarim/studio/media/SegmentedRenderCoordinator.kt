@@ -14,6 +14,7 @@ import com.sarim.studio.model.RenderSegment
 import com.sarim.studio.model.RenderSegmentStatus
 import com.sarim.studio.model.SegmentedRenderManifest
 import com.sarim.studio.model.StudioProject
+import com.sarim.studio.device.DeviceCapabilityProfiler
 import com.sarim.studio.render.RenderSegmentPlanner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,9 @@ object SegmentedRenderCoordinator {
         val preflight = VideoExportValidator.inspect(project, allowAudioTracks = true)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
         require(targetSegmentFrames > 0)
+        val devicePolicy = DeviceCapabilityProfiler.inspect(context).renderPolicy
+        val policySegmentFrames = devicePolicy.recommendedSegmentMinutes * 60 * project.framesPerSecond
+        val effectiveSegmentFrames = minOf(targetSegmentFrames, policySegmentFrames).coerceAtLeast(project.framesPerSecond * 30)
         val fingerprint = fingerprint(project)
         val safeProjectKey = MessageDigest.getInstance("SHA-256")
             .digest(project.id.toByteArray(Charsets.UTF_8))
@@ -63,9 +67,9 @@ object SegmentedRenderCoordinator {
             it.projectId == project.id && it.projectFingerprint == fingerprint &&
                 it.framesPerSecond == project.framesPerSecond && it.width == project.width &&
                 it.height == project.height && it.totalFrames == preflight.totalFrames &&
-                it.targetSegmentFrames == targetSegmentFrames &&
+                it.targetSegmentFrames == effectiveSegmentFrames &&
                 isReusableManifest(it, preflight.totalFrames)
-        } ?: createManifest(project, fingerprint, preflight.totalFrames, targetSegmentFrames)
+        } ?: createManifest(project, fingerprint, preflight.totalFrames, effectiveSegmentFrames)
         saveManifest(checkpointFile, manifest)
 
         val parentDocument = DocumentsContract.buildDocumentUriUsingTree(
