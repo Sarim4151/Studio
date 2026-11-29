@@ -111,6 +111,7 @@ class DirectorPlanReviewTest {
                 narration = listOf(ScriptBeat(
                     id = "",
                     narrationText = "A narration beat",
+                    sourceUrls = listOf("https://attacker.example/source"),
                     estimatedStartSeconds = 0f,
                     estimatedDurationSeconds = 2f,
                 )),
@@ -136,6 +137,7 @@ class DirectorPlanReviewTest {
         val errors = DirectorPlanReview.validate(plan)
         assertTrue(errors.any { it.contains("untrusted URL") })
         assertTrue(errors.any { it.contains("Narration beat 1") })
+        assertTrue(errors.any { it.contains("trusted research library") })
         assertTrue(errors.any { it.contains("Research claim 1") })
         assertTrue(errors.any { it.contains("Storyboard scene 1") })
         assertTrue(errors.any { it.contains("shot 1") })
