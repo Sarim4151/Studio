@@ -2757,7 +2757,7 @@ private fun DirectorBriefDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Text(
-                        "Define the production and key points. To generate a director draft, connect an OpenAI-compatible endpoint. A free/self-hosted endpoint is supported; no paid provider is required by Studio.",
+                        "Generate with an online OpenAI-compatible HTTPS provider, or run a compatible local model server on this phone and use http://localhost:PORT/v1/chat/completions. Studio does not bundle model weights; local inference requires a separately installed server and model. No paid provider is required.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -2801,7 +2801,7 @@ private fun DirectorBriefDialog(
                 }
                 item {
                     Text(
-                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory and is not written to project files or preferences. All endpoints must use HTTPS to protect your brief and credentials. Your brief is sent only after you press Generate.",
+                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory. Remote endpoints must use HTTPS; cleartext HTTP is accepted only for localhost on this phone. Your brief is sent only after you press Generate.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
