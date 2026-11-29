@@ -89,7 +89,9 @@ object ResearchAssistedProductionPipeline {
             generatedClaims = linkedScript.claims,
             narration = linkedScript.narration,
         )
-        val researchedClaims = ResearchRepository.attachEvidenceMatches(composedClaims, sources)
+        val researchedClaims = com.sarim.studio.ai.NarrationClaimExtractor.refineWithEvidence(
+            ResearchRepository.attachEvidenceMatches(composedClaims, sources),
+        )
         val researchedScript = linkedScript.copy(
             claims = researchedClaims,
             researchSources = sources,

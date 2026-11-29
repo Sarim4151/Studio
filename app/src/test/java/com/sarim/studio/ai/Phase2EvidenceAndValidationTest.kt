@@ -177,4 +177,47 @@ class Phase2EvidenceAndValidationTest {
         assertTrue(report.isValid)
         assertTrue(report.errors.isEmpty())
     }
+
+    @Test
+    fun scoresMixedCueClaimsAsUncertainAndRefinesWithEvidenceWithoutAutoVerifying() {
+        val mixed = NarrationClaimExtractor.classifyClaim(
+            "According to 2024 measurements, Europa may contain 100 km of liquid water.",
+        )
+        assertEquals(ClaimCategory.SPECULATION, mixed.category)
+        assertTrue(mixed.uncertain)
+        assertTrue(mixed.confidence in 40..65)
+        assertTrue(mixed.rationale.contains("Mixed cues"))
+
+        val strongFactual = NarrationClaimExtractor.classifyClaim(
+            "In 1929, Edwin Hubble measured galaxy redshifts across 24 nebulae.",
+        )
+        assertEquals(ClaimCategory.FACTUAL, strongFactual.category)
+        assertFalse(strongFactual.uncertain)
+        assertTrue(strongFactual.confidence >= 70)
+
+        val ambiguousWithHint = NarrationClaimExtractor.classifyClaim(
+            "A new era began after the mission.",
+            modelHintCategory = ClaimCategory.INTERPRETATION,
+        )
+        assertEquals(ClaimCategory.INTERPRETATION, ambiguousWithHint.category)
+        assertTrue(ambiguousWithHint.uncertain)
+
+        val source = ResearchSource(
+            title = "Hubble redshift measurements",
+            sourceUrl = "https://doi.org/10.1000/hubble",
+            provider = "OpenAlex",
+            excerpt = "In 1929 Edwin Hubble measured galaxy redshifts across distant nebulae.",
+        )
+        val rawClaim = ResearchClaim(
+            text = "In 1929, Edwin Hubble measured galaxy redshifts across 24 nebulae.",
+            category = ClaimCategory.FACTUAL,
+            classificationConfidence = strongFactual.confidence,
+            classificationRationale = strongFactual.rationale,
+        )
+        val matched = ResearchRepository.attachEvidenceMatches(listOf(rawClaim), listOf(source))
+        val refined = NarrationClaimExtractor.refineWithEvidence(matched).single()
+        assertEquals(ClaimReviewStatus.NOT_REVIEWED, refined.reviewStatus)
+        assertTrue(refined.citations.isEmpty())
+        assertTrue(refined.classificationRationale.contains("overlap is not proof", ignoreCase = true))
+    }
 }

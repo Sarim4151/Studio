@@ -5,8 +5,11 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -14,17 +17,28 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.net.SocketTimeoutException
 
 /**
  * On-device AI Director backed by a user-selected LiteRT-LM model.
  * Model weights stay in app-private storage and are never bundled in the APK.
  * CPU is the conservative default for broad Android compatibility and thermal safety.
+ *
+ * Reliability safeguards for mobile devices (e.g. CMF Phone 1):
+ * - Single-engine Mutex prevents concurrent 586 MB model loads.
+ * - Pre-flight 3 GB available RAM gate and Android thermal-status gate (>= SEVERE blocked).
+ * - Bounded inference timeout prevents runaway CPU loops and thermal drain.
+ * - Robust JSON extraction strips <think> blocks, markdown fences, and surrounding prose.
  */
 class LocalLiteRtDirectorProvider(
     private val modelFile: File,
     private val availableMemoryBytes: () -> Long = { Runtime.getRuntime().maxMemory() },
     private val cacheDirectory: File,
+    private val thermalStatusProvider: () -> Int = { 0 },
+    private val inferenceTimeoutMs: Long = DEFAULT_INFERENCE_TIMEOUT_MS,
 ) : DirectorModelProvider {
+    private var testRunner: (suspend (prompt: String) -> String)? = null
+
     override val providerName: String = "On-device LiteRT-LM"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -35,6 +49,9 @@ class LocalLiteRtDirectorProvider(
         brief: ProductionBrief,
         researchContext: ResearchContext,
     ): DirectorPlan = withContext(Dispatchers.IO) {
+        require(inferenceTimeoutMs in 5_000L..300_000L) {
+            "Local Director inference timeout must be between 5 and 300 seconds"
+        }
         require(modelFile.isFile && modelFile.length() >= 16L * 1024L * 1024L) {
             "Choose a valid .litertlm model file before using the local AI Director"
         }
@@ -44,10 +61,49 @@ class LocalLiteRtDirectorProvider(
         require(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
             "Unable to create the local model cache directory"
         }
-        require(availableMemoryBytes() >= 3L * 1024L * 1024L * 1024L) {
+        require(availableMemoryBytes() >= MIN_AVAILABLE_RAM_BYTES) {
             "Local Director needs about 3 GB of currently available RAM. Close other apps or use an online/localhost provider."
         }
+        val thermalStatus = thermalStatusProvider()
+        if (thermalStatus >= THERMAL_STATUS_SEVERE) {
+            throw IllegalStateException(
+                "Local Director temporarily unavailable due to high device temperature (thermal status $thermalStatus). Let the phone cool down and try again.",
+            )
+        }
 
+        if (!inferenceMutex.tryLock()) {
+            throw IllegalStateException(
+                "Local Director is temporarily unavailable because another on-device generation is already running. Try again once it finishes.",
+            )
+        }
+        try {
+            val prompt = buildPrompt(brief, researchContext)
+            val rawOutput = try {
+                withTimeout(inferenceTimeoutMs) {
+                    val customRunner = testRunner
+                    if (customRunner != null) {
+                        customRunner.invoke(prompt)
+                    } else {
+                        runLiteRtEngine(prompt)
+                    }
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                throw SocketTimeoutException(
+                    "Local Director timed out after ${inferenceTimeoutMs / 1000}s; try a shorter brief or an online provider",
+                )
+            }
+            require(rawOutput.length <= MAX_OUTPUT_CHARS) {
+                "Local Director response exceeded the size limit"
+            }
+            extractJsonPlan(rawOutput)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } finally {
+            inferenceMutex.unlock()
+        }
+    }
+
+    internal fun buildPrompt(brief: ProductionBrief, researchContext: ResearchContext): String {
         val trustedSources = researchContext.sources
             .filter(ResearchRepository::isTrustedSource)
             .distinctBy(ResearchSource::sourceUrl)
@@ -83,11 +139,38 @@ class LocalLiteRtDirectorProvider(
             Actions are optional typed proposals only. Never mark actions approved or executed.
             Do not use markdown fences or explanatory prose.
         """.trimIndent()
-        val prompt = systemPrompt +
+        return systemPrompt +
             "\n\nPRODUCTION BRIEF JSON:\n" +
             json.encodeToString(ProductionBrief.serializer(), brief) +
             "\n\n" + researchSummary
+    }
 
+    /**
+     * Extracts a structured DirectorPlan from raw small-model output, tolerating
+     * <think>...</think> blocks, markdown fences, and leading/trailing prose.
+     */
+    internal fun extractJsonPlan(rawOutput: String): DirectorPlan {
+        val withoutThink = rawOutput
+            .replace(Regex("(?is)<think>.*?</think>"), "")
+            .trim()
+        val unfenced = withoutThink
+            .replace(Regex("(?is)^```(?:json)?\\s*"), "")
+            .replace(Regex("(?is)\\s*```$"), "")
+            .trim()
+        val candidate = extractFirstJsonObject(unfenced) ?: unfenced
+        require(candidate.isNotBlank()) { "Local model returned an empty response" }
+        val root = json.parseToJsonElement(candidate).jsonObject
+        val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+        return if (content != null) {
+            val nested = extractFirstJsonObject(content) ?: content
+            json.decodeFromString<DirectorPlan>(nested)
+        } else {
+            json.decodeFromString<DirectorPlan>(candidate)
+        }
+    }
+
+    private suspend fun runLiteRtEngine(prompt: String): String {
         val engine = Engine(
             EngineConfig(
                 modelPath = modelFile.absolutePath,
@@ -99,7 +182,7 @@ class LocalLiteRtDirectorProvider(
         try {
             engine.initialize()
             initialized = true
-            engine.createConversation().use { conversation ->
+            return engine.createConversation().use { conversation ->
                 val output = StringBuilder()
                 conversation.sendMessageAsync(
                     prompt,
@@ -109,24 +192,68 @@ class LocalLiteRtDirectorProvider(
                     // The 0.18.0 Android artifact exposes chunk text through Message.toString().
                     val chunk = message.toString()
                     if (chunk.isNotEmpty()) output.append(chunk)
-                    require(output.length <= 220_000) {
+                    require(output.length <= MAX_OUTPUT_CHARS) {
                         "Local Director response exceeded the size limit"
                     }
                 }
-                val clean = output.toString().trim()
-                    .removePrefix("```json").removePrefix("```")
-                    .removeSuffix("```").trim()
-                require(clean.isNotBlank()) { "Local model returned an empty response" }
-                val root = json.parseToJsonElement(clean).jsonObject
-                val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-                if (content != null) json.decodeFromString<DirectorPlan>(content)
-                else json.decodeFromString<DirectorPlan>(clean)
+                output.toString()
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } finally {
             if (initialized) engine.close()
         }
+    }
+
+    private fun extractFirstJsonObject(text: String): String? {
+        val start = text.indexOf('{')
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until text.length) {
+            val ch = text[i]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) return text.substring(start, i + 1)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    companion object {
+        const val MIN_AVAILABLE_RAM_BYTES: Long = 3L * 1024L * 1024L * 1024L
+        const val DEFAULT_INFERENCE_TIMEOUT_MS: Long = 90_000L
+        const val MAX_OUTPUT_CHARS: Int = 220_000
+        /** Matches android.os.PowerManager.THERMAL_STATUS_SEVERE (API 29+). */
+        const val THERMAL_STATUS_SEVERE: Int = 4
+        private val inferenceMutex = Mutex()
+
+        internal fun createForTesting(
+            modelFile: File,
+            cacheDirectory: File,
+            availableMemoryBytes: () -> Long = { MIN_AVAILABLE_RAM_BYTES },
+            thermalStatusProvider: () -> Int = { 0 },
+            inferenceTimeoutMs: Long = DEFAULT_INFERENCE_TIMEOUT_MS,
+            runner: suspend (prompt: String) -> String,
+        ): LocalLiteRtDirectorProvider = LocalLiteRtDirectorProvider(
+            modelFile = modelFile,
+            availableMemoryBytes = availableMemoryBytes,
+            cacheDirectory = cacheDirectory,
+            thermalStatusProvider = thermalStatusProvider,
+            inferenceTimeoutMs = inferenceTimeoutMs,
+        ).apply { testRunner = runner }
     }
 }

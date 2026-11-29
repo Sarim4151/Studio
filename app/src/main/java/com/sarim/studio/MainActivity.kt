@@ -2364,8 +2364,8 @@ private fun ProjectEditor(
                             ) {
                                 Text(
                                     if (claim.origin == com.sarim.studio.ai.ResearchClaimOrigin.NARRATION_BEAT)
-                                        "NARRATION BEAT · ${claim.category.name} · REVIEW THE FULL PASSAGE"
-                                    else "USER-SUPPLIED KEY POINT · ${claim.category.name}",
+                                        "NARRATION BEAT · ${claim.category.name} (${claim.classificationConfidence}%${if (claim.classificationUncertain) " · uncertain" else ""}) · REVIEW THE FULL PASSAGE"
+                                    else "USER-SUPPLIED KEY POINT · ${claim.category.name} (${claim.classificationConfidence}%${if (claim.classificationUncertain) " · uncertain" else ""})",
                                     color = Color(0xFF83D9C4),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
@@ -2911,6 +2911,10 @@ private fun ProjectEditor(
                                         val memory = android.app.ActivityManager.MemoryInfo()
                                         manager.getMemoryInfo(memory)
                                         memory.availMem
+                                    },
+                                    thermalStatusProvider = {
+                                        val powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                                        powerManager?.currentThermalStatus ?: 0
                                     },
                                 )
                             } else {

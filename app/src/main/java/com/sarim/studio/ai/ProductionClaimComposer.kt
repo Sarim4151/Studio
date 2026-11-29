@@ -17,10 +17,15 @@ object ProductionClaimComposer {
                     beat to claimTerms.intersect(tokens(beat.narrationText)).size
                 }.filter { it.second > 0 }
                     .maxByOrNull { it.second }?.first
+                val assessment = NarrationClaimExtractor.classifyClaim(claim.text)
                 claim.copy(
                     narrationBeatId = matchingBeat?.id,
                     citations = emptyList(),
                     reviewStatus = ClaimReviewStatus.NOT_REVIEWED,
+                    category = assessment.category,
+                    classificationConfidence = assessment.confidence,
+                    classificationUncertain = assessment.uncertain,
+                    classificationRationale = assessment.rationale,
                 )
             }
         val modelClaims = modelExtractedClaims
@@ -40,11 +45,18 @@ object ProductionClaimComposer {
                     return@mapNotNull null
                 }
                 val cleanText = candidate.text.trim()
+                val assessment = NarrationClaimExtractor.classifyClaim(
+                    text = cleanText,
+                    modelHintCategory = candidate.category,
+                )
                 ResearchClaim(
                     text = cleanText,
                     narrationBeatId = matchingBeat.id,
                     origin = ResearchClaimOrigin.NARRATION_BEAT,
-                    category = NarrationClaimExtractor.classifyClaimCategory(cleanText),
+                    category = assessment.category,
+                    classificationConfidence = assessment.confidence,
+                    classificationUncertain = assessment.uncertain,
+                    classificationRationale = assessment.rationale,
                 )
             }
         val narrationClaims = narration.flatMap { beat -> NarrationClaimExtractor.extract(beat) }

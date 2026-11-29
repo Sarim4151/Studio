@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,6 +20,8 @@ import java.net.URL
  */
 object ResearchRepository {
     private val json = Json { ignoreUnknownKeys = true }
+    private const val USER_AGENT =
+        "StudioAndroid/0.1 (https://github.com/Sarim4151/Studio; free open-access documentary research)"
 
     enum class DiscoveryStatus {
         SUCCESS,
@@ -218,17 +221,39 @@ object ResearchRepository {
             host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org", "europepmc.org", "www.ebi.ac.uk")
     }
 
-    private fun wikipedia(query: String): List<ResearchSource> {
-        val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
-        val root = getJson(
-            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=4",
-        ).jsonObject
-        val results = root["query"]?.jsonObject?.get("search")?.jsonArray ?: return emptyList()
+    internal fun buildWikipediaSearchUrl(query: String): String {
+        val encoded = URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        return "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=4"
+    }
+
+    internal fun buildWikipediaExtractsUrl(pageIds: List<String>): String {
+        val encoded = URLEncoder.encode(pageIds.joinToString("|"), Charsets.UTF_8.name())
+        return "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=1&exchars=4000&pageids=$encoded&format=json"
+    }
+
+    internal fun buildOpenAlexSearchUrl(query: String): String {
+        val encoded = URLEncoder.encode(query.trim(), Charsets.UTF_8.name())
+        return "https://api.openalex.org/works?search=$encoded&per-page=4&select=id,doi,title,publication_year,authorships,abstract_inverted_index"
+    }
+
+    internal fun buildEuropePmcSearchUrl(query: String): String {
+        val sanitized = query.replace(Regex("[()\"]"), " ").replace(Regex("\\s+"), " ").trim()
+        val encoded = URLEncoder.encode("($sanitized) AND OPEN_ACCESS:Y", Charsets.UTF_8.name())
+        return "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=$encoded&format=json&pageSize=4&resultType=core"
+    }
+
+    internal fun parseWikipediaSearch(
+        searchRoot: JsonElement,
+        extractsRoot: JsonElement? = null,
+        retrievedAt: Long = System.currentTimeMillis(),
+    ): List<ResearchSource> {
+        val results = searchRoot.jsonObject["query"]?.jsonObject?.get("search")?.jsonArray ?: return emptyList()
         val candidates = results.mapNotNull { element ->
             val item = element.jsonObject
-            val title = item["title"]?.jsonPrimitive?.content ?: return@mapNotNull null
-            val pageId = item["pageid"]?.jsonPrimitive?.content ?: return@mapNotNull null
-            val snippet = item["snippet"]?.jsonPrimitive?.content.orEmpty()
+            val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val pageId = item["pageid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (title.isBlank() || pageId.isBlank()) return@mapNotNull null
+            val snippet = item["snippet"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 .replace(Regex("<[^>]+>"), " ")
                 .replace("&quot;", "\"").replace("&#039;", "'")
                 .replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
@@ -240,48 +265,43 @@ object ResearchRepository {
             ) to pageId
         }
         if (candidates.isEmpty()) return emptyList()
-        val pageIds = URLEncoder.encode(candidates.joinToString("|") { it.second }, Charsets.UTF_8.name())
-        val extracts = runCatching {
-            val pageRoot = getJson(
-                "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=1&exchars=4000&pageids=$pageIds&format=json",
-            ).jsonObject
-            val pages = pageRoot["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching emptyMap()
-            pages.values.mapNotNull { page ->
-                val item = page.jsonObject
-                val id = item["pageid"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val excerpt = item["extract"]?.jsonPrimitive?.content.orEmpty()
-                id to excerpt
-            }.toMap()
-        }.getOrDefault(emptyMap())
-        val retrievedAt = System.currentTimeMillis()
+        val extracts = extractsRoot?.let { root ->
+            runCatching {
+                val pages = root.jsonObject["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching emptyMap()
+                pages.values.mapNotNull { page ->
+                    val item = page.jsonObject
+                    val id = item["pageid"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val excerpt = item["extract"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    id to excerpt
+                }.toMap()
+            }.getOrDefault(emptyMap())
+        }.orEmpty()
         return candidates.map { (source, id) ->
             source.copy(excerpt = extracts[id].orEmpty().take(1800), retrievedAtEpochMs = retrievedAt)
         }
     }
 
-    private fun openAlex(query: String): List<ResearchSource> {
-        val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
-        val root = getJson(
-            "https://api.openalex.org/works?search=$encoded&per-page=4&select=id,doi,title,publication_year,authorships,abstract_inverted_index",
-        ).jsonObject
-        val results = root["results"]?.jsonArray ?: return emptyList()
-        val retrievedAt = System.currentTimeMillis()
+    internal fun parseOpenAlexResponse(
+        root: JsonElement,
+        retrievedAt: Long = System.currentTimeMillis(),
+    ): List<ResearchSource> {
+        val results = root.jsonObject["results"]?.jsonArray ?: return emptyList()
         return results.mapNotNull { element ->
             val item = element.jsonObject
-            val title = item["title"]?.jsonPrimitive?.content?.trim().orEmpty()
-            val id = item["id"]?.jsonPrimitive?.content.orEmpty()
+            val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val id = item["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             if (title.isBlank() || id.isBlank()) return@mapNotNull null
-            val doi = item["doi"]?.jsonPrimitive?.content
-            val year = item["publication_year"]?.jsonPrimitive?.content?.toIntOrNull()
+            val doi = item["doi"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            val year = item["publication_year"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
             val authors = item["authorships"]?.jsonArray.orEmpty().take(3).mapNotNull { author ->
-                author.jsonObject["author"]?.jsonObject?.get("display_name")?.jsonPrimitive?.content
+                author.jsonObject["author"]?.jsonObject?.get("display_name")?.jsonPrimitive?.contentOrNull
             }
             val abstractIndex = runCatching { item["abstract_inverted_index"]?.jsonObject }.getOrNull()
             val abstractWords = mutableMapOf<Int, String>()
             abstractIndex?.forEach { (word, positions) ->
                 runCatching {
                     positions.jsonArray.forEach { position ->
-                        position.jsonPrimitive.content.toIntOrNull()?.let { abstractWords[it] = word }
+                        position.jsonPrimitive.contentOrNull?.toIntOrNull()?.let { abstractWords[it] = word }
                     }
                 }
             }
@@ -301,18 +321,12 @@ object ResearchRepository {
         }
     }
 
-    /**
-     * Europe PMC provides full-text XML for open-access PMC articles. Only records explicitly
-     * marked open access with a PMCID are fetched; other records remain metadata-only leads.
-     * Extracted text is bounded and still requires human claim review.
-     */
-    private fun europePmc(query: String): List<ResearchSource> {
-        val encoded = URLEncoder.encode("$query AND OPEN_ACCESS:Y", Charsets.UTF_8.name())
-        val root = getJson(
-            "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=$encoded&format=json&pageSize=4&resultType=core",
-        ).jsonObject
-        val results = root["resultList"]?.jsonObject?.get("result")?.jsonArray ?: return emptyList()
-        val retrievedAt = System.currentTimeMillis()
+    internal fun parseEuropePmcResponse(
+        root: JsonElement,
+        fullTextXmlFetcher: (pmcid: String) -> String = { "" },
+        retrievedAt: Long = System.currentTimeMillis(),
+    ): List<ResearchSource> {
+        val results = root.jsonObject["resultList"]?.jsonObject?.get("result")?.jsonArray ?: return emptyList()
         return results.take(3).mapIndexedNotNull { index, element ->
             val item = element.jsonObject
             val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -322,16 +336,13 @@ object ResearchRepository {
             if (title.isBlank() || !openAccess || !pmcid.matches(Regex("(?i)PMC[0-9]+"))) {
                 return@mapIndexedNotNull null
             }
-            val doi = item["doi"]?.jsonPrimitive?.contentOrNull
+            val doi = item["doi"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
             val year = item["firstPublicationDate"]?.jsonPrimitive?.contentOrNull
                 ?.take(4)?.toIntOrNull()
             val authors = item["authorString"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val xml = if (index < 2) {
                 try {
-                    getText(
-                        "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
-                        setOf("www.ebi.ac.uk"),
-                    )
+                    fullTextXmlFetcher(pmcid)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -355,6 +366,35 @@ object ResearchRepository {
         }
     }
 
+    private fun wikipedia(query: String): List<ResearchSource> {
+        val searchRoot = getJson(buildWikipediaSearchUrl(query))
+        val pageIds = searchRoot.jsonObject["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
+            .mapNotNull { it.jsonObject["pageid"]?.jsonPrimitive?.contentOrNull }
+        val extractsRoot = if (pageIds.isNotEmpty()) {
+            runCatching { getJson(buildWikipediaExtractsUrl(pageIds)) }.getOrNull()
+        } else null
+        return parseWikipediaSearch(searchRoot, extractsRoot)
+    }
+
+    private fun openAlex(query: String): List<ResearchSource> =
+        parseOpenAlexResponse(getJson(buildOpenAlexSearchUrl(query)))
+
+    /**
+     * Europe PMC provides full-text XML for open-access PMC articles. Only records explicitly
+     * marked open access with a PMCID are fetched; other records remain metadata-only leads.
+     * Extracted text is bounded and still requires human claim review.
+     */
+    private fun europePmc(query: String): List<ResearchSource> =
+        parseEuropePmcResponse(
+            root = getJson(buildEuropePmcSearchUrl(query)),
+            fullTextXmlFetcher = { pmcid ->
+                getText(
+                    "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
+                    setOf("www.ebi.ac.uk"),
+                )
+            },
+        )
+
     internal fun extractArticleText(xml: String): String {
         if (xml.isBlank() || xml.length > 2_000_000) return ""
         val body = Regex("(?is)<body[^>]*>(.*?)</body>").find(xml)?.groupValues?.get(1).orEmpty()
@@ -364,7 +404,7 @@ object ResearchRepository {
             .replace(Regex("(?is)<[^>]+>"), " ")
             .replace("&nbsp;", " ").replace("&#160;", " ")
             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-            .replace("&quot;", "\\\"").replace("&apos;", "'")
+            .replace("&quot;", "\"").replace("&apos;", "'")
             .replace(Regex("&#(\\d+);")) { match ->
                 match.groupValues[1].toIntOrNull()?.takeIf { it in 1..0x10FFFF }
                     ?.let { String(Character.toChars(it)) }.orEmpty()
@@ -378,11 +418,13 @@ object ResearchRepository {
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
         connection.instanceFollowRedirects = false
-        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (open-access research)")
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         connection.setRequestProperty("Accept", "application/xml,text/xml")
         try {
-            check(connection.responseCode in 200..299) {
-                "Research provider returned HTTP ${connection.responseCode}"
+            val code = connection.responseCode
+            check(code in 200..299) {
+                val retryAfter = connection.getHeaderField("Retry-After")?.let { " (Retry-After: $it)" }.orEmpty()
+                "Research provider returned HTTP $code$retryAfter"
             }
             val finalUri = URI(connection.url.toString())
             require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in allowedHosts) {
@@ -424,15 +466,19 @@ object ResearchRepository {
                 }
             }
 
-    private fun getJson(address: String): kotlinx.serialization.json.JsonElement {
+    private fun getJson(address: String): JsonElement {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 12_000
         connection.instanceFollowRedirects = false
-        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (research source discovery)")
+        connection.setRequestProperty("User-Agent", USER_AGENT)
         connection.setRequestProperty("Accept", "application/json")
         try {
-            check(connection.responseCode in 200..299) { "Research provider returned HTTP ${connection.responseCode}" }
+            val code = connection.responseCode
+            check(code in 200..299) {
+                val retryAfter = connection.getHeaderField("Retry-After")?.let { " (Retry-After: $it)" }.orEmpty()
+                "Research provider returned HTTP $code$retryAfter"
+            }
             val finalUri = URI(connection.url.toString())
             require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in
                 setOf("en.wikipedia.org", "api.openalex.org", "www.ebi.ac.uk")

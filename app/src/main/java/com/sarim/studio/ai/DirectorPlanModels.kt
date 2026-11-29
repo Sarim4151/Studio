@@ -126,6 +126,12 @@ data class ResearchClaim(
     val evidenceMatches: List<ClaimEvidenceMatch> = emptyList(),
     /** Distinguishes factual assertions from speculative or interpretive narration. */
     val category: ClaimCategory = ClaimCategory.FACTUAL,
+    /** 0-100 heuristic confidence for category assignment; never a factual truth score. */
+    val classificationConfidence: Int = 50,
+    /** True when classification cues are weak or mixed and require human inspection. */
+    val classificationUncertain: Boolean = false,
+    /** Transparent explanation of why this category/uncertainty was assigned. */
+    val classificationRationale: String = "",
 )
 
 @Serializable

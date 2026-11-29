@@ -281,7 +281,9 @@ object Phase2DirectorOrchestrator {
                 narration = beatLinkedScript.narration,
                 modelExtractedClaims = rawModelScript.claims,
             )
-            val evidenceClaims = ResearchRepository.attachEvidenceMatches(composedClaims, trustedSources)
+            val evidenceClaims = com.sarim.studio.ai.NarrationClaimExtractor.refineWithEvidence(
+                ResearchRepository.attachEvidenceMatches(composedClaims, trustedSources),
+            )
             val linkedScript = beatLinkedScript.copy(
                 researchSources = trustedSources,
                 claims = evidenceClaims,
