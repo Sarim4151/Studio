@@ -72,4 +72,16 @@ class AssetTimelineAttachmentTest {
         }
         assertTrue(result.isFailure)
     }
+
+    @Test fun unknownOrZeroMediaMetadataIsStoredAsUnknown() {
+        val updated = AssetTimelineAttachment.attach(
+            StudioProject(title = "Unknown metadata"), asset(AssetType.VIDEO),
+            "content://video/unknown", durationMs = 0L, sourceWidth = 0, sourceHeight = -1,
+        )
+        val clip = updated.scenes.single().tracks.single().clips.single()
+        assertEquals(null, clip.sourceDurationMs)
+        assertEquals(null, clip.sourceWidth)
+        assertEquals(null, clip.sourceHeight)
+    }
+
 }
