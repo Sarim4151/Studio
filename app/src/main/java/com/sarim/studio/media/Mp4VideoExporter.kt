@@ -82,7 +82,7 @@ object Mp4VideoExporter {
         val height = project.height
         val fps = project.framesPerSecond
         val totalFrames = endFrameExclusive - startFrame
-        val choice = findEncoder()
+        val choice = findEncoder(width, height, fps)
         val codecInfo = choice.info
         val colorFormat = choice.colorFormat
         val yuvLayout = choice.layout
@@ -298,11 +298,14 @@ object Mp4VideoExporter {
         val flexibleImageInput: Boolean = false,
     )
 
-    private fun findEncoder(): EncoderChoice {
+    private fun findEncoder(width: Int, height: Int, fps: Int): EncoderChoice {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { info -> info.isEncoder && info.supportedTypes.any { it.equals(MIME, ignoreCase = true) } }
+            .sortedBy { info -> if (android.os.Build.VERSION.SDK_INT >= 29 && info.isHardwareAccelerated) 0 else 1 }
         for (info in codecs) {
-            if (!info.isEncoder || info.supportedTypes.none { it.equals(MIME, ignoreCase = true) }) continue
             val capabilities = runCatching { info.getCapabilitiesForType(MIME) }.getOrNull() ?: continue
+            val videoCapabilities = capabilities.videoCapabilities ?: continue
+            if (!videoCapabilities.areSizeAndRateSupported(width, height, fps.toDouble())) continue
             val formats = capabilities.colorFormats.toSet()
             // Flexible Image input exposes actual row/pixel strides, avoiding assumptions about
             // vendor-specific padded byte-buffer layouts. Prefer it whenever the encoder supports it.
@@ -319,6 +322,6 @@ object Mp4VideoExporter {
                     Yuv420Converter.Layout.PLANAR)
             }
         }
-        error("No H.264 encoder advertising planar, semi-planar or flexible YUV420 input is available on this device")
+        error("No H.264 encoder supports ${width}x${height} at ${fps} FPS with a compatible YUV420 input format")
     }
 }
