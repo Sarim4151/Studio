@@ -29,6 +29,7 @@ class AssetTimelineAttachmentTest {
         assertEquals(1, scene.tracks.size)
         assertEquals(1, scene.layers.size)
         assertEquals(null, scene.tracks.single().clips.single().sourceUri)
+        assertEquals(image.id, scene.tracks.single().clips.single().assetId)
         assertTrue(com.sarim.studio.media.VideoExportValidator.inspect(updated).canExport)
     }
 
@@ -44,6 +45,7 @@ class AssetTimelineAttachmentTest {
             val track = updated.scenes.single().tracks.single()
             assertEquals(expectedKind, track.kind)
             assertNotNull(track.clips.single().sourceUri)
+            assertEquals(asset(type).id, track.clips.single().assetId)
             assertEquals(60, track.clips.single().durationFrames)
         }
     }
