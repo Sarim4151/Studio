@@ -62,7 +62,8 @@ object AdaptiveRenderPolicySelector {
     ): AdaptiveRenderPolicy {
         val benchmarkConstrained = benchmark?.let {
             it.thermalStop || it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
-                (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0)
+                (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0) ||
+                (it.decoderFramesPerSecond != null && it.decoderFramesPerSecond < 18.0)
         } == true
         val deviceConstrained = lowMemory || availableRamBytes < 1_536L * 1024L * 1024L || thermalStatus >= 3
         val highHeadroom = availableRamBytes >= 2_500L * 1024L * 1024L &&
@@ -186,6 +187,7 @@ object DeviceCapabilityProfiler {
             .putFloat("canvas_fps", result.canvasFramesPerSecond.toFloat())
             .putFloat("yuv_fps", result.yuvFramesPerSecond.toFloat())
             .putFloat("encoder_fps", (result.encoderFramesPerSecond ?: -1.0).toFloat())
+            .putFloat("decoder_fps", (result.decoderFramesPerSecond ?: -1.0).toFloat())
             .putString("encoder_name", result.encoderName)
             .putInt("encoded_frames", result.encodedFrames)
             .putLong("elapsed_ms", result.elapsedMs)
@@ -198,10 +200,12 @@ object DeviceCapabilityProfiler {
         val prefs = context.applicationContext.getSharedPreferences("studio_device_profile", Context.MODE_PRIVATE)
         if (!prefs.contains("completed_at")) return null
         val encoderFps = prefs.getFloat("encoder_fps", -1f).takeIf { it >= 0f }?.toDouble()
+        val decoderFps = prefs.getFloat("decoder_fps", -1f).takeIf { it >= 0f }?.toDouble()
         return WorkloadBenchmarkResult(
             canvasFramesPerSecond = prefs.getFloat("canvas_fps", 0f).toDouble(),
             yuvFramesPerSecond = prefs.getFloat("yuv_fps", 0f).toDouble(),
             encoderFramesPerSecond = encoderFps,
+            decoderFramesPerSecond = decoderFps,
             encoderName = prefs.getString("encoder_name", null),
             encodedFrames = prefs.getInt("encoded_frames", 0),
             elapsedMs = prefs.getLong("elapsed_ms", 0L),
