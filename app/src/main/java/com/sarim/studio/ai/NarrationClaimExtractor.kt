@@ -20,7 +20,7 @@ object NarrationClaimExtractor {
             .map { it.replace(PERIOD_SENTINEL, '.').trim().trim('"', '\'', '“', '”') }
             .filter { sentence ->
                 sentence.endsWith("?").not() &&
-                    sentence.split(Regex("[^\\p{L}\\p{N}]+")).count { it.length >= 2 } >= 4
+                    sentence.split(Regex("[^\\p{L}\\p{N}]+")).count { it.length >= 2 } >= 3
             }
             .distinctBy(String::lowercase)
         return sentences.map { sentence ->
