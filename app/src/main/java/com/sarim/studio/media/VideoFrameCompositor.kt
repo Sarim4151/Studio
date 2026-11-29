@@ -37,6 +37,12 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
         retrievers.keys.filter { it !in activeIds }.forEach { staleId ->
             retrievers.remove(staleId)?.let { stale -> runCatching { stale.release() } }
         }
+        // The scene renderer invokes this callback while its canvas is normalized to 0..1.
+        // Cancel that scale so the footage compositor can draw in output-pixel coordinates,
+        // while preserving the active camera transform.
+        val save = canvas.save()
+        canvas.scale(1f / width, 1f / height)
+        try {
         active.forEach { resolved ->
             val clip = resolved.clip
             val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
@@ -69,6 +75,9 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
             } finally {
                 if (!frame.isRecycled) frame.recycle()
             }
+        }
+        } finally {
+            canvas.restoreToCount(save)
         }
     }
 
