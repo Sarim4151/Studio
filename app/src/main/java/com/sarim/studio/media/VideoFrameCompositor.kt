@@ -1,0 +1,96 @@
+package com.sarim.studio.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import com.sarim.studio.model.StudioScene
+
+/**
+ * Decodes timeline video clips one frame at a time and paints them as the scene's footage
+ * background. It deliberately retains only one decoded frame per active clip.
+ *
+ * Video footage is currently composited beneath the procedural scene renderer. A future
+ * unified layer-stack renderer can interleave footage with image/vector/character layers.
+ */
+class VideoFrameCompositor(context: Context) : AutoCloseable {
+    private val appContext = context.applicationContext
+    private val retrievers = mutableMapOf<String, MediaMetadataRetriever>()
+    private val lastFrames = mutableMapOf<String, Bitmap>()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    fun drawBackground(
+        canvas: Canvas,
+        scene: StudioScene,
+        timelineFrame: Int,
+        framesPerSecond: Int,
+        width: Int,
+        height: Int,
+    ) {
+        val active = TimelineMediaResolver.activeVideoClips(scene, timelineFrame, framesPerSecond)
+        active.forEach { resolved ->
+            val clip = resolved.clip
+            val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
+            val retriever = retrievers.getOrPut(clip.id) {
+                MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
+            }
+            val frame = retriever.getFrameAtTime(
+                resolved.sourcePositionMs * 1_000L,
+                MediaMetadataRetriever.OPTION_CLOSEST,
+            ) ?: error("Could not decode video frame for clip ${clip.id}")
+            lastFrames.put(clip.id, frame)?.let { old ->
+                if (old !== frame && !old.isRecycled) old.recycle()
+            }
+            drawCover(canvas, frame, width, height, clip.opacity, clip.sourceRotationDegrees ?: 0)
+        }
+    }
+
+    private fun drawCover(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        width: Int,
+        height: Int,
+        opacity: Float,
+        rotationDegrees: Int,
+    ) {
+        if (opacity <= 0f || bitmap.isRecycled) return
+        val rotation = ((rotationDegrees % 360) + 360) % 360
+        val quarterTurn = rotation == 90 || rotation == 270
+        val drawWidth = if (quarterTurn) height else width
+        val drawHeight = if (quarterTurn) width else height
+        val targetAspect = drawWidth.toFloat() / drawHeight.coerceAtLeast(1)
+        val sourceAspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+        val source = if (sourceAspect > targetAspect) {
+            val cropWidth = (bitmap.height * targetAspect).toInt().coerceIn(1, bitmap.width)
+            val left = (bitmap.width - cropWidth) / 2
+            Rect(left, 0, left + cropWidth, bitmap.height)
+        } else {
+            val cropHeight = (bitmap.width / targetAspect).toInt().coerceIn(1, bitmap.height)
+            val top = (bitmap.height - cropHeight) / 2
+            Rect(0, top, bitmap.width, top + cropHeight)
+        }
+        val destination = RectF(
+            -drawWidth * 0.5f, -drawHeight * 0.5f,
+            drawWidth * 0.5f, drawHeight * 0.5f,
+        )
+        paint.alpha = (opacity.coerceIn(0f, 1f) * 255f).toInt()
+        val save = canvas.save()
+        canvas.rotate(rotation.toFloat(), width * 0.5f, height * 0.5f)
+        canvas.drawBitmap(bitmap, source, destination.apply {
+            offset(width * 0.5f, height * 0.5f)
+        }, paint)
+        canvas.restoreToCount(save)
+        paint.alpha = 255
+    }
+
+    override fun close() {
+        lastFrames.values.forEach { if (!it.isRecycled) it.recycle() }
+        lastFrames.clear()
+        retrievers.values.forEach { runCatching { it.release() } }
+        retrievers.clear()
+    }
+}
