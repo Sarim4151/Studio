@@ -390,8 +390,8 @@ class PixabayProvider(private val apiKey: () -> String?) : AssetProvider {
             }.getOrNull()
         }
         val videos = try {
-            getJsonObject("https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true")
-            ["hits"]?.jsonArray.orEmpty().mapNotNull { raw ->
+            val videoRoot = getJsonObject("https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=$count&safesearch=true")
+            videoRoot["hits"]?.jsonArray.orEmpty().mapNotNull { raw ->
                 runCatching {
                     val item = raw.jsonObject
                     val variants = item["videos"]?.jsonObject ?: return@runCatching null
