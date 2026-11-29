@@ -1,7 +1,7 @@
 package com.sarim.studio.editor
 
 import com.sarim.studio.ai.FactCheckStatus
-import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.ProductionClaimComposer
 import com.sarim.studio.ai.ResearchRepository
 import com.sarim.studio.ai.ResearchSource
 import com.sarim.studio.model.StudioProject
@@ -57,7 +57,13 @@ object ResearchAssistedProductionPipeline {
             warnings += "Rejected ${discovery.sources.size - sources.size} untrusted or duplicate research source entries."
         }
 
-        val researchedScript = ResearchRepository.linkSourcesToBeats(baseScript, sources).copy(
+        val linkedScript = ResearchRepository.linkSourcesToBeats(baseScript, sources)
+        val researchedClaims = ProductionClaimComposer.compose(
+            generatedClaims = linkedScript.claims,
+            narration = linkedScript.narration,
+        )
+        val researchedScript = linkedScript.copy(
+            claims = researchedClaims,
             researchSources = sources,
             factCheckStatus = FactCheckStatus.NOT_REVIEWED,
             researchNotes = baseScript.researchNotes + when {
