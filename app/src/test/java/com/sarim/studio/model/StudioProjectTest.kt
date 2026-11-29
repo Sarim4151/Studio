@@ -212,6 +212,7 @@ class StudioProjectTest {
             layerId = "video-layer",
             durationFrames = 240,
             sourceUri = "content://media/external/video/media/42",
+            assetId = "catalogue-asset-42",
             sourceMimeType = "video/mp4",
             sourceDurationMs = 10_000L,
             sourceWidth = 3840,
@@ -234,6 +235,7 @@ class StudioProjectTest {
             """{"layerId":"legacy-layer","durationFrames":48}""",
         )
         assertEquals(null, clip.sourceUri)
+        assertEquals(null, clip.assetId)
         assertEquals(null, clip.sourceMimeType)
         assertEquals(null, clip.sourceDurationMs)
         assertEquals(null, clip.sourceWidth)
@@ -289,6 +291,35 @@ class StudioProjectTest {
             format.encodeToString(StudioProject.serializer(), project),
         )
         assertEquals(plan, restored.directorPlan)
+    }
+
+
+    @Test
+    fun projectAuditNotesAndTimelineAssetIdsSurviveSaveAndReopen() {
+        val clip = TimelineClip(
+            layerId = "video-layer", durationFrames = 48,
+            sourceUri = "content://media/video/1", assetId = "asset-video-1",
+        )
+        val project = StudioProject(
+            title = "Audited production",
+            productionAuditNotes = listOf(
+                "Skipped asset 'unknown.png': licence is unknown.",
+                "Procedural visuals were used as a fallback.",
+            ),
+            scenes = listOf(StudioScene(title = "Scene", tracks = listOf(
+                TimelineTrack(name = "Footage", kind = TimelineTrackKind.VIDEO, clips = listOf(clip)),
+            ))),
+        )
+        val encoded = Json { encodeDefaults = true }.encodeToString(StudioProject.serializer(), project)
+        val restored = Json.decodeFromString<StudioProject>(encoded)
+        assertEquals(project.productionAuditNotes, restored.productionAuditNotes)
+        assertEquals("asset-video-1", restored.scenes.single().tracks.single().clips.single().assetId)
+    }
+
+    @Test
+    fun legacyProjectDefaultsProductionAuditNotesToEmpty() {
+        val restored = Json.decodeFromString<StudioProject>("""{"title":"Legacy project"}""")
+        assertTrue(restored.productionAuditNotes.isEmpty())
     }
 
 }
