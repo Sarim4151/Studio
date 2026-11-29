@@ -41,6 +41,9 @@ class DirectorPlanModelsTest {
         assertThrows(IllegalArgumentException::class.java) {
             ProductionBrief(topic = "Topic", keyPoints = List(25) { "Point $it" })
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", keyPoints = listOf("   "))
+        }
     }
 
     @Test fun generatedActionsStartAsProposals() {
