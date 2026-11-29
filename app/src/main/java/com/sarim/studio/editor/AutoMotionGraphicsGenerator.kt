@@ -38,6 +38,8 @@ data class AutoMotionBrief(
     val style: AutoMotionStyle = AutoMotionStyle.MIDNIGHT,
     val preset: AutoMotionPreset = AutoMotionPreset.EXPLAINER,
     val dataPoints: List<AutoMotionDataPoint> = emptyList(),
+    /** Optional model-directed storyboard; visual generation remains bounded and procedural. */
+    val directorStoryboard: List<StoryboardScene> = emptyList(),
 ) {
     init {
         require(topic.isNotBlank()) { "Enter a topic" }
@@ -85,7 +87,7 @@ object AutoMotionGraphicsGenerator {
                     "What to remember",
                 )[(index - 1).coerceAtLeast(0) % 4]
             }
-            val sceneTitle = when (brief.preset) {
+            val fallbackTitle = when (brief.preset) {
                 AutoMotionPreset.EXPLAINER -> when {
                     isOpening -> "Opening"
                     isClosing -> "Takeaway"
@@ -107,11 +109,19 @@ object AutoMotionGraphicsGenerator {
                     else -> "Type sequence ${index.toString().padStart(2, '0')}"
                 }
             }
+            val directorScene = brief.directorStoryboard.takeIf { it.isNotEmpty() }
+                ?.get((index.toLong() * brief.directorStoryboard.size / sceneCount)
+                    .toInt().coerceIn(0, brief.directorStoryboard.lastIndex))
+            val sceneTitle = directorScene?.title?.trim()?.take(64)?.ifBlank { fallbackTitle } ?: fallbackTitle
+            val visualHeadline = directorScene?.purpose?.trim()?.take(180)?.ifBlank { point } ?: point
+            val visualElements = directorScene?.shots.orEmpty()
+                .flatMap { it.visualElements }
+                .map(String::trim).filter(String::isNotBlank).distinct().take(2)
             createScene(
                 index = index,
                 total = sceneCount,
                 title = sceneTitle,
-                headline = point,
+                headline = visualHeadline,
                 topic = brief.topic.trim(),
                 preset = brief.preset,
                 dataPoints = brief.dataPoints,
@@ -120,6 +130,7 @@ object AutoMotionGraphicsGenerator {
                 opening = isOpening,
                 closing = isClosing,
                 fps = fps,
+                directorVisualElements = visualElements,
             )
         }
         val savedBrief = ProductionBrief(
@@ -297,6 +308,7 @@ object AutoMotionGraphicsGenerator {
         opening: Boolean,
         closing: Boolean,
         fps: Int,
+        directorVisualElements: List<String> = emptyList(),
     ): StudioScene {
         val durationSeconds = durationFrames.toFloat() / fps
         val elements = mutableListOf<GraphicElement>()
@@ -341,6 +353,10 @@ object AutoMotionGraphicsGenerator {
         text(headline, 0.105f, 0.34f, headlineSize, palette.foreground, 0.35f)
         text(if (opening) "A visual exploration" else if (closing) "Remember the question. Keep exploring." else topic,
             0.105f, 0.70f, 0.021f, palette.muted, 0.8f)
+        directorVisualElements.take(2).forEachIndexed { visualIndex, visual ->
+            text(visual.take(52), 0.58f, 0.70f + visualIndex * 0.045f,
+                0.012f, palette.muted, 0.9f + visualIndex * 0.1f)
+        }
         shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
         shape(GraphicElementKind.LINE, 0.105f, 0.91f, 0.78f, 0f, palette.muted, delay = 0.1f, seconds = 0.01f, filled = false)
         shape(GraphicElementKind.LINE, 0.105f, 0.91f, 0.78f * (index + 1).toFloat() / total, 0f,
