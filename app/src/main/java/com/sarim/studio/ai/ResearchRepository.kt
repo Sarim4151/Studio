@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -13,7 +14,7 @@ import java.net.URLEncoder
 import java.net.URL
 
 /**
- * Free, keyless research discovery from Wikimedia and OpenAlex.
+ * Free, keyless research discovery from Wikimedia, OpenAlex and Europe PMC.
  * Results are source leads, not proof that a narration claim is correct.
  */
 object ResearchRepository {
@@ -60,6 +61,15 @@ object ResearchRepository {
                 emptyList()
             }
             papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
+            val openAccessPapers = try {
+                europePmc(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                warnings += "Europe PMC discovery for '$query' failed (${error.javaClass.simpleName})."
+                emptyList()
+            }
+            openAccessPapers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
         }
         val trusted = collected.values.filter(::isTrustedSource).take(12)
         if (trusted.isEmpty() && warnings.isEmpty()) {
@@ -97,7 +107,7 @@ object ResearchRepository {
             uri.userInfo == null && uri.fragment == null &&
             (uri.port == -1 || uri.port == 443) &&
             !uri.query.orEmpty().contains(Regex("(?i)(^|[&;])(key|api[_-]?key|token|access[_-]?token|secret|password)=")) &&
-            host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org")
+            host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org", "europepmc.org", "www.ebi.ac.uk")
     }
 
     private fun wikipedia(query: String): List<ResearchSource> {
@@ -180,6 +190,106 @@ object ResearchRepository {
                 excerpt = abstractWords.toSortedMap().values.joinToString(" ").take(1800),
                 retrievedAtEpochMs = retrievedAt,
             )
+        }
+    }
+
+
+    /**
+     * Europe PMC provides full-text XML for open-access PMC articles. Only records explicitly
+     * marked open access with a PMCID are fetched; other records remain metadata-only leads.
+     * Extracted text is bounded and still requires human claim review.
+     */
+    private fun europePmc(query: String): List<ResearchSource> {
+        val encoded = URLEncoder.encode("$query AND OPEN_ACCESS:Y", Charsets.UTF_8.name())
+        val root = getJson(
+            "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=$encoded&format=json&pageSize=4&resultType=core",
+        ).jsonObject
+        val results = root["resultList"]?.jsonObject?.get("result")?.jsonArray ?: return emptyList()
+        val retrievedAt = System.currentTimeMillis()
+        return results.mapNotNull { element ->
+            val item = element.jsonObject
+            val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val pmcid = item["pmcid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val openAccess = item["isOpenAccess"]?.jsonPrimitive?.contentOrNull
+                ?.equals("Y", true) == true
+            if (title.isBlank() || !openAccess || !pmcid.matches(Regex("(?i)PMC[0-9]+"))) {
+                return@mapNotNull null
+            }
+            val doi = item["doi"]?.jsonPrimitive?.contentOrNull
+            val year = item["firstPublicationDate"]?.jsonPrimitive?.contentOrNull
+                ?.take(4)?.toIntOrNull()
+            val authors = item["authorString"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val xml = runCatching {
+                getText(
+                    "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
+                    setOf("www.ebi.ac.uk"),
+                )
+            }.getOrDefault("")
+            val fullText = extractArticleText(xml).take(12_000)
+            ResearchSource(
+                title = title,
+                sourceUrl = "https://europepmc.org/articles/$pmcid",
+                provider = "Europe PMC · Open Access",
+                snippet = buildString {
+                    if (year != null) append("Published $year")
+                    if (authors.isNotBlank()) append(if (isEmpty()) "Authors: " else " · Authors: ").append(authors.take(240))
+                },
+                publishedYear = year,
+                doi = doi,
+                excerpt = fullText.ifBlank { item["abstractText"]?.jsonPrimitive?.contentOrNull.orEmpty() }.take(1800),
+                retrievedAtEpochMs = retrievedAt,
+            )
+        }
+    }
+
+    private fun extractArticleText(xml: String): String {
+        if (xml.isBlank() || xml.length > 2_000_000) return ""
+        val body = Regex("(?is)<body[^>]*>(.*?)</body>").find(xml)?.groupValues?.get(1).orEmpty()
+        if (body.isBlank()) return ""
+        return body
+            .replace(Regex("(?is)<(script|style|fig|table-wrap|ref-list|ack|supplementary-material)\\b[^>]*>.*?</\\1\\s*>"), " ")
+            .replace(Regex("(?is)<[^>]+>"), " ")
+            .replace("&nbsp;", " ").replace("&#160;", " ")
+            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\\\"").replace("&apos;", "'")
+            .replace(Regex("&#(\\d+);")) { match ->
+                match.groupValues[1].toIntOrNull()?.takeIf { it in 1..0x10FFFF }
+                    ?.let { String(Character.toChars(it)) }.orEmpty()
+            }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun getText(address: String, allowedHosts: Set<String>): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 15_000
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (open-access research)")
+        connection.setRequestProperty("Accept", "application/xml,text/xml")
+        try {
+            check(connection.responseCode in 200..299) {
+                "Research provider returned HTTP ${connection.responseCode}"
+            }
+            val finalUri = URI(connection.url.toString())
+            require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in allowedHosts) {
+                "Research provider redirected outside the trusted HTTPS endpoints"
+            }
+            return connection.inputStream.bufferedReader().use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(8192)
+                var total = 0
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 2_000_000) { "Research XML exceeded the size limit" }
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
+            }
+        } finally {
+            connection.disconnect()
         }
     }
 
