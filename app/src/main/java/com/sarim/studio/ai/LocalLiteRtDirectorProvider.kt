@@ -80,7 +80,7 @@ class LocalLiteRtDirectorProvider(
                     extraContext = mapOf("enable_thinking" to false),
                 ).collect { message ->
                     if (message.finishReason == null) {
-                        output.append(message.text)
+                        output.append(message.toString())
                         require(output.length <= 220_000) {
                             "Local Director response exceeded the size limit"
                         }
