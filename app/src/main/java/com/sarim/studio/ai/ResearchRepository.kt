@@ -8,7 +8,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
-import java.net.URLEncoder
+import java.net.URL
+import java.net.URIEncoder
 import java.net.URL
 
 /**
@@ -42,7 +43,7 @@ object ResearchRepository {
                 }
                 papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
             }
-            collected.values.take(12)
+            collected.values.filter(::isTrustedSource).take(12)
         }
 
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
@@ -63,6 +64,14 @@ object ResearchRepository {
             beat.copy(sourceUrls = matches)
         }
         return script.copy(narration = linked)
+    }
+
+    private fun isTrustedSource(source: ResearchSource): Boolean {
+        val uri = runCatching { URI(source.sourceUrl) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return uri.scheme.equals("https", true) && uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443) &&
+            host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org")
     }
 
     private fun wikipedia(query: String): List<ResearchSource> {
@@ -145,7 +154,10 @@ object ResearchRepository {
         connection.setRequestProperty("Accept", "application/json")
         try {
             check(connection.responseCode in 200..299) { "Research provider returned HTTP ${connection.responseCode}" }
-            require(connection.url.protocol.equals("https", true)) { "Research provider redirected to an insecure URL" }
+            val finalUri = URI(connection.url.toString())
+            require(finalUri.scheme.equals("https", true) && finalUri.host?.lowercase() in
+                setOf("en.wikipedia.org", "api.openalex.org", "openalex.org")
+            ) { "Research provider redirected outside the trusted HTTPS endpoints" }
             val body = connection.inputStream.use { input ->
                 val output = StringBuilder()
                 val reader = input.bufferedReader()
