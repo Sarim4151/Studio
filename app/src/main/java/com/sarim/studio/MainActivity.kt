@@ -101,6 +101,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
