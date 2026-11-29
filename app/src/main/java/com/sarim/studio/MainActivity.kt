@@ -2114,6 +2114,15 @@ private fun ProjectEditor(
                                 )
                                 Text(action.parametersJson, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                                 if (action.status == com.sarim.studio.ai.DirectorActionStatus.APPROVED &&
+                                    directorTools.toolFor(action.type) == null
+                                ) {
+                                    Text(
+                                        "No registered production tool supports this action type yet; it remains non-executable.",
+                                        color = Color(0xFFFFC66D),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (action.status == com.sarim.studio.ai.DirectorActionStatus.APPROVED &&
                                     directorTools.toolFor(action.type) != null
                                 ) {
                                     TextButton(onClick = {
@@ -2128,6 +2137,8 @@ private fun ProjectEditor(
                                                     ) else it
                                                 })
                                                 applyEdit(updatedProject.copy(directorPlan = updatedPlan))
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
                                             } catch (error: Exception) {
                                                 val plan = current.directorPlan ?: return@launch
                                                 val updatedPlan = plan.copy(actions = plan.actions.map {
