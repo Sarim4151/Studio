@@ -69,7 +69,6 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - Short-form single-file export does not mux narration/audio. Narrated automatic exports are routed through segmented AAC mixing and stitching.
 - Device builds and regression tests remain unverified until the billing restriction is lifted.
 - The workload benchmark is a short synthetic 640×360 renderer/encoder/decoder sample using a temporary generated MP4, not a full project export or representative footage compatibility test. It must not be treated as a certified 1080p sustained-render score.
-- Adaptive preview currently caps playback frame cadence; a separate low-resolution offscreen preview renderer remains future work.
 
 ## Execution rules
 - Do not claim a phase complete unless its connected implementation is inspected and verified.
