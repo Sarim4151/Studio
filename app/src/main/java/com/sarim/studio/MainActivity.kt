@@ -2743,12 +2743,38 @@ private fun DirectorBriefDialog(
     }
     var model by remember { mutableStateOf(preferences.getString("model", "").orEmpty()) }
     var apiKey by remember { mutableStateOf("") }
+    var localModelPath by remember {
+        mutableStateOf(preferences.getString("local_model_path", "").orEmpty())
+    }
+    val scope = rememberCoroutineScope()
+    val localModelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val destination = withContext(Dispatchers.IO) {
+                    val target = java.io.File(context.filesDir, "director-model.litertlm")
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("Unable to read the selected model file")
+                    input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
+                    require(target.length() >= 16L * 1024L * 1024L) { "Selected file is too small to be a language model" }
+                    target
+                }
+                localModelPath = destination.absolutePath
+                preferences.edit().putString("local_model_path", destination.absolutePath).apply()
+                endpoint = "litert://local"
+                model = "local-model"
+            } catch (error: Exception) {
+                android.widget.Toast.makeText(context, "Local model import failed: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     val durationValue = duration.toIntOrNull()
     val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
     val valid = topic.isNotBlank() && language.isNotBlank() &&
         durationValue != null && durationValue in 15..7200 &&
         points.size <= 24 && points.all { it.length <= 180 }
-    val providerReady = endpoint.isNotBlank() && model.isNotBlank()
+    val localProviderSelected = endpoint.equals("litert://local", true)
+    val providerReady = if (localProviderSelected) localModelPath.isNotBlank()
+        else endpoint.isNotBlank() && model.isNotBlank()
 
     AlertDialog(
         onDismissRequest = { if (!isGenerating) onDismiss() },
@@ -2757,7 +2783,7 @@ private fun DirectorBriefDialog(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Text(
-                        "Generate with an online OpenAI-compatible HTTPS provider, or run a compatible local model server on this phone and use http://localhost:PORT/v1/chat/completions. Studio does not bundle model weights; local inference requires a separately installed server and model. No paid provider is required.",
+                        "Choose an online OpenAI-compatible HTTPS provider, a localhost model server, or import a .litertlm model for fully on-device inference. Local model files are copied to app-private storage and run with LiteRT-LM on CPU. Small models are recommended for this phone; model weights are not bundled in the APK.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -2777,6 +2803,15 @@ private fun DirectorBriefDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Require factual research", modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
+                    }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { localModelPicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (localModelPath.isBlank()) "＋ Import local .litertlm model" else "Change local model · imported") }
+                    if (localModelPath.isNotBlank()) {
+                        Text("Local model ready · ${java.io.File(localModelPath).length() / (1024L * 1024L)} MB", color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item { Text("LANGUAGE MODEL PROVIDER", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium) }
@@ -2801,7 +2836,7 @@ private fun DirectorBriefDialog(
                 }
                 item {
                     Text(
-                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory. Remote endpoints must use HTTPS; cleartext HTTP is accepted only for localhost on this phone. Your brief is sent only after you press Generate.",
+                        "Remote endpoint/model settings are saved on this device. API keys stay only in this dialog's memory. Remote endpoints require HTTPS; HTTP is accepted only for localhost. Imported local models stay in app-private storage. Your brief is sent only after Generate.",
                         color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
                     )
                 }
