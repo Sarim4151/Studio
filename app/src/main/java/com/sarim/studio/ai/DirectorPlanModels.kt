@@ -30,6 +30,8 @@ data class ProductionScript(
     val researchNotes: List<String> = emptyList(),
     val factCheckStatus: FactCheckStatus = FactCheckStatus.NOT_REVIEWED,
     val researchSources: List<ResearchSource> = emptyList(),
+    /** User-supplied factual assertions tracked separately from narration prose. */
+    val claims: List<ResearchClaim> = emptyList(),
 )
 
 @Serializable
@@ -70,6 +72,27 @@ data class StoryboardShot(
     val cameraDirection: String = "Static",
     val durationSeconds: Float,
     val transitionToNext: String = "Cut",
+)
+
+@Serializable
+enum class ClaimReviewStatus { NOT_REVIEWED, SUPPORTED, CONTRADICTED, INSUFFICIENT_EVIDENCE }
+
+@Serializable
+data class ClaimCitation(
+    val sourceUrl: String,
+    /** Optional page, section, table, or short quotation locator entered by the reviewer. */
+    val locator: String = "",
+)
+
+@Serializable
+data class ResearchClaim(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String,
+    val narrationBeatId: String? = null,
+    /** Explicit citations selected by a human; beat source leads are not citations. */
+    val citations: List<ClaimCitation> = emptyList(),
+    val reviewStatus: ClaimReviewStatus = ClaimReviewStatus.NOT_REVIEWED,
+    val reviewerNote: String = "",
 )
 
 @Serializable
