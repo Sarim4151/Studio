@@ -368,6 +368,7 @@ private fun ProjectEditor(
     val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
+    val directorTools = remember { com.sarim.studio.ai.DirectorProductionTools.createRegistry() }
     val downloadManager = remember(context) { AssetDownloadManager(context) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
         if (uri != null) {
@@ -2093,7 +2094,7 @@ private fun ProjectEditor(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             Text(
-                                "These are review-only proposals. Approval records your decision; no production action is executed yet because concrete action tools are not registered.",
+                                "Approve each proposal before execution. Studio currently provides allow-listed scene creation, layer creation and camera-keyframe tools; other action types remain non-executable proposals.",
                                 color = Color(0xFFFFC66D),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -2112,7 +2113,35 @@ private fun ProjectEditor(
                                     color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall,
                                 )
                                 Text(action.parametersJson, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                if (action.status == com.sarim.studio.ai.DirectorActionStatus.PROPOSED) {
+                                if (action.status == com.sarim.studio.ai.DirectorActionStatus.APPROVED &&
+                                    directorTools.toolFor(action.type) != null
+                                ) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val plan = current.directorPlan ?: return@launch
+                                                val updatedProject = directorTools.execute(action, current)
+                                                val updatedPlan = plan.copy(actions = plan.actions.map {
+                                                    if (it.id == action.id) it.copy(
+                                                        status = com.sarim.studio.ai.DirectorActionStatus.SUCCEEDED,
+                                                        errorMessage = null,
+                                                    ) else it
+                                                })
+                                                applyEdit(updatedProject.copy(directorPlan = updatedPlan))
+                                            } catch (error: Exception) {
+                                                val plan = current.directorPlan ?: return@launch
+                                                val updatedPlan = plan.copy(actions = plan.actions.map {
+                                                    if (it.id == action.id) it.copy(
+                                                        status = com.sarim.studio.ai.DirectorActionStatus.FAILED,
+                                                        errorMessage = error.message?.take(240),
+                                                    ) else it
+                                                })
+                                                applyEdit(current.copy(directorPlan = updatedPlan))
+                                                Toast.makeText(context, "Director action failed · ${error.message}", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }) { Text("Execute approved action") }
+                                } else if (action.status == com.sarim.studio.ai.DirectorActionStatus.PROPOSED) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
                                             val plan = current.directorPlan ?: return@TextButton
