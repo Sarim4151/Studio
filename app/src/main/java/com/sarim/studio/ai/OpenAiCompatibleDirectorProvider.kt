@@ -43,7 +43,7 @@ class OpenAiCompatibleDirectorProvider(
         }
         require(uri.host != null && uri.userInfo == null && uri.fragment == null &&
             uri.query.orEmpty().none { it.isISOControl() } &&
-            !uri.query.orEmpty().contains(Regex("(?i)(api[_-]?key|access[_-]?token|secret|password)="))
+            !uri.query.orEmpty().contains(Regex("(?i)(^|[&;])(key|api[_-]?key|token|access[_-]?token|secret|password)="))
         ) {
             "Director endpoint must not contain embedded credentials, secret query parameters or fragments"
         }
