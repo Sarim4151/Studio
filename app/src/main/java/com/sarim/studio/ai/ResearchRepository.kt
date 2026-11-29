@@ -258,7 +258,7 @@ object ResearchRepository {
                 },
                 publishedYear = year,
                 doi = doi,
-                excerpt = fullText.ifBlank { item["abstractText"]?.jsonPrimitive?.contentOrNull.orEmpty() }.take(1800),
+                excerpt = fullText.ifBlank { item["abstractText"]?.jsonPrimitive?.contentOrNull.orEmpty() }.take(10_000),
                 retrievedAtEpochMs = retrievedAt,
             )
         }
