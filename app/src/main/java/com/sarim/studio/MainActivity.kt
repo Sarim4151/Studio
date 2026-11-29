@@ -2509,7 +2509,7 @@ private fun ProjectEditor(
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
                             researchNotes = rawModelScript.researchNotes + listOfNotNull(
                                 "Research results are source leads only. Each factual claim requires human review against the original source.",
-                                "User key points and sentence-level narration assertions are tracked as separate review candidates. Compound clauses within one sentence may still need manual splitting.",
+                                "User key points and narration assertions are tracked as separate review candidates. Semicolon-separated clauses are split; conjunction-based compound assertions may still need manual splitting.",
                                 if (sources.isEmpty()) "No research leads were retrieved; the generated script remains NOT_REVIEWED." else null,
                             ) + discovery.warnings,
                         )
@@ -2575,6 +2575,8 @@ private fun ProjectEditor(
                                 "AI unavailable · deterministic draft created · ${fallback.discoveredSources} research leads · NOT REVIEWED",
                                 Toast.LENGTH_LONG,
                             ).show()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (fallbackError: Exception) {
                             val finalMessage = "Director and deterministic fallback failed · ${fallbackError.message ?: "Unknown error"}"
                             directorGenerationStatus = finalMessage
