@@ -1897,7 +1897,7 @@ private fun ProjectEditor(
             text = {
                 Column(Modifier.fillMaxWidth().height(360.dp)) {
                     Text(
-                        "NOT FACT-CHECKED · ${script?.estimatedDurationSeconds ?: 0}s target",
+                        "FACT CHECK · ${script?.factCheckStatus?.name?.replace('_', ' ') ?: "NOT REVIEWED"} · ${script?.estimatedDurationSeconds ?: 0}s target",
                         color = Color(0xFFFFC66D),
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -1932,6 +1932,84 @@ private fun ProjectEditor(
                                         color = Color(0xFFFFC66D),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
+                                }
+                            }
+                        }
+                        item {
+                            Text(
+                                "CLAIM-LEVEL REVIEW · ${script?.claims?.size ?: 0}",
+                                color = Color(0xFFFFC66D),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Text(
+                                "These are the key points supplied for this production. A source lead is not evidence until you explicitly cite it to a claim and review the original page.",
+                                color = Color.LightGray,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        items(script?.claims.orEmpty(), key = { it.id }) { claim ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(Color(0xFF20202A), RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(claim.text, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Status: ${claim.reviewStatus.name.replace('_', ' ')} · ${claim.citations.size} citation(s)",
+                                    color = if (claim.reviewStatus == com.sarim.studio.ai.ClaimReviewStatus.SUPPORTED)
+                                        Color(0xFF83D9C4) else Color(0xFFFFC66D),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                                claim.citations.forEach { citation ->
+                                    val cited = script?.researchSources.orEmpty().firstOrNull { it.sourceUrl == citation.sourceUrl }
+                                    Text(
+                                        "Cited: ${cited?.title ?: citation.sourceUrl}${citation.locator.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Text("Attach a source from this project's research library:")
+                                script?.researchSources.orEmpty().forEach { source ->
+                                    TextButton(
+                                        enabled = claim.citations.none { it.sourceUrl == source.sourceUrl },
+                                        onClick = {
+                                            val latest = current.directorPlan?.script ?: return@TextButton
+                                            val updatedScript = com.sarim.studio.ai.DirectorPlanReview.attachClaimCitation(
+                                                latest, claim.id, source.sourceUrl,
+                                            )
+                                            val plan = current.directorPlan ?: return@TextButton
+                                            applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
+                                        },
+                                    ) { Text("＋ Cite: ${source.title}", style = MaterialTheme.typography.labelSmall) }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(
+                                        enabled = claim.citations.isNotEmpty(),
+                                        onClick = {
+                                            val latest = current.directorPlan?.script ?: return@TextButton
+                                            val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
+                                                latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.SUPPORTED,
+                                            )
+                                            val plan = current.directorPlan ?: return@TextButton
+                                            applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
+                                        },
+                                    ) { Text("Supported") }
+                                    TextButton(onClick = {
+                                        val latest = current.directorPlan?.script ?: return@TextButton
+                                        val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
+                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.CONTRADICTED,
+                                        )
+                                        val plan = current.directorPlan ?: return@TextButton
+                                        applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
+                                    }) { Text("Contradicted") }
+                                    TextButton(onClick = {
+                                        val latest = current.directorPlan?.script ?: return@TextButton
+                                        val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
+                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.INSUFFICIENT_EVIDENCE,
+                                        )
+                                        val plan = current.directorPlan ?: return@TextButton
+                                        applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
+                                    }) { Text("Insufficient") }
                                 }
                             }
                         }
