@@ -64,6 +64,8 @@ object SegmentedRenderCoordinator {
                 it.framesPerSecond == project.framesPerSecond && it.width == project.width &&
                 it.height == project.height && it.totalFrames == preflight.totalFrames &&
                 it.targetSegmentFrames == targetSegmentFrames
+        }.takeIf { candidate ->
+            isReusableManifest(candidate, preflight.totalFrames)
         } ?: createManifest(project, fingerprint, preflight.totalFrames, targetSegmentFrames)
         saveManifest(checkpointFile, manifest)
 
@@ -186,6 +188,31 @@ object SegmentedRenderCoordinator {
             stitched.uri, stitched.totalFrames, stitched.framesPerSecond,
             manifest.segments.size, resumed,
         )
+    }
+
+    private fun isReusableManifest(
+        manifest: SegmentedRenderManifest,
+        totalFrames: Int,
+    ): Boolean {
+        if (manifest.segments.isEmpty()) return false
+        var expectedStart = 0
+        manifest.segments.forEachIndexed { index, segment ->
+            if (segment.index != index || segment.startFrame != expectedStart ||
+                segment.endFrameExclusive <= segment.startFrame ||
+                segment.endFrameExclusive > totalFrames
+            ) return false
+            if (segment.status == RenderSegmentStatus.COMPLETE &&
+                (segment.outputUri.isBlank() || segment.checksum.isBlank())
+            ) return false
+            expectedStart = segment.endFrameExclusive
+        }
+        if (expectedStart != totalFrames) return false
+        val completedIndices = manifest.segments
+            .filter { it.status == RenderSegmentStatus.COMPLETE }
+            .map { it.index }
+        return manifest.checkpoint.projectId == manifest.projectId &&
+            manifest.checkpoint.planId == manifest.planId &&
+            manifest.checkpoint.completedSegmentIndices == completedIndices
     }
 
     private fun createManifest(
