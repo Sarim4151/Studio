@@ -2891,8 +2891,14 @@ private fun DirectorBriefDialog(
                     require(temporary.length() >= 16L * 1024L * 1024L) {
                         "Selected file is too small to be a language model"
                     }
-                    if (target.exists() && !target.delete()) error("Unable to replace the previous local model")
-                    if (!temporary.renameTo(target)) error("Unable to finish importing the local model")
+                    val backup = java.io.File(context.filesDir, "director-model.litertlm.previous")
+                    if (backup.exists() && !backup.delete()) error("Unable to clear the previous model backup")
+                    if (target.exists() && !target.renameTo(backup)) error("Unable to preserve the previous local model")
+                    if (!temporary.renameTo(target)) {
+                        if (backup.exists()) backup.renameTo(target)
+                        error("Unable to finish importing the local model")
+                    }
+                    backup.delete()
                     target
                 }
                 localModelPath = destination.absolutePath
@@ -2900,6 +2906,7 @@ private fun DirectorBriefDialog(
                 endpoint = "litert://local"
                 model = "local-model"
             } catch (error: Exception) {
+                java.io.File(context.filesDir, "director-model.litertlm.part").delete()
                 android.widget.Toast.makeText(context, "Local model import failed: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
             }
         }
