@@ -13,7 +13,9 @@ object Yuv420Converter {
             "YUV420 width and height must be positive, even and safe"
         }
         val ySize = width * height
-        return convertInto(argb, width, height, layout, ByteArray(ySize + ySize / 2), standard)
+        val output = ByteArray(ySize + ySize / 2)
+        convertInto(argb, width, height, layout, output, standard)
+        return output
     }
 
     /** Copies planar Y/U/V bytes into an Image acquired from a flexible YUV420 codec input. */
