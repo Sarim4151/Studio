@@ -308,7 +308,7 @@ class AutoMotionGraphicsGeneratorTest {
         val result = ResearchAssistedProductionPipeline.prepare(
             StudioProject(title = "Draft"),
             AutoMotionBrief("Orbital mechanics", durationSeconds = 30),
-        , research = { _, _ ->
+            research = { _, _ ->
             com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
                 sources = emptyList(),
                 warnings = listOf("Wikipedia unavailable · offline"),
