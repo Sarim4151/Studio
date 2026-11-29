@@ -59,7 +59,12 @@ object ResearchAssistedProductionPipeline {
             },
         )
         val updatedPlan = basePlan.copy(script = researchedScript)
-        val updatedProject = generated.copy(directorPlan = updatedPlan)
+        val updatedProject = generated.copy(
+            directorPlan = updatedPlan,
+            productionAuditNotes = (generated.productionAuditNotes + warnings +
+                researchedScript.researchNotes.filter { it !in generated.productionAuditNotes })
+                .distinct().takeLast(200),
+        )
         val linked = researchedScript.narration.count { it.sourceUrls.isNotEmpty() }
         if (sources.isEmpty()) warnings += "Fact-check status remains NOT_REVIEWED."
         else warnings += "Research is attached, but all claims remain NOT_REVIEWED until human verification."
