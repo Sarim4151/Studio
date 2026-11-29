@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +43,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
@@ -881,7 +883,18 @@ private fun ProjectEditor(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val editorCompact = maxWidth < 400.dp
+        val editorWide = maxWidth >= 600.dp
+        val editorShort = maxHeight < 720.dp
+        val editorPadding = if (editorCompact) 8.dp else 12.dp
+        val previewMaxHeight = when {
+            editorWide -> 420.dp
+            editorShort -> 190.dp
+            editorCompact -> 260.dp
+            else -> 340.dp
+        }
+        Column(Modifier.fillMaxSize().padding(editorPadding)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(18.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
@@ -924,8 +937,11 @@ private fun ProjectEditor(
         Spacer(Modifier.height(10.dp))
         Box(
             Modifier.fillMaxWidth()
-                .aspectRatio(current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
-                .heightIn(max = 340.dp)
+                .aspectRatio(
+                    (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
+                        .coerceIn(0.55f, 2.4f),
+                )
+                .heightIn(max = previewMaxHeight, min = if (editorShort) 112.dp else 150.dp)
                 .background(Color(0xFF171720), RoundedCornerShape(16.dp))
                 .padding(10.dp),
             contentAlignment = Alignment.Center,
@@ -1064,23 +1080,25 @@ private fun ProjectEditor(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("FRAME ${safeFrame.toInt()}", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD6CEFF))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s",
+                color = Color(0xFFE4E1EF), style = MaterialTheme.typography.labelMedium)
+            Text("F${safeFrame.toInt()}", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.weight(1f))
-            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))} sec",
-                style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-            OutlinedButton(
-                onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false },
-                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-            ) { Text("−1f") }
+            IconButton(onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false }) {
+                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous frame")
+            }
             Button(
                 onClick = { isPlaying = !isPlaying },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
             ) { Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play") }
-            OutlinedButton(
-                onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false },
-                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-            ) { Text("+1f") }
+            IconButton(onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false }) {
+                Icon(Icons.Filled.ChevronRight, contentDescription = "Next frame")
+            }
         }
         Slider(
             value = safeFrame,
@@ -1855,26 +1873,38 @@ private fun ProjectEditor(
                                         }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             modifier = Modifier.fillMaxWidth()
-                                                .background(if (selectedTimelineClipId == clip.id) Color(0xFF29263D) else Color.Transparent, RoundedCornerShape(8.dp))
+                                                .background(if (selectedTimelineClipId == clip.id) Color(0xFF29263D) else Color(0xFF12121A), RoundedCornerShape(8.dp))
                                                 .clickable { selectedTimelineClipId = clip.id }
-                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                                .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                                         ) {
-                                            Text("Clip @${clip.startFrame} · ${clip.durationFrames}f", modifier = Modifier.weight(1f),
+                                            Text(
+                                                "${track.kind.name} · ${clip.startFrame}f",
+                                                modifier = Modifier.weight(1f),
                                                 color = if (selectedTimelineClipId == clip.id) Color(0xFFD6CEFF) else Color.LightGray,
-                                                style = MaterialTheme.typography.labelSmall)
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                            )
+                                            Text("${clip.durationFrames}f", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                                             if (clip.sourceUri != null && track.kind == TimelineTrackKind.VIDEO) {
-                                                TextButton(onClick = {
+                                                IconButton(onClick = {
                                                     val resolved = TimelineMediaResolver.activeVideoClips(
                                                         scene, safeFrame.toInt(), current.framesPerSecond,
                                                     ).firstOrNull { it.clip.id == clip.id }
                                                     val sourcePositionMs = resolved?.sourcePositionMs
                                                         ?: (clip.sourceInFrame.toLong() * 1_000L / current.framesPerSecond.coerceAtLeast(1))
                                                     previewVideoRequest = Triple(clip.sourceUri, sourcePositionMs, clip.playbackRate)
-                                                }) { Text("▶") }
+                                                }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Preview clip") }
                                             }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            IconButton(onClick = { addClipKeyframe(scene, track, clip) }, enabled = !track.locked) {
+                                                Icon(Icons.Filled.AddCircle, contentDescription = "Add keyframe")
+                                            }
+                                        }
+                                        LazyRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            item {
                                                 OutlinedButton(
                                                     onClick = {
                                                         editClip(scene.id, track.id, clip.id) { target ->
@@ -1882,7 +1912,10 @@ private fun ProjectEditor(
                                                         }
                                                     },
                                                     enabled = !track.locked && clip.durationFrames > 1,
-                                                ) { Text("In +12") }
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+                                                ) { Text("Trim in") }
+                                            }
+                                            item {
                                                 OutlinedButton(
                                                     onClick = {
                                                         editClip(scene.id, track.id, clip.id) { target ->
@@ -1890,9 +1923,9 @@ private fun ProjectEditor(
                                                         }
                                                     },
                                                     enabled = !track.locked && clip.durationFrames > 1,
-                                                ) { Text("Out −12") }
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+                                                ) { Text("Trim out") }
                                             }
-                                            OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
                                         }
                                         if (track.kind == TimelineTrackKind.AUDIO && clip.sourceUri != null) {
                                             Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
@@ -2001,6 +2034,7 @@ private fun ProjectEditor(
                     }
                 }
             }
+        }
         }
     }
 
