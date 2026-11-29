@@ -20,6 +20,7 @@ data class ProductionBrief(
         require(targetDurationSeconds in 15..7200) { "Duration must be between 15 seconds and 2 hours" }
         require(language.isNotBlank())
         require(keyPoints.size <= 24) { "Use no more than 24 key points" }
+        require(keyPoints.all { it.isNotBlank() }) { "Key points cannot be blank" }
         require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
     }
 }
