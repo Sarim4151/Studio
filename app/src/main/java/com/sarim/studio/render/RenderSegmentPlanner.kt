@@ -30,7 +30,7 @@ object RenderSegmentPlanner {
             val lower = (ideal - tolerance).coerceAtLeast(cursor + 1)
             val upper = (ideal + tolerance).coerceAtMost(totalFrames)
             val boundary = boundaries.asSequence()
-                .filter { it in lower..upper }
+                .filter { it in lower..ideal }
                 .minWithOrNull(compareBy<Int> { kotlin.math.abs(it - ideal) }.thenBy { it })
                 ?: ideal
             result += RenderSegment(result.size, cursor, boundary)
