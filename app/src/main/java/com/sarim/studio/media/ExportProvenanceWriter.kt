@@ -54,9 +54,12 @@ object ExportProvenanceWriter {
                 digest.update(buffer, 0, count)
             }
         }
+        val untrackedMediaCount = project.scenes.sumOf { scene ->
+            scene.tracks.sumOf { track -> track.clips.count { !it.sourceUri.isNullOrBlank() && it.assetId.isNullOrBlank() } }
+        }
         val warnings = buildList {
             add("This report records provenance for every timeline or scene asset that retains a catalogue asset ID. Procedural graphics and generated motion have no external asset licence.")
-            add("Timeline media now retains stable catalogue asset IDs. Clips created before this field was introduced may still have no asset ID and cannot be attributed automatically.")
+            if (untrackedMediaCount > 0) add("$untrackedMediaCount imported media clip(s) have no catalogue asset ID and could not be attributed automatically.")
             addAll(project.productionAuditNotes)
             if (missingIds.isNotEmpty()) add("Some referenced asset IDs were not found in the local asset catalogue.")
             if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
@@ -82,6 +85,23 @@ object ExportProvenanceWriter {
             directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
         )
         val name = "studio-provenance-${project.id.take(8)}-${planId.take(8)}.json"
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            directoryTreeUri, DocumentsContract.getTreeDocumentId(directoryTreeUri),
+        )
+        context.contentResolver.query(
+            children,
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null,
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameColumn) == name) {
+                    val oldUri = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, cursor.getString(idColumn))
+                    runCatching { DocumentsContract.deleteDocument(context.contentResolver, oldUri) }
+                }
+            }
+        }
         val uri = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name)
             ?: error("Could not create the export provenance sidecar")
         try {
