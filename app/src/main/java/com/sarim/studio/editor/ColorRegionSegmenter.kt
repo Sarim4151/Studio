@@ -82,7 +82,7 @@ object ColorRegionSegmenter {
             if (y > 0) enqueue(index - width)
             if (y + 1 < height) enqueue(index + width)
         }
-        require(count >= 3) { "No connected region was found at that point" }
+        require(count >= 2) { "No connected region was found at that point" }
 
         val edges = mutableListOf<Edge>()
         fun isSelected(x: Int, y: Int) = x in 0 until width && y in 0 until height && selected[y * width + x]
