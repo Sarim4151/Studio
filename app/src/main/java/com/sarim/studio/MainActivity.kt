@@ -766,8 +766,9 @@ private fun ProjectEditor(
     }
 
     fun addClipKeyframe(scene: StudioScene, track: TimelineTrack, clip: TimelineClip) {
+        val localFrame = TimelineEditor.clipLocalFrame(clip, currentFrame.toInt()) ?: return
         editClip(scene.id, track.id, clip.id) { target ->
-            TimelineEditor.setKeyframe(target, track.id, clip.id, currentFrame.toInt().coerceAtLeast(0),
+            TimelineEditor.setKeyframe(target, track.id, clip.id, localFrame,
                 AnimatedProperty.OPACITY, clip.opacity)
         }
     }
@@ -1806,7 +1807,9 @@ private fun ProjectEditor(
                         item { EditorDockButton(Icons.Filled.ChevronRight, "+12f", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) }
                         }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Keyframe", enabled = !track.locked, onClick = { addClipKeyframe(scene, track, clip) }) }
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Keyframe",
+                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                            onClick = { addClipKeyframe(scene, track, clip) }) }
                         item { EditorDockButton(Icons.Filled.ChevronRight, "Extend", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
                         }) }
@@ -1996,7 +1999,10 @@ private fun ProjectEditor(
                                                     previewVideoRequest = Triple(clip.sourceUri, sourcePositionMs, clip.playbackRate)
                                                 }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Preview clip") }
                                             }
-                                            IconButton(onClick = { addClipKeyframe(scene, track, clip) }, enabled = !track.locked) {
+                                            IconButton(
+                                                onClick = { addClipKeyframe(scene, track, clip) },
+                                                enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
+                                            ) {
                                                 Icon(Icons.Filled.AddCircle, contentDescription = "Add keyframe")
                                             }
                                         }

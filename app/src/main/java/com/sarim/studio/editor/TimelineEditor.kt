@@ -24,6 +24,12 @@ object TimelineEditor {
         return scene.copy(tracks = scene.tracks + track)
     }
 
+    /** Converts a project/scene frame into a clip-local frame, or null outside the clip. */
+    fun clipLocalFrame(clip: TimelineClip, projectFrame: Int): Int? {
+        val localFrame = projectFrame.toLong() - clip.startFrame.toLong()
+        return localFrame.takeIf { it >= 0L && it < clip.durationFrames.toLong() }?.toInt()
+    }
+
     fun moveClip(scene: StudioScene, trackId: String, clipId: String, newStartFrame: Int): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(startFrame = newStartFrame.coerceAtLeast(0)) }
 

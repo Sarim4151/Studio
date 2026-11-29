@@ -23,6 +23,15 @@ class TimelineEditorTest {
         ))
     }
 
+    @Test fun projectFramesConvertToClipLocalFramesOnlyInsideClip() {
+        val clip = scene().tracks.single().clips.single()
+        assertEquals(0, TimelineEditor.clipLocalFrame(clip, 10))
+        assertEquals(14, TimelineEditor.clipLocalFrame(clip, 24))
+        assertEquals(59, TimelineEditor.clipLocalFrame(clip, 69))
+        assertEquals(null, TimelineEditor.clipLocalFrame(clip, 9))
+        assertEquals(null, TimelineEditor.clipLocalFrame(clip, 70))
+    }
+
     @Test fun moveAndTrimClipRespectFrameBounds() {
         val original = scene()
         val clip = original.tracks.first().clips.first()
