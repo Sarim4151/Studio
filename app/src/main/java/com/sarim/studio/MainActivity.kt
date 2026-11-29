@@ -1945,7 +1945,7 @@ private fun ProjectEditor(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             Text(
-                                "These are the key points supplied for this production. A source lead is not evidence until you explicitly cite it to a claim and review the original page.",
+                                "These candidates include user key points and separate narration sentences. A source lead is not evidence until you explicitly cite it to a claim and review the original page.",
                                 color = Color.LightGray,
                                 style = MaterialTheme.typography.bodySmall,
                             )
