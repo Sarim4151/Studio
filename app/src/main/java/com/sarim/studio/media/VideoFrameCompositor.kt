@@ -32,7 +32,7 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
         height: Int,
     ) {
         val active = TimelineMediaResolver.activeVideoClips(scene, timelineFrame, framesPerSecond)
-        val activeIds = active.mapTo(mutableSetOf()) { it.clip.id }
+        val activeIds = active.mapTo(mutableSetOf()) { it.decoderKey }
         retrievers.keys.filter { it !in activeIds }.forEach { staleId ->
             retrievers.remove(staleId)?.let { stale -> runCatching { stale.release() } }
         }
@@ -45,7 +45,7 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
         active.forEach { resolved ->
             val clip = resolved.clip
             val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
-            val retriever = retrievers.getOrPut(clip.id) {
+            val retriever = retrievers.getOrPut(resolved.decoderKey) {
                 MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
             }
             val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
