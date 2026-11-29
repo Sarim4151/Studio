@@ -175,7 +175,20 @@ object AutoMotionGraphicsGenerator {
                 isSafeAssetRelativePath(asset.relativePath) &&
                 AutoMotionAssetPlanner.isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }
-        if (images.isEmpty()) return project
+        val audit = mutableListOf<String>()
+        assets.filterNot { it in images }.forEach { asset ->
+            val reason = when {
+                asset.type != com.sarim.studio.model.AssetType.IMAGE -> "not an image asset"
+                !isSafeAssetRelativePath(asset.relativePath) -> "unsafe or invalid library path"
+                else -> "licence is unknown or does not permit automatic reuse/adaptation"
+            }
+            audit += "Skipped asset '${asset.title}': $reason."
+        }
+        if (images.isEmpty()) {
+            audit += if (assets.isEmpty()) "No external image assets were available; the production uses its procedural visual fallback."
+                else "No candidate image passed the automatic asset safety and licence checks; procedural visuals were retained."
+            return project.copy(productionAuditNotes = (project.productionAuditNotes + audit).distinct().takeLast(200))
+        }
         val scenes = project.scenes.mapIndexed { index, scene ->
             // Choose an image using the actual visual text in this scene, not a round-robin
             // assignment that can place unrelated artwork into an explanation.
@@ -214,6 +227,7 @@ object AutoMotionGraphicsGenerator {
                         layerId = layer.id,
                         startFrame = 0,
                         durationFrames = scene.durationFrames,
+                        assetId = asset.id,
                     )),
                 )
                 scene.copy(
@@ -223,7 +237,15 @@ object AutoMotionGraphicsGenerator {
                 )
             }
         }
-        return project.copy(scenes = scenes)
+        val placedIds = scenes.flatMap { scene -> scene.images.map { it.assetId } }.toSet()
+        images.filterNot { it.id in placedIds }.forEach { asset ->
+            audit += "Candidate asset '${asset.title}' was not placed because no eligible scene had a relevant visual-text match or placement slot."
+        }
+        if (placedIds.isEmpty()) audit += "No relevant licensed image matched the generated scenes; procedural visuals remain the fallback."
+        return project.copy(
+            scenes = scenes,
+            productionAuditNotes = (project.productionAuditNotes + audit).distinct().takeLast(200),
+        )
     }
 
     private fun isSafeAssetRelativePath(path: String): Boolean {
