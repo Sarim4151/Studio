@@ -5,6 +5,7 @@ object ProductionClaimComposer {
     fun compose(
         generatedClaims: List<ResearchClaim>,
         narration: List<ScriptBeat>,
+        modelExtractedClaims: List<ResearchClaim> = emptyList(),
         maxClaims: Int = 224,
     ): List<ResearchClaim> {
         require(maxClaims in 1..224)
@@ -18,8 +19,23 @@ object ProductionClaimComposer {
                     .maxByOrNull { it.second }?.first
                 claim.copy(narrationBeatId = matchingBeat?.id)
             }
+        val modelClaims = modelExtractedClaims
+            .filter { it.text.isNotBlank() && it.text.length <= 1000 }
+            .map { candidate ->
+                val matchingBeat = narration.firstOrNull { it.id == candidate.narrationBeatId }
+                    ?: narration.map { beat ->
+                        beat to tokens(candidate.text).intersect(tokens(beat.narrationText)).size
+                    }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+                ResearchClaim(
+                    text = candidate.text.trim(),
+                    narrationBeatId = matchingBeat?.id,
+                    origin = ResearchClaimOrigin.NARRATION_BEAT,
+                )
+            }
         val narrationClaims = narration.flatMap { beat -> NarrationClaimExtractor.extract(beat) }
-        return (userClaims + narrationClaims).take(maxClaims)
+        return (userClaims + modelClaims + narrationClaims)
+            .distinctBy { it.text.trim().lowercase() }
+            .take(maxClaims)
     }
 
     private fun tokens(value: String): Set<String> =
