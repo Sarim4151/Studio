@@ -25,6 +25,9 @@ data class SceneImage(
     val endY: Float = y,
     val startScale: Float = 0.96f,
     val endScale: Float = 1f,
+    /** Original animation progress interval retained when a clip is split. */
+    val motionProgressStart: Float = 0f,
+    val motionProgressEnd: Float = 1f,
     val opacity: Float = 1f,
     val rotationDegrees: Float = 0f,
     val fit: SceneImageFit = SceneImageFit.CONTAIN,
@@ -42,6 +45,8 @@ data class SceneImage(
         require(startX.isFinite() && startY.isFinite() && endX.isFinite() && endY.isFinite())
         require(startScale.isFinite() && startScale in 0.01f..8f)
         require(endScale.isFinite() && endScale in 0.01f..8f)
+        require(motionProgressStart.isFinite() && motionProgressStart in 0f..1f)
+        require(motionProgressEnd.isFinite() && motionProgressEnd in motionProgressStart..1f)
         require(opacity.isFinite() && opacity in 0f..1f)
         require(rotationDegrees.isFinite())
     }

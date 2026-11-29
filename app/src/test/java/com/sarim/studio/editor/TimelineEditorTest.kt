@@ -235,17 +235,43 @@ class TimelineEditorTest {
         assertEquals(50, trimmed.images.single().endFrameExclusive)
     }
 
-    @Test fun splittingImagePreservesItsInterpolatedMotionAtTheCut() {
+    @Test fun splittingImagePreservesOriginalEasedMotionAcrossCut() {
         val original = imageScene()
         val clip = original.tracks.single().clips.single()
         val image = original.images.single().copy(startX = 0f, endX = 1f, startY = 0.1f, endY = 0.9f,
             startScale = 0.8f, endScale = 1.2f)
         val animated = original.copy(images = listOf(image))
         val split = TimelineEditor.splitClip(animated, "track-1", clip.id, 30)
+        val left = split.images.first()
         val right = split.images.last()
-        assertEquals(0.75f, right.startX, 0.0001f)
-        assertEquals(0.7f, right.startY, 0.0001f)
-        assertEquals(1.1f, right.startScale, 0.0001f)
+        val splitProgress = 0.5f
+        assertEquals(0f, left.motionProgressStart, 0f)
+        assertEquals(splitProgress, left.motionProgressEnd, 0f)
+        assertEquals(splitProgress, right.motionProgressStart, 0f)
+        assertEquals(1f, right.motionProgressEnd, 0f)
+        assertEquals(image.startX, right.startX, 0f)
+        assertEquals(image.endX, right.endX, 0f)
+
+        fun originalValue(frame: Int, start: Float, end: Float): Float {
+            val p = (frame - image.startFrame).toFloat() / (image.endFrameExclusive - image.startFrame)
+            val eased = 1f - (1f - p) * (1f - p)
+            return start + (end - start) * eased
+        }
+        fun splitValue(segment: com.sarim.studio.model.SceneImage, frame: Int, start: Float, end: Float): Float {
+            val p = (frame - segment.startFrame).toFloat() / (segment.endFrameExclusive - segment.startFrame)
+            val sourceP = segment.motionProgressStart + (segment.motionProgressEnd - segment.motionProgressStart) * p
+            val eased = 1f - (1f - sourceP) * (1f - sourceP)
+            return start + (end - start) * eased
+        }
+        for (frame in listOf(10, 20, 39, 40, 50, 69)) {
+            val segment = if (frame < 40) left else right
+            assertEquals(originalValue(frame, image.startX, image.endX),
+                splitValue(segment, frame, image.startX, image.endX), 0.00001f)
+            assertEquals(originalValue(frame, image.startY, image.endY),
+                splitValue(segment, frame, image.startY, image.endY), 0.00001f)
+            assertEquals(originalValue(frame, image.startScale, image.endScale),
+                splitValue(segment, frame, image.startScale, image.endScale), 0.00001f)
+        }
     }
 
     @Test fun splittingImageClipCreatesTwoLinkedRenderableSegments() {

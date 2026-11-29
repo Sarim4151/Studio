@@ -108,21 +108,22 @@ object TimelineEditor {
             if (image.timelineClipId != clipId) listOf(image) else {
                 val leftEnd = (left.startFrame.toLong() + left.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val rightEnd = (right.startFrame.toLong() + right.durationFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val progress = (offsetFrames.toFloat() / clip.durationFrames.coerceAtLeast(1)).coerceIn(0f, 1f)
-                val eased = 1f - (1f - progress) * (1f - progress)
-                val splitX = image.startX + (image.endX - image.startX) * eased
-                val splitY = image.startY + (image.endY - image.startY) * eased
-                val splitScale = image.startScale + (image.endScale - image.startScale) * eased
+                val segmentProgress = (offsetFrames.toFloat() / clip.durationFrames.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val splitProgress = image.motionProgressStart +
+                    (image.motionProgressEnd - image.motionProgressStart) * segmentProgress
                 listOf(
-                    image.copy(endFrameExclusive = leftEnd, visible = left.visible, keyframes = left.keyframes),
+                    image.copy(
+                        endFrameExclusive = leftEnd,
+                        motionProgressEnd = splitProgress,
+                        visible = left.visible,
+                        keyframes = left.keyframes,
+                    ),
                     image.copy(
                         id = java.util.UUID.randomUUID().toString(),
                         timelineClipId = right.id,
                         startFrame = right.startFrame,
                         endFrameExclusive = rightEnd,
-                        startX = splitX,
-                        startY = splitY,
-                        startScale = splitScale,
+                        motionProgressStart = splitProgress,
                         visible = right.visible,
                         keyframes = right.keyframes,
                     ),

@@ -187,8 +187,10 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
     private fun drawSceneImage(canvas: Canvas, image: SceneImage, frame: Float) {
         if (!image.visible || frame < image.startFrame || frame >= image.endFrameExclusive) return
         val bitmap = loadTexture(image.textureRelativePath) ?: return
-        val progress = ((frame - image.startFrame) / (image.endFrameExclusive - image.startFrame).toFloat()).coerceIn(0f, 1f)
-        val eased = AnimationMath.easeOut(progress)
+        val segmentProgress = ((frame - image.startFrame) / (image.endFrameExclusive - image.startFrame).toFloat()).coerceIn(0f, 1f)
+        val originalProgress = image.motionProgressStart +
+            (image.motionProgressEnd - image.motionProgressStart) * segmentProgress
+        val eased = AnimationMath.easeOut(originalProgress)
         val localFrame = (frame - image.startFrame).toInt().coerceAtLeast(0)
         val x = AnimationMath.lerp(image.startX, image.endX, eased)
         val y = AnimationMath.lerp(image.startY, image.endY, eased)
