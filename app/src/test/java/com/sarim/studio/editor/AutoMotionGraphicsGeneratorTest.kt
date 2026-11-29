@@ -29,6 +29,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(61, result.directorPlan?.brief?.targetDurationSeconds)
         assertTrue(result.directorPlan?.brief?.factualResearchRequired ?: false)
         assertEquals(result.scenes.size, result.directorPlan?.storyboard?.size)
+        assertEquals(result.scenes.map { it.id }, result.directorPlan?.storyboard?.map { it.id })
         assertTrue(result.directorPlan?.storyboard?.dropLast(1)
             ?.all { it.shots.single().transitionToNext == "Fade through black" } == true)
         assertEquals("End", result.directorPlan?.storyboard?.last()?.shots?.single()?.transitionToNext)
