@@ -32,7 +32,7 @@ object VideoExportValidator {
             scene.images.forEach { image ->
                 val path = image.textureRelativePath
                 val safePath = path.isNotBlank() && path.length <= 512 &&
-                    !path.startsWith('/') && !path.contains('\\\\') && !path.any { it.code == 0 } &&
+                    !path.startsWith('/') && !path.contains(92.toChar()) && !path.any { it.code == 0 } &&
                     !path.split('/').any { it.isBlank() || it == "." || it == ".." } &&
                     !Regex("^[A-Za-z]:").containsMatchIn(path)
                 if (!safePath) errors += "Scene ${index + 1} contains an unsafe or invalid image asset path."
