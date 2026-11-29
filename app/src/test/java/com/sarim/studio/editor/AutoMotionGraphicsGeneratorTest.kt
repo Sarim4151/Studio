@@ -347,6 +347,13 @@ class AutoMotionGraphicsGeneratorTest {
         val script = requireNotNull(plan.script)
         assertEquals(60, script.estimatedDurationSeconds)
         assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
+        assertEquals(1, script.claims.size)
+        assertEquals(
+            "The wave function does not collapse in the Everett interpretation",
+            script.claims.single().text,
+        )
+        assertTrue(script.claims.single().narrationBeatId in script.narration.map { it.id })
+        assertTrue(script.claims.single().citations.isEmpty())
         assertTrue(plan.brief.factualResearchRequired)
         assertTrue(script.researchNotes.isNotEmpty())
         assertTrue(script.narration.any { it.narrationText.contains("wave function does not collapse") })
