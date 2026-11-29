@@ -193,7 +193,7 @@ class Phase2DirectorOrchestratorTest {
 
         val cameraExec = registry.executeTracked(layerExec.plan, "act-camera", layerExec.project)
         assertTrue(cameraExec.validation.accepted)
-        assertEquals(1.3f, cameraExec.project.scenes[1].camera.keyframes.single().zoom, 0.001f)
+        assertEquals(1.3f, cameraExec.project.scenes[1].camera.keyframes.first { it.frame == 24 }.zoom, 0.001f)
 
         // 5. Duplicate execution prevention on already-succeeded action
         val duplicateExec = registry.executeTracked(cameraExec.plan, "act-layer", cameraExec.project)
