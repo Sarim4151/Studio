@@ -27,6 +27,7 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals("Ocean currents", result.title)
         assertEquals("Ocean currents", result.directorPlan?.brief?.topic)
         assertEquals(61, result.directorPlan?.brief?.targetDurationSeconds)
+        assertEquals(listOf("Warm water moves energy", "Cold water sinks"), result.directorPlan?.brief?.keyPoints)
         assertTrue(result.directorPlan?.brief?.factualResearchRequired ?: false)
         assertEquals(result.scenes.size, result.directorPlan?.storyboard?.size)
         assertEquals(result.scenes.map { it.id }, result.directorPlan?.storyboard?.map { it.id })
