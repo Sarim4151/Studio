@@ -108,4 +108,14 @@ class TimelineEditorTest {
             TimelineEditor.moveClip(scene(), "track-1", "missing", 0)
         }
     }
+
+    @Test fun keyframesAreClampedToClipLocalFrameRange() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val updated = TimelineEditor.setKeyframe(
+            original, "track-1", clip.id, 999, AnimatedProperty.OPACITY, 0.25f,
+        )
+        assertEquals(59, updated.tracks.single().clips.single().keyframes.single().frame)
+    }
+
 }
