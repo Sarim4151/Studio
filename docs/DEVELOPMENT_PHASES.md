@@ -47,7 +47,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Interleave video footage with individual image/vector/character layers using a unified z-ordered layer stack.
 - [x] Keep decoder instances isolated by track-plus-clip identity and preserve deterministic scene track draw order (regression test added; verification pending).
 - [ ] Segment rendering, resume/retry, integrity checks, final stitch and mux.
-- [x] Add memory and severe-thermal safeguards to the frame export loop; pause briefly for severe thermal recovery and fail the current segment safely if conditions do not recover (checkpoint remains resumable).
+- [x] Add memory and severe-thermal safeguards to video-frame export and long-form AAC mixing; pause briefly for severe thermal recovery and fail safely if conditions do not recover (completed video-segment checkpoints remain resumable).
 - [x] Bound retained MediaMetadataRetriever instances according to the adaptive decoder budget; overlapping footage is still decoded sequentially and may incur reopen overhead on low-memory devices.
 - [x] Apply a live memory/thermal-derived segment-length cap to newly created render plans while preserving already-valid checkpoint manifests.
 - [x] Prefer hardware-accelerated H.264 encoders when Android advertises support for the requested output size, frame rate and YUV420 input; fall back to compatible software encoders.
