@@ -19,7 +19,7 @@ Requests use HTTPS, bounded response sizes, connection/read timeouts and no API 
 
 ## Important limitations
 
-- Full source-page content is not ingested or archived yet; source records currently hold provider metadata and search snippets.
+- Only bounded Wikipedia lead extracts (up to 1,800 characters) and OpenAlex abstracts (up to 1,800 characters) are ingested and timestamped. Full article/paper content is not downloaded or archived.
 - Claim citations currently point to a source URL. Exact page/section/table locators are supported by the data model but not yet editable in the UI.
 - Only key points explicitly supplied by the user are tracked as claims. Additional factual assertions in model-generated narration must still be reviewed separately.
 - No claim is automatically fact-checked. A human must compare the claim with the original source and make the review decision.
