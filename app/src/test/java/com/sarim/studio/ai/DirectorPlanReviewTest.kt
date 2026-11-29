@@ -263,6 +263,57 @@ class DirectorPlanReviewTest {
         ))
         assertTrue(DirectorPlanReview.validate(plan).any { it.contains("JSON object payload") })
     }
+ 
+    @Test
+    fun rejectsStoryboardWithoutShotsAndUncoveredNarrationBeats() {
+        val script = ProductionScript(
+            title = "Test", logline = "Draft",
+            narration = listOf(
+                ScriptBeat(id = "beat-a", narrationText = "A", estimatedStartSeconds = 0f, estimatedDurationSeconds = 10f),
+                ScriptBeat(id = "beat-b", narrationText = "B", estimatedStartSeconds = 10f, estimatedDurationSeconds = 10f),
+            ), estimatedDurationSeconds = 20,
+        )
+        val plan = samplePlan().copy(script = script, storyboard = listOf(
+            StoryboardScene(id = "scene", title = "Only A", purpose = "A",
+                narrationBeatIds = listOf("beat-a"), shots = emptyList()),
+        ))
+        val errors = DirectorPlanReview.validate(plan)
+        assertTrue(errors.any { it.contains("contains no shots") })
+        assertTrue(errors.any { it.contains("without scene coverage") })
+    }
+
+    @Test
+    fun rejectsStoryboardDurationThatDriftsFromScript() {
+        val script = ProductionScript(
+            title = "Test", logline = "Draft",
+            narration = listOf(ScriptBeat(id = "beat", narrationText = "A", estimatedStartSeconds = 0f, estimatedDurationSeconds = 60f)),
+            estimatedDurationSeconds = 60,
+        )
+        val plan = samplePlan().copy(script = script, storyboard = listOf(
+            StoryboardScene(id = "scene", title = "Scene", purpose = "Purpose",
+                narrationBeatIds = listOf("beat"), shots = listOf(StoryboardShot(id = "shot", description = "Visual", durationSeconds = 5f))),
+        ))
+        assertTrue(DirectorPlanReview.validate(plan).any { it.contains("differs substantially") })
+    }
+
+    @Test
+    fun acceptsStoryboardDurationWithinToleranceAndFullBeatCoverage() {
+        val script = ProductionScript(
+            title = "Test", logline = "Draft",
+            narration = listOf(
+                ScriptBeat(id = "beat1", narrationText = "A", estimatedStartSeconds = 0f, estimatedDurationSeconds = 30f),
+                ScriptBeat(id = "beat2", narrationText = "B", estimatedStartSeconds = 30f, estimatedDurationSeconds = 30f),
+            ), estimatedDurationSeconds = 60,
+        )
+        val plan = samplePlan().copy(script = script, storyboard = listOf(
+            StoryboardScene(id = "scene", title = "Scene", purpose = "Purpose",
+                narrationBeatIds = listOf("beat1", "beat2"), shots = listOf(
+                    StoryboardShot(id = "shot1", description = "Visual 1", durationSeconds = 55f),
+                    StoryboardShot(id = "shot2", description = "Visual 2", durationSeconds = 5f),
+                )),
+        ))
+        assertTrue(DirectorPlanReview.validate(plan).isEmpty())
+    }
 
     @Test
     fun acceptsBriefOnlyDraft() {

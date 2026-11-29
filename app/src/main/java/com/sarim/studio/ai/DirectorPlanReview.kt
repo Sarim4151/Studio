@@ -154,6 +154,9 @@ object DirectorPlanReview {
                 })
             ) add("Script cannot be marked reviewed until every tracked claim is supported and cited")
         }
+        if (plan.storyboard.size > 120) add("Storyboard contains too many scenes")
+        val shotCount = plan.storyboard.sumOf { it.shots.size }
+        if (shotCount > 600) add("Storyboard contains too many shots")
         val duplicateSceneIds = plan.storyboard.groupBy(StoryboardScene::id).filterValues { it.size > 1 }.keys
         if (duplicateSceneIds.isNotEmpty()) add("Storyboard contains duplicate scene IDs")
         val duplicateShotIds = plan.storyboard.flatMap { it.shots }.groupBy(StoryboardShot::id)
@@ -167,6 +170,7 @@ object DirectorPlanReview {
             if (plan.script != null && scene.narrationBeatIds.any { it !in validBeatIds }) {
                 add("Storyboard scene ${sceneIndex + 1} references a missing narration beat")
             }
+            if (scene.shots.isEmpty()) add("Storyboard scene ${sceneIndex + 1} contains no shots")
             scene.shots.forEachIndexed { shotIndex, shot ->
                 if (shot.description.isBlank() || shot.description.length > 1000 || shot.id.isBlank() || shot.id.length > 128) {
                     add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has an invalid description or ID")
@@ -177,6 +181,18 @@ object DirectorPlanReview {
                 if (!shot.durationSeconds.isFinite() || shot.durationSeconds <= 0f) {
                     add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has invalid duration")
                 }
+            }
+        }
+        if (plan.script != null && plan.storyboard.isNotEmpty()) {
+            val coveredBeatIds = plan.storyboard.flatMap(StoryboardScene::narrationBeatIds).toSet()
+            val uncoveredBeatCount = plan.script.narration.count { it.id !in coveredBeatIds }
+            if (uncoveredBeatCount > 0) add("Storyboard leaves ${uncoveredBeatCount} narration beats without scene coverage")
+            val storyboardDuration = plan.storyboard.flatMap(StoryboardScene::shots)
+                .sumOf { it.durationSeconds.toDouble() }
+            val scriptDuration = plan.script.estimatedDurationSeconds.toDouble()
+            val allowedDifference = maxOf(10.0, scriptDuration * 0.20)
+            if (storyboardDuration.isFinite() && kotlin.math.abs(storyboardDuration - scriptDuration) > allowedDifference) {
+                add("Storyboard shot duration differs substantially from estimated script duration")
             }
         }
         if (plan.actions.size > 100) add("Plan contains too many actions")
