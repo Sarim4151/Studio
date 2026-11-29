@@ -73,7 +73,9 @@ object ResearchAssistedProductionPipeline {
 
     private fun isTrustedResearchLead(source: ResearchSource): Boolean {
         val url = runCatching { java.net.URI(source.sourceUrl) }.getOrNull() ?: return false
-        if (!url.scheme.equals("https", ignoreCase = true)) return false
+        if (!url.scheme.equals("https", ignoreCase = true) || url.userInfo != null ||
+            (url.port != -1 && url.port != 443)
+        ) return false
         val host = url.host?.lowercase() ?: return false
         return host == "en.wikipedia.org" ||
             host == "doi.org" ||
