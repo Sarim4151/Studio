@@ -10,9 +10,11 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 
 ## Phase 1 — Production pipeline foundation (next / begun)
 - [ ] Define consistent project/scene/shot time boundaries and clip validation.
-- [ ] Make generation produce coherent, scene-aware visual composition and metadata.
+- [x] Bind generated storyboard scene IDs to their corresponding editable timeline scene IDs; regression assertion added (verification pending).
+- [ ] Continue improving scene-aware visual composition and metadata.
 - [ ] Ensure imported assets are safely attached, provenance preserved, and graceful fallback reported.
 - [x] Add manifest structure checks before reusing render checkpoints (build/test verification pending).
+- [x] Expand render-segment planner regression coverage for duplicate/out-of-range boundaries and short final segments (verification pending).
 - [ ] Verify interrupted-render recovery and output cleanup end to end.
 
 ## Phase 2 — Automatic director and research workflow
