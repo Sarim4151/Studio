@@ -366,6 +366,8 @@ private fun ProjectEditor(
     DisposableEffect(previewBitmapHolder) {
         onDispose { previewBitmapHolder.release() }
     }
+    val maxFrame = (current.scenes.sumOf { it.durationFrames.toLong() }
+        .takeIf { it > 0L } ?: current.durationFrames.toLong()).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt() - 1
     val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
