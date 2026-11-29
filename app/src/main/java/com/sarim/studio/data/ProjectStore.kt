@@ -26,10 +26,12 @@ class ProjectStore(context: Context) {
     }
 
     suspend fun save(project: StudioProject) = withContext(Dispatchers.IO) {
-        val destination = File(directory, "${project.id}.studio")
-        val temporary = File(directory, "${project.id}.studio.tmp")
-        temporary.writeText(json.encodeToString(StudioProject.serializer(), project))
-        Os.rename(temporary.absolutePath, destination.absolutePath)
+        ProjectAssetReferenceGuard.withProjectWriteLock {
+            val destination = File(directory, "${project.id}.studio")
+            val temporary = File(directory, "${project.id}.studio.tmp")
+            temporary.writeText(json.encodeToString(StudioProject.serializer(), project))
+            Os.rename(temporary.absolutePath, destination.absolutePath)
+        }
     }
 
     suspend fun create(title: String): StudioProject {
