@@ -57,6 +57,7 @@ object ExportProvenanceWriter {
         val warnings = buildList {
             add("This report records provenance for asset-linked scene images. Procedural graphics and generated motion have no external asset licence.")
             add("Timeline media now retains stable catalogue asset IDs. Clips created before this field was introduced may still have no asset ID and cannot be attributed automatically.")
+            addAll(project.productionAuditNotes)
             if (missingIds.isNotEmpty()) add("Some referenced image asset IDs were not found in the local asset catalogue.")
             if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
                 add("At least one used asset has unknown licence metadata; verify its reuse rights before publication.")
