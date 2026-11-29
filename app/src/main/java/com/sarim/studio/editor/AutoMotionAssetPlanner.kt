@@ -84,8 +84,12 @@ object AutoMotionAssetPlanner {
         scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
             audit("Skipped online image '${asset.title}': no topic or key-point title match.")
         }
-        val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }.take(maxAssets)
+        val rankedCandidates = scoredCandidates.filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }
+        rankedCandidates.drop(maxAssets).forEach { (asset, _) ->
+            audit("Skipped online image '${asset.title}': the automatic import limit is ${maxAssets} assets.")
+        }
+        val candidates = rankedCandidates.take(maxAssets)
 
         val imported = candidates.mapNotNull { (asset, _) ->
             try {
@@ -154,8 +158,12 @@ object AutoMotionAssetPlanner {
         scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
             audit("Skipped online footage '${asset.title}': no topic or key-point title match.")
         }
-        val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }.take(maxAssets)
+        val rankedCandidates = scoredCandidates.filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }
+        rankedCandidates.drop(maxAssets).forEach { (asset, _) ->
+            audit("Skipped online footage '${asset.title}': the automatic import limit is ${maxAssets} assets.")
+        }
+        val candidates = rankedCandidates.take(maxAssets)
         val imported = candidates.mapNotNull { (asset, _) ->
             try {
                 assetStore.importRemoteVideoAsset(asset)
