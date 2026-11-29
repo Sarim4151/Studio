@@ -143,6 +143,7 @@ object ExportProvenanceWriter {
         if (android.os.Build.VERSION.SDK_INT < 26 || finalVideoUri.scheme != "content") return@withContext null
         try {
             val path = DocumentsContract.findDocumentPath(context.contentResolver, finalVideoUri)
+                ?: return@withContext null
             val authority = finalVideoUri.authority ?: return@withContext null
             val parentId = path.path.dropLast(1).lastOrNull() ?: path.rootId
             val treeUri = DocumentsContract.buildTreeDocumentUri(authority, path.rootId)
