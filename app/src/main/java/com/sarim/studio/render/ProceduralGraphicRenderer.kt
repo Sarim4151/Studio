@@ -82,7 +82,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         underlayAfterBackground?.invoke()
         images.forEach { drawSceneImage(canvas, it, frame) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
-        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
+        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds, frame) }
         canvas.restoreToCount(saveCount)
         drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
         characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
