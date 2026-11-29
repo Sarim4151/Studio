@@ -22,13 +22,22 @@ object ProductionClaimComposer {
         val modelClaims = modelExtractedClaims
             .filter { it.text.isNotBlank() && it.text.length <= 1000 }
             .map { candidate ->
+                val candidateTerms = tokens(candidate.text)
+                if (candidateTerms.isEmpty()) return@mapNotNull null
+                val rankedBeats = narration.map { beat ->
+                    beat to candidateTerms.intersect(tokens(beat.narrationText)).size
+                }.sortedByDescending { it.second }
                 val matchingBeat = narration.firstOrNull { it.id == candidate.narrationBeatId }
-                    ?: narration.map { beat ->
-                        beat to tokens(candidate.text).intersect(tokens(beat.narrationText)).size
-                    }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+                    ?: rankedBeats.firstOrNull()?.first
+                val overlap = matchingBeat?.let { beat ->
+                    candidateTerms.intersect(tokens(beat.narrationText)).size
+                } ?: 0
+                if (matchingBeat == null || overlap < minOf(2, candidateTerms.size)) {
+                    return@mapNotNull null
+                }
                 ResearchClaim(
                     text = candidate.text.trim(),
-                    narrationBeatId = matchingBeat?.id,
+                    narrationBeatId = matchingBeat.id,
                     origin = ResearchClaimOrigin.NARRATION_BEAT,
                 )
             }
