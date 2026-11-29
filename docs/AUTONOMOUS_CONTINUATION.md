@@ -42,4 +42,4 @@ At every context/runtime boundary, update this document with the current exact c
 - Corrected the first caption test's wording to produce two lines and one chunk.
 - Added export preflight support for source-free TEXT clips whose graphic elements are linked to the clip.
 - Added a pure resolver that filters linked procedural graphics through their clip visibility, track mute, and owning layer visibility, and regression coverage.
-- CI #1039 diagnostics identified the single failing assertion above; the debug APK compilation passed. Follow-up commit and CI verification pending.
+- CI #1039 diagnostics identified the first test wording mismatch; debug APK compilation passed. Commit `7825f7447601bee52c5cd4fb7b851f3960324d84` Run #1040, ID `46305597113`, compiled successfully but unit tests failed at `AutoMotionNarrationAudioTest.kt:32` because a stale test phrase wrapped into three lines, producing two captions. The next commit corrects the test input.

@@ -19,7 +19,7 @@ class AutoMotionNarrationAudioTest {
         val updated = AutoMotionNarrationAudio.attach(
             project,
             listOf(NarrationAudioFile(first.id, "file:///private/narration.wav", 2_500,
-                "Opening narration explains orbital motion across several worlds and changing viewpoints.")),
+                "Opening narration explains orbital motion across several worlds.")),
         )
         val scene = updated.scenes.first()
         val track = scene.tracks.single { it.kind == TimelineTrackKind.AUDIO && it.name == "Generated narration" }
