@@ -1,14 +1,21 @@
 package com.sarim.studio.data
 
 /**
- * Bounds user-selected asset imports before and during streaming. The 250 MB ceiling
- * accommodates ordinary footage and project assets without allowing unbounded SAF copies.
+ * Bounds user-selected asset imports and keeps download metadata only while it may
+ * still be useful. The 250 MB ceiling accommodates ordinary footage and project assets.
  */
 internal object AssetImportPolicy {
     const val DEFAULT_MAX_BYTES = 250_000_000L
     const val STALE_TEMP_FILE_AGE_MS = 24L * 60L * 60L * 1000L
     private const val MIN_MAX_BYTES = 1_000_000L
     private const val ABSOLUTE_MAX_BYTES = 500_000_000L
+
+    fun shouldPruneDownloadMetadata(
+        querySucceeded: Boolean,
+        rowExists: Boolean,
+        status: Int,
+        failedStatus: Int,
+    ): Boolean = querySucceeded && (!rowExists || status == failedStatus)
 
     fun shouldDeleteTemporaryFile(
         fileName: String,

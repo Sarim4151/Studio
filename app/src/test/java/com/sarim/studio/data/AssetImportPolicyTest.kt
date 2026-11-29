@@ -44,4 +44,22 @@ class AssetImportPolicyTest {
             AssetImportPolicy.validateLimit(500_000_001L)
         }
     }
+
+    @Test fun downloadMetadataIsPrunedOnlyForConfirmedMissingOrFailedRows() {
+        assertEquals(true, AssetImportPolicy.shouldPruneDownloadMetadata(
+            querySucceeded = true, rowExists = false, status = 0, failedStatus = 16
+        ))
+        assertEquals(true, AssetImportPolicy.shouldPruneDownloadMetadata(
+            querySucceeded = true, rowExists = true, status = 16, failedStatus = 16
+        ))
+        assertEquals(false, AssetImportPolicy.shouldPruneDownloadMetadata(
+            querySucceeded = false, rowExists = false, status = 0, failedStatus = 16
+        ))
+        assertEquals(false, AssetImportPolicy.shouldPruneDownloadMetadata(
+            querySucceeded = true, rowExists = true, status = 2, failedStatus = 16
+        ))
+        assertEquals(false, AssetImportPolicy.shouldPruneDownloadMetadata(
+            querySucceeded = true, rowExists = true, status = 8, failedStatus = 16
+        ))
+    }
 }

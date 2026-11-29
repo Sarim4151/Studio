@@ -8,6 +8,7 @@ import com.sarim.studio.model.AssetRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.net.URL
 
 /** Uses Android's system download service so downloads continue outside the editor process. */
 class AssetDownloadManager(context: Context) {
@@ -18,8 +19,7 @@ class AssetDownloadManager(context: Context) {
 
     fun enqueue(asset: RemoteAssetResult): Long {
         val uri = Uri.parse(asset.downloadUrl)
-        require(uri.scheme == "https") { "Only HTTPS asset downloads are accepted" }
-        require(uri.host != null) { "Invalid asset download URL" }
+        AssetRemoteUrlPolicy.validate(URL(uri.toString()))
         val titleExtension = asset.title.substringAfterLast('.', "").lowercase()
             .takeIf { it.matches(Regex("[a-z0-9]{1,8}")) }
         val mimeExtension = when {
@@ -60,12 +60,43 @@ class AssetDownloadManager(context: Context) {
 
     suspend fun importCompletedDownloads(assetStore: AssetStore): List<AssetRecord> =
         withContext(Dispatchers.IO) {
+            pruneTerminalDownloadRecords()
             pendingDownloadIds().mapNotNull { id ->
                 if (status(id) == DownloadState.COMPLETE) runCatching {
                     importCompleted(id, assetStore)
                 }.getOrNull() else null
             }
         }
+
+    /**
+     * Remove metadata only when DownloadManager definitively reports a missing row or
+     * STATUS_FAILED. A null/throwing query is treated as transient and retained.
+     * Successful rows remain available for retry if importing into AssetStore fails.
+     */
+    private fun pruneTerminalDownloadRecords() {
+        pendingDownloadIds().forEach { id ->
+            val cursor = runCatching {
+                manager.query(DownloadManager.Query().setFilterById(id))
+            }.getOrNull() ?: return@forEach
+            val row = runCatching {
+                cursor.use {
+                    if (!it.moveToFirst()) false to 0
+                    else true to it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                }
+            }.getOrNull() ?: return@forEach
+
+            if (AssetImportPolicy.shouldPruneDownloadMetadata(
+                    querySucceeded = true,
+                    rowExists = row.first,
+                    status = row.second,
+                    failedStatus = DownloadManager.STATUS_FAILED,
+                )
+            ) {
+                if (row.first) manager.remove(id)
+                preferences.edit().remove(id.toString()).apply()
+            }
+        }
+    }
 
     suspend fun importCompleted(downloadId: Long, assetStore: AssetStore): AssetRecord? =
         withContext(Dispatchers.IO) {
