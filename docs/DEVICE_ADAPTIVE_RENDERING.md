@@ -28,7 +28,8 @@ Preview playback cadence is applied in the editor and refreshed while playing. T
 ## Export safeguards
 - H.264 encoder selection prefers an Android-advertised hardware encoder, but only if it supports the project's requested dimensions, frame rate and a supported YUV420 input path. Compatible software encoders remain fallback candidates.
 - Video retriever cache size follows the adaptive decoder budget and is capped at two. Low-memory profiles retain one.
-- Export checks system memory at least once per second. It aborts a segment safely if Android reports low memory or available memory falls below 512 MiB.
+- Video export checks system memory at least once per second. It aborts a segment safely if Android reports low memory or available memory falls below 512 MiB.
+- Long-form AAC mixing applies the same 512 MiB/low-memory guard and severe-thermal recovery wait at one-second timeline intervals.
 - Severe thermal status triggers short waits for recovery, up to 60 seconds. If the device does not recover, export stops with a retryable error; the segmented coordinator preserves completed checkpoints.
 - New segmented plans are capped by the current profile. Existing structurally valid checkpoint plans are preserved to avoid invalidating completed segments.
 
