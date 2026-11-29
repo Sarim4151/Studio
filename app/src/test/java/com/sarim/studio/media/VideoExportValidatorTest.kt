@@ -106,7 +106,8 @@ class VideoExportValidatorTest {
     }
 
     @Test fun segmentedPreflightAllowsSourcedAudioButStillRejectsOtherClipTypes() {
-        val audio = StudioScene(title = "Audio", tracks = listOf(TimelineTrack(name = "Narration",
+        val audioLayer = StudioLayer(id = "audio", name = "Narration", kind = LayerKind.AUDIO)
+        val audio = StudioScene(title = "Audio", layers = listOf(audioLayer), tracks = listOf(TimelineTrack(name = "Narration",
             kind = TimelineTrackKind.AUDIO, clips = listOf(TimelineClip(layerId = "audio", durationFrames = 24,
                 sourceUri = "content://audio")))))
         val project = StudioProject(title = "With audio", scenes = listOf(audio))
@@ -140,4 +141,42 @@ class VideoExportValidatorTest {
                 clips = listOf(invalid))))))
         assertFalse(VideoExportValidator.inspect(project).canExport)
     }
+
+    @Test fun rejectsDuplicateSceneIdsAndOrphanTimelineClips() {
+        val duplicate = StudioScene(id = "same", title = "One", durationFrames = 24)
+        val project = StudioProject(title = "Duplicate scenes", scenes = listOf(
+            duplicate, duplicate.copy(title = "Two"),
+        ))
+        assertFalse(VideoExportValidator.inspect(project).canExport)
+
+        val orphan = StudioScene(title = "Orphan", durationFrames = 24, tracks = listOf(
+            TimelineTrack(name = "Footage", kind = TimelineTrackKind.VIDEO, clips = listOf(
+                TimelineClip(layerId = "missing", durationFrames = 24, sourceUri = "content://video"),
+            )),
+        ))
+        val result = VideoExportValidator.inspect(StudioProject(title = "Orphan clip", scenes = listOf(orphan)))
+        assertFalse(result.canExport)
+        assertTrue(result.errors.any { it.contains("matching layer") })
+    }
+
+    @Test fun rejectsDuplicateAndOutOfRangeKeyframes() {
+        val layer = StudioLayer(id = "graphics", name = "Graphics", kind = LayerKind.VECTOR)
+        val clip = TimelineClip(
+            id = "clip", layerId = layer.id, durationFrames = 24,
+            keyframes = listOf(
+                com.sarim.studio.model.TimelineKeyframe(id = "kf", frame = 0,
+                    property = com.sarim.studio.model.AnimatedProperty.OPACITY, value = 1f),
+                com.sarim.studio.model.TimelineKeyframe(id = "kf", frame = 24,
+                    property = com.sarim.studio.model.AnimatedProperty.OPACITY, value = Float.NaN),
+            ),
+        )
+        val scene = StudioScene(title = "Keyframes", durationFrames = 24, layers = listOf(layer),
+            graphics = listOf(GraphicElement(kind = GraphicElementKind.RECTANGLE)),
+            tracks = listOf(TimelineTrack(name = "Graphics", kind = TimelineTrackKind.VECTOR, clips = listOf(clip))))
+        val result = VideoExportValidator.inspect(StudioProject(title = "Bad keyframes", scenes = listOf(scene)))
+        assertFalse(result.canExport)
+        assertTrue(result.errors.any { it.contains("keyframe IDs") })
+        assertTrue(result.errors.any { it.contains("outside its clip") })
+    }
+
 }
