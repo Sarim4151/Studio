@@ -105,6 +105,39 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(VideoExportValidator.inspect(attached).canExport)
     }
 
+    @Test fun attachAssetsRejectsUnknownOrRestrictedLicences() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Nebulae", durationSeconds = 30),
+        )
+        val unknown = AssetRecord(
+            id = "unknown-license", title = "Nebulae", type = AssetType.IMAGE,
+            mimeType = "image/jpeg", relativePath = "originals/nebula.jpg",
+            byteSize = 10, sha256 = "c".repeat(64), licenseId = "UNKNOWN",
+        )
+        val nonCommercial = unknown.copy(id = "nc", licenseId = "CC-BY-NC-4.0")
+        val noDerivatives = unknown.copy(id = "nd", licenseId = "CC-BY-ND-4.0")
+        val attached = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(unknown, nonCommercial, noDerivatives))
+        assertTrue(attached.scenes.none { it.images.isNotEmpty() })
+    }
+
+    @Test fun attachAssetsRejectsPathsThatCouldEscapeManagedAssetStorage() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Nebulae", durationSeconds = 30),
+        )
+        val unsafe = listOf("../private.jpg", "originals/../../private.jpg", "/sdcard/private.jpg", "C:/private.jpg")
+            .mapIndexed { index, path ->
+                AssetRecord(
+                    id = "unsafe-$index", title = "Nebulae", type = AssetType.IMAGE,
+                    mimeType = "image/jpeg", relativePath = path,
+                    byteSize = 10, sha256 = "d".repeat(64), licenseId = "CC0-1.0",
+                )
+            }
+        val attached = AutoMotionGraphicsGenerator.attachAssets(generated, unsafe)
+        assertTrue(attached.scenes.none { it.images.isNotEmpty() })
+    }
+
     @Test fun infographicPresetBuildsAnimatedBarsFromSuppliedValues() {
         val generated = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
