@@ -216,6 +216,7 @@ class AssetStore(context: Context) {
             "video/mp4,application/octet-stream"
         )
         val temporary = File(originals, "${UUID.randomUUID()}.part")
+        activeTemporaryPaths.add(temporary.absolutePath)
         try {
             check(connection.responseCode in 200..299) { "Video provider returned HTTP ${connection.responseCode}" }
             require(connection.url.protocol.equals("https", ignoreCase = true)) { "Video provider redirected to an insecure URL" }
@@ -282,6 +283,7 @@ class AssetStore(context: Context) {
             temporary.delete()
             throw error
         } finally {
+            activeTemporaryPaths.remove(temporary.absolutePath)
             connection.disconnect()
         }
     }
