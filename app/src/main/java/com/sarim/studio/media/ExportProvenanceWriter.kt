@@ -35,15 +35,20 @@ object ExportProvenanceWriter {
         finalVideoUri: Uri, planId: String, additionalWarnings: List<String> = emptyList(),
         parentDocumentId: String? = null,
     ): Uri {
-        val allAssets = AssetStore(context).list()
+        val assetStore = AssetStore(context)
+        val allAssets = assetStore.list()
         val referencedIds = project.scenes.flatMap { scene ->
             scene.images.map { it.assetId } + scene.tracks.flatMap { track ->
                 track.clips.mapNotNull { it.assetId }
             }
         }.toSet()
         val byId = allAssets.associateBy(AssetRecord::id)
-        val resolved = referencedIds.mapNotNull(byId::get).distinctBy(AssetRecord::id)
-        val missingIds = (referencedIds - byId.keys).sorted()
+        val referencedRecords = referencedIds.mapNotNull(byId::get)
+        val missingFileIds = referencedRecords.filterNot { asset ->
+            runCatching { assetStore.uriFor(asset) }.isSuccess
+        }.map { it.id }.toSet()
+        val resolved = referencedRecords.filterNot { it.id in missingFileIds }.distinctBy(AssetRecord::id)
+        val missingIds = ((referencedIds - byId.keys) + missingFileIds).sorted()
         val digest = MessageDigest.getInstance("SHA-256")
         val input = context.contentResolver.openInputStream(finalVideoUri)
             ?: error("Cannot read the finished MP4 to create its provenance report")
@@ -63,7 +68,8 @@ object ExportProvenanceWriter {
             if (untrackedMediaCount > 0) add("$untrackedMediaCount imported media clip(s) have no catalogue asset ID and could not be attributed automatically.")
             addAll(project.productionAuditNotes)
             addAll(additionalWarnings)
-            if (missingIds.isNotEmpty()) add("Some referenced asset IDs were not found in the local asset catalogue.")
+            if ((referencedIds - byId.keys).isNotEmpty()) add("Some referenced asset IDs were not found in the local asset catalogue.")
+            if (missingFileIds.isNotEmpty()) add("Some referenced assets are catalogued but their original files are missing or outside the managed library.")
             if (resolved.any { it.licenseId.isBlank() || it.licenseId.equals("UNKNOWN", true) }) {
                 add("At least one used asset has unknown licence metadata; verify its reuse rights before publication.")
             }
