@@ -179,6 +179,7 @@ object AacAudioExporter {
             if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
         }
+    }
 
     private suspend fun awaitAudioHeadroom(context: Context) {
         val app = context.applicationContext
@@ -199,6 +200,5 @@ object AacAudioExporter {
         check(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) {
             "Audio rendering stopped because the device remained at severe thermal status. Retry after cooling."
         }
-    }
     }
 }
