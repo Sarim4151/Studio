@@ -17,7 +17,7 @@
 - The narration draft UI lets a reviewer attach a recognized trusted source from the project's research library, enter a page/section/table/paragraph locator, add reviewer notes, open the original source and mark a claim supported, contradicted or insufficient. Untrusted or credential-bearing URLs cannot be attached as citations or opened from this UI.
 - A claim cannot be marked supported without an explicit citation. The overall script becomes `REVIEWED` only when every tracked claim is supported and cited; a contradicted claim sets `NEEDS_REVISION`.
 - Source citations and beat-level relevance links are separate. Model-generated source records and claims are not trusted: generation replaces model research records with the app's discovered source set and creates claim candidates from both user-supplied key points and narration beats.
-- Sentence splitting is a deterministic heuristic, not semantic claim extraction: compound clauses within one sentence may still contain multiple assertions, and sentence fragments or abbreviations can be imperfectly classified. No candidate is automatically marked factual or verified.
+- Sentence splitting is a deterministic heuristic, not semantic claim extraction: common titles/abbreviations and decimal points are protected from false sentence boundaries, but compound clauses within one sentence may still contain multiple assertions, and unusual abbreviations or sentence fragments can be imperfectly classified. No candidate is automatically marked factual or verified.
 
 ## Action proposals and execution boundary
 
