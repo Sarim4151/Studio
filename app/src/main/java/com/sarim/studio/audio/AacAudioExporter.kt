@@ -6,7 +6,11 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.app.ActivityManager
+import android.os.Build
+import android.os.PowerManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -108,6 +112,7 @@ object AacAudioExporter {
             var sampleCursor = 0L
             while (timelineFrame < totalFrames) {
                 currentCoroutineContext().ensureActive()
+                if (timelineFrame % framesPerSecond == 0) awaitAudioHeadroom(context)
                 val frameCount = minOf(framesPerSecond, totalFrames - timelineFrame)
                 val mixed = AudioTimelineMixer.mixChunk(
                     clips, sampleRate, framesPerSecond, timelineFrame, frameCount,
@@ -174,5 +179,26 @@ object AacAudioExporter {
             if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
         }
+
+    private suspend fun awaitAudioHeadroom(context: Context) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        check(!memory.lowMemory && memory.availMem >= 512L * 1024L * 1024L) {
+            "Audio rendering stopped because Android reports critically low available memory. Retry after closing background apps."
+        }
+        if (Build.VERSION.SDK_INT < 29) return
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) return
+        var waitedMs = 0
+        while (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE && waitedMs < 60_000) {
+            currentCoroutineContext().ensureActive()
+            delay(5_000)
+            waitedMs += 5_000
+        }
+        check(power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE) {
+            "Audio rendering stopped because the device remained at severe thermal status. Retry after cooling."
+        }
+    }
     }
 }
