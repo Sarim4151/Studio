@@ -77,8 +77,11 @@ object AutoMotionGraphicsGenerator {
             AutoMotionPreset.INFOGRAPHIC -> 12
             AutoMotionPreset.KINETIC_TYPE -> 7
         }
-        val sceneCount = ceil(brief.durationSeconds.toDouble() / preferredSceneSeconds)
-            .toInt().coerceIn(2, 120)
+        // A supplied Director storyboard is the scene plan, not merely visual guidance.
+        // Preserve its scene boundaries; use automatic pacing only when no storyboard exists.
+        val sceneCount = brief.directorStoryboard.takeIf { it.isNotEmpty() }
+            ?.size?.coerceIn(2, 120)
+            ?: ceil(brief.durationSeconds.toDouble() / preferredSceneSeconds).toInt().coerceIn(2, 120)
         val baseFrames = totalFrames / sceneCount
         val remainder = totalFrames % sceneCount
         val points = brief.keyPoints.map(String::trim).filter(String::isNotEmpty)
