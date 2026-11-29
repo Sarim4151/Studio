@@ -102,6 +102,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Movie
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
@@ -249,7 +254,7 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0B10)) {
         if (selected == null) {
-            Column(Modifier.fillMaxSize().padding(22.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(22.dp)) {
                 Text("STUDIO", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Text("Make something\nextraordinary.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
@@ -920,30 +925,43 @@ private fun ProjectEditor(
         val editorPadding = if (editorCompact) 8.dp else 12.dp
         val timelineCanvasWidth = ((maxWidth - 92.dp).coerceAtLeast(180.dp) * timelineZoom).coerceAtMost(1800.dp)
         val previewMaxHeight = when {
-            editorWide -> 420.dp
-            editorShort -> 190.dp
-            editorCompact -> 260.dp
-            else -> 340.dp
+            editorWide -> 340.dp
+            editorShort -> 165.dp
+            editorCompact -> 205.dp
+            else -> 230.dp
         }
-        Column(Modifier.fillMaxSize().padding(editorPadding)) {
+        var activeWorkspaceTab by remember { mutableStateOf("TIMELINE") }
+        Column(
+            Modifier.fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = editorPadding, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(18.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(14.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            OutlinedButton(onClick = {
+            IconButton(onClick = {
                 scope.launch {
                     saveStatus = "Saving…"
                     runCatching { onSave(current) }
                         .onSuccess { saveStatus = "All changes saved"; onBack() }
                         .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
-            Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Icon(Icons.Filled.Undo, contentDescription = "Undo") }
-            OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Icon(Icons.Filled.Redo, contentDescription = "Redo") }
+            }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("${current.width}×${current.height} · ${current.framesPerSecond}fps",
+                    color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+            IconButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) {
+                Icon(Icons.Filled.Undo, contentDescription = "Undo")
+            }
+            IconButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) {
+                Icon(Icons.Filled.Redo, contentDescription = "Redo")
+            }
             Button(onClick = {
                 scope.launch {
                     saveStatus = "Saving…"
@@ -951,21 +969,11 @@ private fun ProjectEditor(
                         .onSuccess { saveStatus = "All changes saved" }
                         .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp)) { Icon(Icons.Filled.Save, contentDescription = "Save") }
+            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Icon(Icons.Filled.Save, contentDescription = "Save") }
         }
         if (saveStatus.startsWith("Save failed")) {
             Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("${current.width} × ${current.height}  ·  ${current.framesPerSecond} fps",
-                    color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            }
-            Text("EDIT", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(10.dp))
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(
@@ -1119,25 +1127,24 @@ private fun ProjectEditor(
             value = safeFrame,
             onValueChange = { currentFrame = it },
             valueRange = 0f..maxFrame.toFloat(),
+            modifier = Modifier.fillMaxWidth().height(26.dp),
         )
-        Button(onClick = {
-            autoGenerationStatus = null
-            showAutoGenerator = true
-        }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("✦  Generate video from a topic or prompt", fontWeight = FontWeight.SemiBold)
-        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                EditorDockButton(Icons.Filled.AutoAwesome, "AI Director", selected = showDirector, onClick = { showDirector = true })
+                EditorDockButton(Icons.Filled.Movie, "Auto", onClick = {
+                    autoGenerationStatus = null
+                    showAutoGenerator = true
+                })
                 EditorDockButton(Icons.Filled.Image, "Media", onClick = { artworkPicker.launch(arrayOf("image/*")) })
-                EditorDockButton(Icons.Filled.MusicNote, "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
                 Box {
                     EditorDockButton(Icons.Filled.Add, "Layer", selected = showAddMenu, onClick = { showAddMenu = true })
                     DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
@@ -1147,36 +1154,71 @@ private fun ProjectEditor(
                         DropdownMenuItem(text = { Text("✎  Drawing layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.DRAWING) })
                     }
                 }
+                EditorDockButton(Icons.Filled.MusicNote, "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
                 EditorDockButton(Icons.Filled.Brush, "Draw", onClick = { addTrack(TimelineTrackKind.DRAWING) })
                 EditorDockButton(Icons.Filled.Search, "Assets", onClick = { showAssetBrowser = true })
             }
         }
-        if (current.directorPlan?.script != null) {
-            OutlinedButton(
-                onClick = { showNarrationDraft = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Read narration draft · not fact-checked")
+        if (current.directorPlan?.script != null || current.productionAuditNotes.isNotEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (current.directorPlan?.script != null) {
+                    OutlinedButton(
+                        onClick = { showNarrationDraft = true },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text("Script & Claims", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (current.productionAuditNotes.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            productionAuditNotesForDialog = current.productionAuditNotes
+                            showProductionAuditNotes = true
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text("Audit · ${current.productionAuditNotes.size}", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
-        Text("SCENE SEQUENCE", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(current.scenes, key = StudioScene::id) { scene ->
-                val sceneStart = current.scenes.takeWhile { it.id != scene.id }.sumOf { it.durationFrames }
-                if (previewScene?.id == scene.id) {
+        exportProgress?.let { progress ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text("Rendering MP4 · ${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF14141C), RoundedCornerShape(12.dp)).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(
+                "TIMELINE" to "Timeline",
+                "GRAPHICS" to "Graphics & Rigs",
+                "TOOLS" to "Tools & Export",
+            ).forEach { (tabId, label) ->
+                if (activeWorkspaceTab == tabId) {
                     Button(
-                        onClick = { currentFrame = sceneStart.toFloat() },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) { Text(scene.title.take(18), maxLines = 1) }
+                        onClick = { activeWorkspaceTab = tabId },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
                 } else {
-                    OutlinedButton(
-                        onClick = { currentFrame = sceneStart.toFloat() },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) { Text(scene.title.take(18), maxLines = 1) }
+                    TextButton(
+                        onClick = { activeWorkspaceTab = tabId },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8)) }
                 }
             }
         }
 
+        if (activeWorkspaceTab == "GRAPHICS") {
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         if (activeSceneImage != null && previewScene != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1704,16 +1746,23 @@ private fun ProjectEditor(
                 Text("＋ Decompose artwork · trace a part and bind it to a bone")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDirector = true }) { Text("AI Director") }
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = { assetPicker.launch(arrayOf("*/*")) }) {
-                Text("Import  ·  $assetCount")
+        }
+        }
+        if (activeWorkspaceTab == "TOOLS") {
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Button(onClick = { showDirector = true }) { Text("AI Director") }
+            OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
+            OutlinedButton(onClick = { assetPicker.launch(arrayOf("*/*")) }) {
+                Text("Import · $assetCount")
             }
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetBrowser = true }) {
+            OutlinedButton(onClick = { showAssetBrowser = true }) {
                 Text("Browse online")
             }
-            OutlinedButton(modifier = Modifier.weight(1f), onClick = { showAssetLibrary = true }) {
+            OutlinedButton(onClick = { showAssetLibrary = true }) {
                 Text("Asset library")
             }
         }
@@ -1733,15 +1782,12 @@ private fun ProjectEditor(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Check downloads  ·  $pendingCount") }
         }
-        exportProgress?.let { progress ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text("Rendering MP4 · ${(progress * 100).toInt()}%")
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SCENES / TRACKS", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
+        Text("EXPORT & TRACKS", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }) { Text("＋ Vector") }
             OutlinedButton(onClick = { addTrack(TimelineTrackKind.AUDIO) }) { Text("＋ Audio") }
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Import audio") }
@@ -1777,13 +1823,41 @@ private fun ProjectEditor(
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
         }
-        Text("TIMELINE · drag clips · tap the ruler to seek · zoom to navigate", color = Color(0xFFB8A6FF),
+        }
+        }
+        if (activeWorkspaceTab == "TIMELINE") {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(current.scenes, key = StudioScene::id) { scene ->
+                val sceneStart = current.scenes.takeWhile { it.id != scene.id }.sumOf { it.durationFrames }
+                if (previewScene?.id == scene.id) {
+                    Button(
+                        onClick = { currentFrame = sceneStart.toFloat() },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) { Text(scene.title.take(18), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                } else {
+                    OutlinedButton(
+                        onClick = { currentFrame = sceneStart.toFloat() },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) { Text(scene.title.take(18), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = {
+                        applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) { Text("＋ Scene", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+            }
+        }
+        Text("TIMELINE · drag clips · tap ruler to seek", color = Color(0xFFB8A6FF),
             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("ZOOM", color = Color(0xFF9292A4), style = MaterialTheme.typography.labelSmall)
             Slider(value = timelineZoom, onValueChange = { timelineZoom = it }, valueRange = 0.5f..3f,
                 modifier = Modifier.weight(1f))
-            Text("\${(timelineZoom * 100).toInt()}%", color = Color(0xFFD6CEFF),
+            Text("${(timelineZoom * 100).toInt()}%", color = Color(0xFFD6CEFF),
                 style = MaterialTheme.typography.labelSmall)
         }
         Text("Locked tracks stay fixed. Zoom and horizontal scrolling keep the timeline navigable on narrow screens.", color = Color.Gray,
@@ -2202,6 +2276,8 @@ private fun ProjectEditor(
                     }
                 }
             }
+        }
+        }
         }
         }
     }
