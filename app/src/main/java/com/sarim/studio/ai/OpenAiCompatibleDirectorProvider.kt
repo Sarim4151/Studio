@@ -34,9 +34,9 @@ class OpenAiCompatibleDirectorProvider(
     init {
         require(model.isNotBlank() && model.length <= 160) { "Enter a valid model name" }
         val uri = URI(endpoint)
-        require(uri.scheme.equals("https", true) ||
-            (uri.scheme.equals("http", true) && uri.host in setOf("localhost", "127.0.0.1", "::1"))
-        ) { "Use HTTPS for remote directors; HTTP is allowed only for localhost" }
+        require(uri.scheme.equals("https", true)) {
+            "Director endpoints must use HTTPS to protect the production brief and API credentials"
+        }
         require(uri.host != null && uri.userInfo == null && uri.fragment == null) {
             "Director endpoint must be an absolute URL without embedded credentials or fragments"
         }
