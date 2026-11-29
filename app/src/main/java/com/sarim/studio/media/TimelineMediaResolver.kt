@@ -10,9 +10,12 @@ data class ResolvedVideoClip(
     val clip: TimelineClip,
     val timelineFrame: Int,
     val sourcePositionMs: Long,
-)
+) {
+    /** Clip IDs are only unique within their owning track; decoder state must include both. */
+    val decoderKey: String get() = trackId + ":" + clip.id
+}
 
-/** Resolves video clips that should contribute a frame at a scene-local playhead position. */
+/** Resolves active footage in stable scene track order (earlier tracks are painted first). */
 object TimelineMediaResolver {
     fun activeVideoClips(scene: StudioScene, timelineFrame: Int, framesPerSecond: Int): List<ResolvedVideoClip> {
         require(framesPerSecond > 0) { "Frame rate must be positive" }
@@ -29,8 +32,6 @@ object TimelineMediaResolver {
                     ) {
                         return@mapNotNull null
                     }
-                    // A clip without a real, visible VIDEO layer is malformed. Treating a missing
-                    // layer as visible allowed orphaned clips to leak into preview/export callers.
                     val layer = layersById[clip.layerId] ?: return@mapNotNull null
                     if (!layer.visible || layer.kind != LayerKind.VIDEO) return@mapNotNull null
 
@@ -43,12 +44,7 @@ object TimelineMediaResolver {
                     if (clip.sourceDurationMs != null && sourceMs >= clip.sourceDurationMs) {
                         return@mapNotNull null
                     }
-                    ResolvedVideoClip(
-                        trackId = track.id,
-                        clip = clip,
-                        timelineFrame = timelineFrame,
-                        sourcePositionMs = sourceMs,
-                    )
+                    ResolvedVideoClip(track.id, clip, timelineFrame, sourceMs)
                 }
             }
             .toList()
