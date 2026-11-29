@@ -31,4 +31,28 @@ class SceneFrameResolverTest {
         assertEquals(0, SceneFrameResolver.resolve(scenes, -100).localFrame)
         assertEquals(9, SceneFrameResolver.resolve(scenes, 100).localFrame)
     }
+    @Test fun rejectsEmptySceneListAndNonPositiveSceneDurations() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            SceneFrameResolver.resolve(emptyList(), 0)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            SceneFrameResolver.resolve(listOf(StudioScene(title = "Invalid", durationFrames = 0)), 0)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            SceneFrameResolver.resolve(listOf(StudioScene(title = "Invalid", durationFrames = -1)), 0)
+        }
+    }
+
+    @Test fun rejectsMasterTimelineWhoseTotalFrameCountOverflowsSupportedRange() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            SceneFrameResolver.resolve(
+                listOf(
+                    StudioScene(title = "A", durationFrames = Int.MAX_VALUE),
+                    StudioScene(title = "B", durationFrames = 1),
+                ),
+                0,
+            )
+        }
+    }
+
 }
