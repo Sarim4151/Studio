@@ -42,6 +42,13 @@ interface AssetProvider {
         limit: Int = 20,
         filter: AssetMediaFilter,
     ): List<RemoteAssetResult> = search(query, limit)
+
+    suspend fun search(
+        query: String,
+        limit: Int = 20,
+        filter: AssetMediaFilter,
+        page: Int = 1,
+    ): List<RemoteAssetResult> = search(query, limit, filter)
 }
 
 internal object RasterImageFilter {
@@ -104,10 +111,10 @@ class WikimediaCommonsProvider(
         return results
     }
 
-    internal fun buildSearchUrl(query: String, limit: Int): String {
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String {
         val count = limit.coerceIn(1, 50)
         return "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
-            "&gsrsearch=${encode(query)}&gsrnamespace=6&gsrlimit=$count" +
+            "&gsrsearch=${encode(query)}&gsrnamespace=6&gsrlimit=$count&gsroffset=${((page.coerceAtLeast(1) - 1) * count)}" +
             "&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Cextmetadata&iiurlwidth=1600&format=json&formatversion=2"
     }
 
@@ -278,8 +285,8 @@ class OpenverseImagesProvider(
         return results
     }
 
-    internal fun buildSearchUrl(query: String, limit: Int): String =
-        "https://api.openverse.org/v1/images/?q=${encode(query)}&page_size=${limit.coerceIn(1, 20)}&filter_dead=true"
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String =
+        "https://api.openverse.org/v1/images/?q=${encode(query)}&page_size=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}&filter_dead=true"
 
     internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
         val items = (root as? JsonObject)?.get("results")?.let { it as? JsonArray } ?: return emptyList()
@@ -373,9 +380,9 @@ class ArtInstituteProvider(
         return results
     }
 
-    internal fun buildSearchUrl(query: String, limit: Int): String =
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String =
         "https://api.artic.edu/api/v1/artworks/search?q=${encode(query)}" +
-            "&query[term][is_public_domain]=true&limit=${limit.coerceIn(1, 20)}" +
+            "&query[term][is_public_domain]=true&limit=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}" +
             "&fields=id,title,image_id,artist_title,is_public_domain,date_display,thumbnail"
 
     internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
@@ -779,11 +786,11 @@ class PixabayProvider(
         return combined
     }
 
-    internal fun buildImageSearchUrl(key: String, query: String, limit: Int): String =
-        "https://pixabay.com/api/?key=${encode(key)}&q=${encode(query)}&per_page=${limit.coerceIn(3, 20)}&safesearch=true&image_type=photo"
+    internal fun buildImageSearchUrl(key: String, query: String, limit: Int, page: Int = 1): String =
+        "https://pixabay.com/api/?key=${encode(key)}&q=${encode(query)}&per_page=${limit.coerceIn(3, 20)}&page=${page.coerceAtLeast(1)}&safesearch=true&image_type=photo"
 
-    internal fun buildVideoSearchUrl(key: String, query: String, limit: Int): String =
-        "https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=${limit.coerceIn(3, 20)}&safesearch=true"
+    internal fun buildVideoSearchUrl(key: String, query: String, limit: Int, page: Int = 1): String =
+        "https://pixabay.com/api/videos/?key=${encode(key)}&q=${encode(query)}&per_page=${limit.coerceIn(3, 20)}&page=${page.coerceAtLeast(1)}&safesearch=true"
 
     internal fun parsePhotosResponse(root: JsonElement, query: String): List<RemoteAssetResult> {
         val hits = (root as? JsonObject)?.get("hits")?.let { it as? JsonArray } ?: return emptyList()

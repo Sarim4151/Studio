@@ -68,6 +68,11 @@ object AssetHttpClient {
     const val DEFAULT_USER_AGENT =
         "StudioAndroid/0.1 (+https://github.com/Sarim4151/Studio; open-media asset discovery)"
     const val MAX_JSON_BYTES = 2_000_000
+    private val secretQueryRegex = Regex("(?i)([?&;](?:key|api[_-]?key|apikey|token|access[_-]?token|secret|password)=)[^&;#\\s]+")
+
+    /** Redacts sensitive query parameter values (e.g., Pixabay key or Freesound token) from diagnostics. */
+    fun redactQuerySecrets(message: String): String =
+        if (message.isBlank()) message else secretQueryRegex.replace(message, "$1[REDACTED]")
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -130,8 +135,11 @@ object AssetHttpClient {
         delayFn: suspend (Long) -> Unit = { delay(it) },
     ): JsonElement = withContext(Dispatchers.IO) {
         executeWithBackoff(policy = retryPolicy, delayFn = delayFn) {
-            val targetUrl = URL(url)
-            AssetRemoteUrlPolicy.validate(targetUrl)
+            val targetUrl = try {
+                URL(url).also { AssetRemoteUrlPolicy.validate(it) }
+            } catch (error: Exception) {
+                throw IllegalArgumentException(redactQuerySecrets(error.message ?: "Invalid asset URL"))
+            }
             val connection = targetUrl.openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 12_000
@@ -163,6 +171,12 @@ object AssetHttpClient {
                     output.toString()
                 }
                 json.parseToJsonElement(body)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (http: AssetHttpException) {
+                throw AssetHttpException(http.httpStatus, http.retryAfterMs, redactQuerySecrets(http.message), http.cause)
+            } catch (io: IOException) {
+                throw IOException(redactQuerySecrets(io.message ?: io.javaClass.simpleName))
             } finally {
                 connection.disconnect()
             }

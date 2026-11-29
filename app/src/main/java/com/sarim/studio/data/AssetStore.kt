@@ -127,13 +127,50 @@ class AssetStore(context: Context) {
                         }
                     }
                     require(byteCount > 0L) { "Selected asset is empty" }
-                    val imageBounds = if (mimeType.startsWith("image/", ignoreCase = true)) {
+                    val isVisualCandidate = mimeType.startsWith("image/", ignoreCase = true) ||
+                        mimeType.startsWith("video/", ignoreCase = true) ||
+                        extension in setOf("jpg", "jpeg", "png", "webp", "svg", "pdf", "mp4", "mov")
+                    val manualValidation = if (isVisualCandidate) {
+                        com.sarim.studio.editor.ManualAssetAcquisitionEngine.validateManualMediaFile(
+                            file = temporary,
+                            mimeType = mimeType,
+                            fileName = displayName,
+                        )
+                    } else null
+                    if (manualValidation != null && !manualValidation.valid) {
+                        throw IllegalArgumentException(manualValidation.reason)
+                    }
+                    val effectiveMime = manualValidation?.normalizedMimeType?.takeIf { it.isNotBlank() } ?: mimeType
+                    val imageBounds = if (effectiveMime.startsWith("image/", ignoreCase = true)) {
                         BitmapFactory.Options().apply { inJustDecodeBounds = true }.also {
                             BitmapFactory.decodeFile(temporary.absolutePath, it)
                         }
                     } else null
-                    val imageWidth = imageBounds?.outWidth?.takeIf { it in 1..30_000 } ?: 0
-                    val imageHeight = imageBounds?.outHeight?.takeIf { it in 1..30_000 } ?: 0
+                    if (effectiveMime.startsWith("image/", ignoreCase = true)) {
+                        require(
+                            imageBounds != null &&
+                                imageBounds.outWidth in 1..30_000 &&
+                                imageBounds.outHeight in 1..30_000,
+                        ) { "Selected image could not be decoded or has unsafe dimensions" }
+                    }
+                    var videoWidth = 0
+                    var videoHeight = 0
+                    var videoDurationMs = 0L
+                    if (effectiveMime.startsWith("video/", ignoreCase = true)) {
+                        val retriever = android.media.MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(temporary.absolutePath)
+                            videoWidth = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            videoHeight = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            videoDurationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        } catch (_: Exception) {
+                            // Keep header-validated MP4 even if device retriever cannot extract optional metadata
+                        } finally {
+                            runCatching { retriever.release() }
+                        }
+                    }
+                    val imageWidth = imageBounds?.outWidth?.takeIf { it in 1..30_000 } ?: videoWidth
+                    val imageHeight = imageBounds?.outHeight?.takeIf { it in 1..30_000 } ?: videoHeight
                     val checksum = digest.digest().joinToString("") { "%02x".format(it) }
                     val existing = readIndex().firstOrNull { it.sha256 == checksum }
                     if (existing != null) {
@@ -148,8 +185,8 @@ class AssetStore(context: Context) {
                     val record = AssetRecord(
                         id = UUID.randomUUID().toString(),
                         title = displayName,
-                        type = inferType(mimeType, extension, provenance.assetTypeHint),
-                        mimeType = mimeType,
+                        type = inferType(effectiveMime, extension, provenance.assetTypeHint),
+                        mimeType = effectiveMime,
                         relativePath = "originals/$destinationName",
                         byteSize = byteCount,
                         sha256 = checksum,
@@ -162,6 +199,9 @@ class AssetStore(context: Context) {
                         restrictions = provenance.restrictions,
                         imageWidth = imageWidth,
                         imageHeight = imageHeight,
+                        durationMs = videoDurationMs,
+                        downloadStatus = "COMPLETED",
+                        validationStatus = "VALIDATED",
                     )
                     writeIndex(readIndex() + record)
                     record

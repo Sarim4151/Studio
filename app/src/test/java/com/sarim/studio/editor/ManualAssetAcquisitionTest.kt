@@ -260,4 +260,28 @@ class ManualAssetAcquisitionTest {
                 .assetRequirements.first { it.sceneId == s1 }.attachedAssetId,
         )
     }
+
+    @Test
+    fun logicalCategoryPathMapsAssignedImagesVideosAndInvalidAssets() {
+        val img = AssetRecord(
+            id = "cat-img", title = "photo.jpg", type = AssetType.IMAGE, mimeType = "image/jpeg",
+            relativePath = "originals/photo.jpg", byteSize = 1000L, sha256 = "c1",
+        )
+        val vid = AssetRecord(
+            id = "cat-vid", title = "clip.mp4", type = AssetType.VIDEO, mimeType = "video/mp4",
+            relativePath = "originals/clip.mp4", byteSize = 5000L, sha256 = "c2",
+        )
+        val audio = AssetRecord(
+            id = "cat-aud", title = "narration.mp3", type = AssetType.AUDIO, mimeType = "audio/mpeg",
+            relativePath = "originals/narration.mp3", byteSize = 2000L, sha256 = "c3",
+        )
+        val invalid = img.copy(id = "cat-bad", validationStatus = "FAILED")
+
+        assertEquals("StudioAssets/Images", ManualAssetAcquisitionEngine.logicalCategoryPath(img, isAssigned = false))
+        assertEquals("StudioAssets/Videos", ManualAssetAcquisitionEngine.logicalCategoryPath(vid, isAssigned = false))
+        assertEquals("StudioAssets/ProjectAssets", ManualAssetAcquisitionEngine.logicalCategoryPath(img, isAssigned = true))
+        assertEquals("StudioAssets/ProjectAssets", ManualAssetAcquisitionEngine.logicalCategoryPath(vid, isAssigned = true))
+        assertEquals("StudioAssets/Unmatched", ManualAssetAcquisitionEngine.logicalCategoryPath(invalid, isAssigned = true))
+        assertEquals("StudioAssets/Imported", ManualAssetAcquisitionEngine.logicalCategoryPath(audio, isAssigned = false))
+    }
 }

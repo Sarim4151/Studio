@@ -49,7 +49,8 @@ import kotlinx.coroutines.launch
  * Dedicated Missing Assets & Manual Acquisition dashboard.
  * Lists missing scene visual requirements with specific depictions and legitimate source/search links,
  * supports Android SAF import (without deleting original downloads), validates media, runs automatic
- * scene-recognition matching with confidence/uncertainty indicators, and lets the user confirm or reassign.
+ * scene-recognition matching with confidence/uncertainty indicators, and lets the user confirm,
+ * detach, or reassign assets in both portrait and landscape layouts.
  */
 @Composable
 fun MissingAssetsDialog(
@@ -145,82 +146,108 @@ fun MissingAssetsDialog(
         }
     }
 
+    fun detachConfirmed(sceneId: String, assetId: String) {
+        runCatching {
+            val baseProject = project.copy(assetRequirements = requirements)
+            val updated = ManualAssetAcquisitionEngine.detachAssetFromScene(
+                project = baseProject,
+                sceneId = sceneId,
+                assetId = assetId,
+            )
+            onProjectUpdated(updated)
+            statusMessage = "Detached asset from scene (kept in Studio library)."
+            Toast.makeText(context, "Asset detached from scene", Toast.LENGTH_SHORT).show()
+        }.onFailure { err ->
+            Toast.makeText(context, err.message ?: "Could not detach asset", Toast.LENGTH_LONG).show()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Missing Assets · $missingCount needed") },
         text = {
-            Column(
+            LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (activeTab == "MISSING") {
-                        Button(onClick = { activeTab = "MISSING" }, modifier = Modifier.weight(1f)) {
-                            Text("Missing ($missingCount)", maxLines = 1)
+                item(key = "header-controls") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (activeTab == "MISSING") {
+                                Button(onClick = { activeTab = "MISSING" }, modifier = Modifier.weight(1f)) {
+                                    Text("Missing ($missingCount)", maxLines = 1)
+                                }
+                                OutlinedButton(onClick = { activeTab = "LIBRARY" }, modifier = Modifier.weight(1f)) {
+                                    Text("Assets (${libraryAssets.size})", maxLines = 1)
+                                }
+                            } else {
+                                OutlinedButton(onClick = { activeTab = "MISSING" }, modifier = Modifier.weight(1f)) {
+                                    Text("Missing ($missingCount)", maxLines = 1)
+                                }
+                                Button(onClick = { activeTab = "LIBRARY" }, modifier = Modifier.weight(1f)) {
+                                    Text("Assets (${libraryAssets.size})", maxLines = 1)
+                                }
+                            }
                         }
-                        OutlinedButton(onClick = { activeTab = "LIBRARY" }, modifier = Modifier.weight(1f)) {
-                            Text("Assets (${libraryAssets.size})", maxLines = 1)
+
+                        Button(
+                            enabled = !importing,
+                            onClick = { safImportLauncher.launch(arrayOf("image/*", "video/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (importing) "Importing & validating…" else "＋ Import Asset (Image / Video)")
                         }
-                    } else {
-                        OutlinedButton(onClick = { activeTab = "MISSING" }, modifier = Modifier.weight(1f)) {
-                            Text("Missing ($missingCount)", maxLines = 1)
-                        }
-                        Button(onClick = { activeTab = "LIBRARY" }, modifier = Modifier.weight(1f)) {
-                            Text("Assets (${libraryAssets.size})", maxLines = 1)
+
+                        statusMessage?.let { msg ->
+                            Text(msg, color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
 
-                Button(
-                    enabled = !importing,
-                    onClick = { safImportLauncher.launch(arrayOf("image/*", "video/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (importing) "Importing & validating…" else "＋ Import Asset (Image / Video)")
-                }
-
-                statusMessage?.let { msg ->
-                    Text(msg, color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
-                }
-
                 // Confirmation panel for newly imported or selected asset
                 pendingMatchAsset?.let { asset ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF232234)),
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("CONFIRM SCENE MATCH · ${asset.title}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC66D))
-                            Text(
-                                "${asset.type.name} · ${asset.mimeType}" +
-                                    if (asset.imageWidth > 0) " · ${asset.imageWidth}×${asset.imageHeight}" else "",
-                                style = MaterialTheme.typography.bodySmall, color = Color.LightGray,
-                            )
-                            val top = pendingSuggestions.firstOrNull()
-                            if (top != null) {
+                    item(key = "pending-match-${asset.id}") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF232234)),
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("CONFIRM SCENE MATCH · ${asset.title}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFC66D))
                                 Text(
-                                    "Top suggestion: Scene ${top.sceneNumber} (${top.sceneName}) · ${top.confidencePercent}% confidence" +
-                                        if (top.uncertain) " · uncertain (please confirm)" else "",
-                                    color = if (top.uncertain) Color(0xFFFFC66D) else Color(0xFF83D9C4),
+                                    buildString {
+                                        append("${asset.type.name} · ${asset.mimeType}")
+                                        if (asset.imageWidth > 0 && asset.imageHeight > 0) append(" · ${asset.imageWidth}×${asset.imageHeight}")
+                                        if (asset.durationMs > 0L) append(" · ${asset.durationMs / 1000}s")
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = Color.LightGray,
                                 )
-                                if (top.matchedSignals.isNotEmpty()) {
-                                    Text("Signals: ${top.matchedSignals.joinToString("; ")}", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                pendingSuggestions.forEach { suggestion ->
-                                    OutlinedButton(onClick = {
-                                        attachConfirmed(asset, suggestion.sceneId, suggestion.requirementId)
-                                    }) {
-                                        Text("Attach S${suggestion.sceneNumber} (${suggestion.confidencePercent}%)")
+                                val top = pendingSuggestions.firstOrNull()
+                                if (top != null) {
+                                    Text(
+                                        "Top suggestion: Scene ${top.sceneNumber} (${top.sceneName}) · ${top.confidencePercent}% confidence" +
+                                            if (top.uncertain) " · uncertain (please confirm)" else "",
+                                        color = if (top.uncertain) Color(0xFFFFC66D) else Color(0xFF83D9C4),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    if (top.matchedSignals.isNotEmpty()) {
+                                        Text("Signals: ${top.matchedSignals.joinToString("; ")}", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
                                     }
                                 }
-                                TextButton(onClick = { pendingMatchAsset = null; pendingSuggestions = emptyList() }) {
-                                    Text("Keep unmatched")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    pendingSuggestions.forEach { suggestion ->
+                                        OutlinedButton(onClick = {
+                                            attachConfirmed(asset, suggestion.sceneId, suggestion.requirementId)
+                                        }) {
+                                            Text("Attach S${suggestion.sceneNumber} (${suggestion.confidencePercent}%)")
+                                        }
+                                    }
+                                    TextButton(onClick = { pendingMatchAsset = null; pendingSuggestions = emptyList() }) {
+                                        Text("Keep unmatched")
+                                    }
                                 }
                             }
                         }
@@ -228,49 +255,63 @@ fun MissingAssetsDialog(
                 }
 
                 if (activeTab == "MISSING") {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(requirements, key = { it.id }) { req ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(Color(0xFF1D1D28), RoundedCornerShape(10.dp))
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    "${req.id} · Scene ${req.sceneNumber}: ${req.sceneName} · ${req.status.name.replace('_', ' ')}",
-                                    color = if (req.status == AssetRequirementStatus.ATTACHED) Color(0xFF83D9C4) else Color(0xFFFFC66D),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(req.depiction, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                Text("Why needed: ${req.sceneNeedReason}", style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
-                                Text(
-                                    "Type: ${req.mediaType.name} · Aspect: ${req.preferredAspectRatio} · Min: ${req.minRecommendedResolution} · Format: ${req.preferredFormat}",
-                                    style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8),
-                                )
-                                if (req.searchKeywords.isNotEmpty()) {
-                                    Text("Keywords: ${req.searchKeywords.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8FC8FF))
+                    items(requirements, key = { it.id }) { req ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Color(0xFF1D1D28), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                "${req.id} · Scene ${req.sceneNumber}: ${req.sceneName} · ${req.status.name.replace('_', ' ')}",
+                                color = if (req.status == AssetRequirementStatus.ATTACHED) Color(0xFF83D9C4) else Color(0xFFFFC66D),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(req.depiction, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Why needed: ${req.sceneNeedReason}", style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                            Text(
+                                "Type: ${req.mediaType.name} · Aspect: ${req.preferredAspectRatio} · Min: ${req.minRecommendedResolution} · Format: ${req.preferredFormat}",
+                                style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8),
+                            )
+                            if (req.searchKeywords.isNotEmpty()) {
+                                Text("Keywords: ${req.searchKeywords.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8FC8FF))
+                            }
+                            if (req.autoDownloadAttempted && req.autoFailureReason.isNotBlank()) {
+                                Text("Auto-download failed: ${req.autoFailureReason}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF8A80))
+                            }
+                            val attachedId = req.attachedAssetId
+                            if (req.status == AssetRequirementStatus.ATTACHED && !attachedId.isNullOrBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        "Attached asset: $attachedId",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF83D9C4),
+                                        modifier = Modifier.padding(top = 12.dp),
+                                    )
+                                    TextButton(onClick = { detachConfirmed(req.sceneId, attachedId) }) {
+                                        Text("Detach", color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
-                                if (req.autoDownloadAttempted && req.autoFailureReason.isNotBlank()) {
-                                    Text("Auto-download failed: ${req.autoFailureReason}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF8A80))
-                                }
-                                if (req.status != AssetRequirementStatus.ATTACHED) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        req.candidates.forEach { candidate ->
-                                            TextButton(onClick = { openUrl(candidate.sourcePageUrl) }) {
-                                                Text(
-                                                    if (candidate.directDownloadUrl != null) "Source: ${candidate.provider}"
-                                                    else "Search ${candidate.provider}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                            }
-                                            candidate.directDownloadUrl?.let { dlUrl ->
-                                                TextButton(onClick = { openUrl(dlUrl) }) {
-                                                    Text("Direct DL", style = MaterialTheme.typography.labelSmall)
-                                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    req.candidates.forEach { candidate ->
+                                        TextButton(onClick = { openUrl(candidate.sourcePageUrl) }) {
+                                            Text(
+                                                if (candidate.directDownloadUrl != null) "Source: ${candidate.provider}"
+                                                else "Search ${candidate.provider}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        }
+                                        candidate.directDownloadUrl?.let { dlUrl ->
+                                            TextButton(onClick = { openUrl(dlUrl) }) {
+                                                Text("Direct DL", style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -279,8 +320,8 @@ fun MissingAssetsDialog(
                         }
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
+                    item(key = "library-summary") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "Imported images: ${categories.importedImages.size} · Imported videos: ${categories.importedVideos.size} · Auto-downloaded: ${categories.autoDownloaded.size}",
                                 style = MaterialTheme.typography.labelSmall, color = Color(0xFF83D9C4),
@@ -290,29 +331,35 @@ fun MissingAssetsDialog(
                                 style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFC66D),
                             )
                         }
-                        items(libraryAssets, key = { it.id }) { asset ->
-                            val isAssigned = categories.assignedToScenes.any { it.id == asset.id }
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(Color(0xFF1D1D28), RoundedCornerShape(8.dp))
-                                    .padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(asset.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    Text(
-                                        "${asset.type.name} · ${asset.provider} · ${if (isAssigned) "Assigned" else "Unused"}",
-                                        style = MaterialTheme.typography.labelSmall, color = Color.LightGray,
-                                    )
-                                }
-                                TextButton(onClick = {
-                                    pendingMatchAsset = asset
-                                    pendingSuggestions = ManualAssetAcquisitionEngine.matchImportedAssetToRequirements(
-                                        asset,
-                                        project.copy(assetRequirements = requirements),
-                                    )
-                                }) { Text("Match") }
+                    }
+                    items(libraryAssets, key = { it.id }) { asset ->
+                        val isAssigned = categories.assignedToScenes.any { it.id == asset.id }
+                        val categoryPath = ManualAssetAcquisitionEngine.logicalCategoryPath(asset, isAssigned)
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Color(0xFF1D1D28), RoundedCornerShape(8.dp))
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(asset.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text(
+                                    "${asset.type.name} · ${asset.provider} · ${if (isAssigned) "Assigned" else "Unused"}",
+                                    style = MaterialTheme.typography.labelSmall, color = Color.LightGray,
+                                )
+                                Text(
+                                    categoryPath,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF8FC8FF),
+                                )
                             }
+                            TextButton(onClick = {
+                                pendingMatchAsset = asset
+                                pendingSuggestions = ManualAssetAcquisitionEngine.matchImportedAssetToRequirements(
+                                    asset,
+                                    project.copy(assetRequirements = requirements),
+                                )
+                            }) { Text("Match") }
                         }
                     }
                 }

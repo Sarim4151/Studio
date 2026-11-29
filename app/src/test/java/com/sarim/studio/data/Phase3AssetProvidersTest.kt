@@ -323,4 +323,35 @@ class Phase3AssetProvidersTest {
         assertEquals("CC0-1.0", cmaResults.single().licenseId)
         assertEquals(1800, cmaResults.single().width)
     }
+
+    @Test
+    fun assetHttpClientRedactsApiKeysAndTokensFromUrlsAndErrorMessages() {
+        val raw = "Failed GET https://pixabay.com/api/?key=PIXABAY_SECRET_123&q=ocean&token=FS_TOK_999&api_key=GM_KEY_777"
+        val redacted = AssetHttpClient.redactQuerySecrets(raw)
+        assertFalse(redacted.contains("PIXABAY_SECRET_123"))
+        assertFalse(redacted.contains("FS_TOK_999"))
+        assertFalse(redacted.contains("GM_KEY_777"))
+        assertTrue(redacted.contains("q=ocean"))
+        assertTrue(redacted.contains("key=<redacted>"))
+        assertTrue(redacted.contains("token=<redacted>"))
+        assertTrue(redacted.contains("api_key=<redacted>"))
+    }
+
+    @Test
+    fun providersBuildPaginatedSearchUrlsForPageTwo() {
+        val wikiUrl = WikimediaCommonsProvider().buildSearchUrl("ocean", 10, page = 2)
+        assertTrue(wikiUrl.contains("gsroffset=10"))
+
+        val openverseUrl = OpenverseImagesProvider().buildSearchUrl("ocean", 10, page = 2)
+        assertTrue(openverseUrl.contains("page=2"))
+
+        val articUrl = ArtInstituteProvider().buildSearchUrl("ocean", 10, page = 2)
+        assertTrue(articUrl.contains("page=2"))
+
+        val pixabayImgUrl = PixabayProvider(apiKey = { "k" }).buildImageSearchUrl("k", "ocean", 10, page = 2)
+        assertTrue(pixabayImgUrl.contains("page=2"))
+
+        val pixabayVidUrl = PixabayProvider(apiKey = { "k" }).buildVideoSearchUrl("k", "ocean", 10, page = 2)
+        assertTrue(pixabayVidUrl.contains("page=2"))
+    }
 }
