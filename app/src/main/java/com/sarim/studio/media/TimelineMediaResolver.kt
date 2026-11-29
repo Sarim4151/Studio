@@ -1,5 +1,6 @@
 package com.sarim.studio.media
 
+import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.StudioScene
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrackKind
@@ -17,17 +18,24 @@ object TimelineMediaResolver {
         require(framesPerSecond > 0) { "Frame rate must be positive" }
         if (timelineFrame < 0) return emptyList()
 
-        val layerVisibility = scene.layers.associate { it.id to it.visible }
+        val layersById = scene.layers.associateBy { it.id }
         return scene.tracks.asSequence()
             .filter { it.kind == TimelineTrackKind.VIDEO && !it.muted }
             .flatMap { track ->
                 track.clips.asSequence().mapNotNull { clip ->
                     val localFrame = timelineFrame - clip.startFrame
-                    if (clip.sourceUri == null || !clip.visible || localFrame < 0 || localFrame >= clip.durationFrames) {
+                    if (clip.sourceUri.isNullOrBlank() || !clip.visible ||
+                        localFrame < 0 || localFrame >= clip.durationFrames
+                    ) {
                         return@mapNotNull null
                     }
-                    if (layerVisibility[clip.layerId] == false) return@mapNotNull null
-                    val rate = clip.playbackRate.takeIf { it.isFinite() && it > 0f } ?: return@mapNotNull null
+                    // A clip without a real, visible VIDEO layer is malformed. Treating a missing
+                    // layer as visible allowed orphaned clips to leak into preview/export callers.
+                    val layer = layersById[clip.layerId] ?: return@mapNotNull null
+                    if (!layer.visible || layer.kind != LayerKind.VIDEO) return@mapNotNull null
+
+                    val rate = clip.playbackRate.takeIf { it.isFinite() && it > 0f }
+                        ?: return@mapNotNull null
                     val sourceFrame = clip.sourceInFrame.toDouble() + localFrame.toDouble() * rate
                     if (!sourceFrame.isFinite() || sourceFrame < 0.0) return@mapNotNull null
                     val sourceMs = (sourceFrame * 1_000.0 / framesPerSecond)
