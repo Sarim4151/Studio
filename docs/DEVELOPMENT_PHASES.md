@@ -48,6 +48,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [x] Keep decoder instances isolated by track-plus-clip identity and preserve deterministic scene track draw order (regression test added; verification pending).
 - [ ] Segment rendering, resume/retry, integrity checks, final stitch and mux.
 - [ ] Thermal/memory-aware rendering and progress reporting.
+- [x] Apply a live memory/thermal-derived segment-length cap to newly created render plans while preserving already-valid checkpoint manifests; preview and decoder recommendations remain advisory pending workload calibration.
 - [ ] Export QA and cleanup of temporary files.
 
 ## Phase 7 — Integration, polish and verification
