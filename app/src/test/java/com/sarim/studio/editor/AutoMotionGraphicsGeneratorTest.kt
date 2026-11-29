@@ -98,7 +98,9 @@ class AutoMotionGraphicsGeneratorTest {
         val firstSceneText = generated.scenes.first().graphics
             .filter { it.kind == GraphicElementKind.TEXT }.joinToString(" ") { it.text }
         assertTrue(firstSceneText.contains("branching wave function"))
-        assertTrue(firstSceneText.contains("Branching wave paths"))
+        val firstSceneGraphics = generated.scenes.first().graphics
+        assertTrue(firstSceneGraphics.count { it.kind == GraphicElementKind.LINE } >= 5)
+        assertTrue(firstSceneGraphics.count { it.kind == GraphicElementKind.ELLIPSE } >= 6)
         assertTrue(generated.directorPlan?.storyboard?.first()?.title == "Branching possibilities")
         assertEquals(generated.scenes.map { it.id }, generated.directorPlan?.storyboard?.map { it.id })
         assertTrue(com.sarim.studio.ai.DirectorPlanReview.validate(requireNotNull(generated.directorPlan)).isEmpty())
