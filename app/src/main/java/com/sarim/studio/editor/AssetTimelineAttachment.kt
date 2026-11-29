@@ -53,9 +53,9 @@ object AssetTimelineAttachment {
                     AssetType.AUDIO -> "audio/mpeg"
                     else -> "image/*"
                 },
-            sourceDurationMs = durationMs,
-            sourceWidth = sourceWidth,
-            sourceHeight = sourceHeight,
+            sourceDurationMs = durationMs?.takeIf { it > 0L },
+            sourceWidth = sourceWidth?.takeIf { it > 0 },
+            sourceHeight = sourceHeight?.takeIf { it > 0 },
             sourceRotationDegrees = sourceRotationDegrees,
         )
         var updatedScene = TimelineEditor.addLayer(scene, layer)
