@@ -87,7 +87,7 @@ class TimelineMediaResolverTest {
 
     @Test fun sanitizesNonFiniteAndExtremeVideoTransformKeyframes() {
         val clip = TimelineClip(
-            layerId = "layer", durationFrames = 20, sourceUri = "content://video/safe",
+            layerId = "layer", durationFrames = 20, opacity = 0.65f, sourceUri = "content://video/safe",
             keyframes = listOf(
                 TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_X, value = Float.NaN),
                 TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_Y, value = 1000f),
@@ -103,7 +103,7 @@ class TimelineMediaResolverTest {
         assertEquals(1f, active.scaleX, 0.0001f)
         assertEquals(10f, active.scaleY, 0.0001f)
         assertEquals(0f, active.rotationDegrees, 0.0001f)
-        assertEquals(1f, active.opacity, 0.0001f)
+        assertEquals(0.65f, active.opacity, 0.0001f)
     }
 
     @Test fun rejectsInvalidFrameRate() {
