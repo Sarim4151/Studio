@@ -64,7 +64,7 @@ object ResearchRepository {
         return script.copy(narration = linked)
     }
 
-    private fun isTrustedSource(source: ResearchSource): Boolean {
+    internal fun isTrustedSource(source: ResearchSource): Boolean {
         val uri = runCatching { URI(source.sourceUrl) }.getOrNull() ?: return false
         val host = uri.host?.lowercase() ?: return false
         return uri.scheme.equals("https", true) && uri.userInfo == null &&
@@ -177,7 +177,7 @@ object ResearchRepository {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 12_000
-        connection.instanceFollowRedirects = true
+        connection.instanceFollowRedirects = false
         connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (research source discovery)")
         connection.setRequestProperty("Accept", "application/json")
         try {
