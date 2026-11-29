@@ -134,7 +134,7 @@ object StudioWorkloadBenchmark {
                     encoderName = result.codecName
                     encoderFps = result.frames * 1_000_000_000.0 / result.elapsedNs.coerceAtLeast(1L)
                     try {
-                        decoderFps = decodeSample(result.file)
+                        decoderFps = decodeSample(result.file, power)
                     } finally {
                         result.file.delete()
                     }
@@ -301,7 +301,7 @@ object StudioWorkloadBenchmark {
         return null
     }
 
-    private fun decodeSample(file: File): Double? {
+    private fun decodeSample(file: File, power: PowerManager): Double? {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
@@ -312,6 +312,7 @@ object StudioWorkloadBenchmark {
             var decoded = 0
             val startedAt = System.nanoTime()
             for (index in 0 until targetFrames) {
+                if (shouldStopForThermal(power)) break
                 val timeUs = (durationMs * 1_000L * index / targetFrames).coerceAtLeast(0L)
                 val frame = retriever.getScaledFrameAtTime(
                     timeUs,
