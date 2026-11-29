@@ -85,6 +85,27 @@ class TimelineMediaResolverTest {
         }
     }
 
+    @Test fun sanitizesNonFiniteAndExtremeVideoTransformKeyframes() {
+        val clip = TimelineClip(
+            layerId = "layer", durationFrames = 20, sourceUri = "content://video/safe",
+            keyframes = listOf(
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_X, value = Float.NaN),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_Y, value = 1000f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_X, value = Float.POSITIVE_INFINITY),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.SCALE_Y, value = 1000f),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.ROTATION_DEGREES, value = Float.NaN),
+                TimelineKeyframe(frame = 0, property = AnimatedProperty.OPACITY, value = Float.NaN),
+            ),
+        )
+        val active = TimelineMediaResolver.activeVideoClips(sceneWith(clip), 0, 24).single()
+        assertEquals(0f, active.positionX, 0.0001f)
+        assertEquals(100f, active.positionY, 0.0001f)
+        assertEquals(1f, active.scaleX, 0.0001f)
+        assertEquals(10f, active.scaleY, 0.0001f)
+        assertEquals(0f, active.rotationDegrees, 0.0001f)
+        assertEquals(1f, active.opacity, 0.0001f)
+    }
+
     @Test fun rejectsInvalidFrameRate() {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineMediaResolver.activeVideoClips(sceneWith(TimelineClip(layerId = "layer")), 0, 0)

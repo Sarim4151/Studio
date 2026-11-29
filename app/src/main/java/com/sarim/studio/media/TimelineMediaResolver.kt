@@ -52,30 +52,27 @@ object TimelineMediaResolver {
                     if (clip.sourceDurationMs != null && sourceMs >= clip.sourceDurationMs) {
                         return@mapNotNull null
                     }
-                    val opacity = TimelineSampler.valueAt(
+                    val sampledOpacity = TimelineSampler.valueAt(
                         clip.keyframes, AnimatedProperty.OPACITY, localFrame, clip.opacity, clip.keyframeFrameOffset,
-                    ).coerceIn(0f, 1f)
+                    )
+                    val opacity = sampledOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
                     if (opacity <= 0f) return@mapNotNull null
+                    fun finiteSample(property: AnimatedProperty, default: Float): Float =
+                        TimelineSampler.valueAt(clip.keyframes, property, localFrame, default, clip.keyframeFrameOffset)
+                            .takeIf { it.isFinite() }?.coerceIn(-100f, 100f) ?: default
+                    fun scaleSample(property: AnimatedProperty): Float =
+                        TimelineSampler.valueAt(clip.keyframes, property, localFrame, 1f, clip.keyframeFrameOffset)
+                            .takeIf { it.isFinite() }?.coerceIn(0.01f, 10f) ?: 1f
                     ResolvedVideoClip(
                         trackId = track.id,
                         clip = clip,
                         timelineFrame = timelineFrame,
                         sourcePositionMs = sourceMs,
-                        positionX = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.POSITION_X, localFrame, 0f, clip.keyframeFrameOffset,
-                        ),
-                        positionY = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.POSITION_Y, localFrame, 0f, clip.keyframeFrameOffset,
-                        ),
-                        scaleX = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.SCALE_X, localFrame, 1f, clip.keyframeFrameOffset,
-                        ),
-                        scaleY = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.SCALE_Y, localFrame, 1f, clip.keyframeFrameOffset,
-                        ),
-                        rotationDegrees = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.ROTATION_DEGREES, localFrame, 0f, clip.keyframeFrameOffset,
-                        ),
+                        positionX = finiteSample(AnimatedProperty.POSITION_X, 0f),
+                        positionY = finiteSample(AnimatedProperty.POSITION_Y, 0f),
+                        scaleX = scaleSample(AnimatedProperty.SCALE_X),
+                        scaleY = scaleSample(AnimatedProperty.SCALE_Y),
+                        rotationDegrees = finiteSample(AnimatedProperty.ROTATION_DEGREES, 0f),
                         opacity = opacity,
                     )
                 }
