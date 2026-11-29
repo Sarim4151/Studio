@@ -16,6 +16,7 @@ import com.sarim.studio.media.Yuv420Converter
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.render.ProceduralGraphicRenderer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -288,6 +289,8 @@ object StudioWorkloadBenchmark {
                     keepFile = true
                     return CodecEncodeSample(codecInfo.name, outputFrames, elapsed, outputFile)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Retry another advertised encoder if this codec cannot be configured or muxed.
             } finally {
