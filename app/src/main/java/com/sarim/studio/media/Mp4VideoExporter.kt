@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import com.sarim.studio.device.DeviceCapabilityProfiler
 import com.sarim.studio.model.StudioProject
 import com.sarim.studio.render.ProceduralGraphicRenderer
+import com.sarim.studio.render.SceneFrameResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -179,28 +180,19 @@ object Mp4VideoExporter {
                 }
             }
 
-            var sceneIndex = 0
-            var sceneStart = 0
-            var scene = project.scenes.first()
+            var lastSceneIndex = -1
             for (frameIndex in startFrame until endFrameExclusive) {
                 currentCoroutineContext().ensureActive()
                 if ((frameIndex - startFrame) % fps.coerceAtLeast(1) == 0) awaitRenderHeadroom(context)
-                while (sceneIndex < project.scenes.lastIndex &&
-                    frameIndex >= sceneStart + scene.durationFrames
-                ) {
-                    sceneStart += scene.durationFrames
-                    sceneIndex++
-                    scene = project.scenes[sceneIndex]
+                val position = SceneFrameResolver.resolve(project.scenes, frameIndex)
+                val scene = position.scene
+                if (position.sceneIndex != lastSceneIndex || scene.id != compositorSceneId) {
                     videoCompositor.close()
                     videoCompositor = VideoFrameCompositor(context, devicePolicy.maxConcurrentVideoDecoders)
                     compositorSceneId = scene.id
+                    lastSceneIndex = position.sceneIndex
                 }
-                if (scene.id != compositorSceneId) {
-                    videoCompositor.close()
-                    videoCompositor = VideoFrameCompositor(context, devicePolicy.maxConcurrentVideoDecoders)
-                    compositorSceneId = scene.id
-                }
-                val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
+                val localFrame = position.localFrame
                 bitmap.eraseColor(Color.BLACK)
                 SceneFrameRenderer.render(
                     canvas = canvas,
