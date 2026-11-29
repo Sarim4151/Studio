@@ -296,6 +296,8 @@ class AutoMotionGraphicsGeneratorTest {
         }
         val script = requireNotNull(result.project.directorPlan?.script)
         assertEquals(1, result.discoveredSources)
+        assertTrue(result.warnings.any { it.contains("Rejected 2") })
+        assertTrue(result.project.productionAuditNotes.any { it.contains("Rejected 2") })
         assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
         assertTrue(script.researchSources.all { it.sourceUrl.startsWith("https://") })
         assertTrue(script.narration.any { it.sourceUrls.isNotEmpty() })
@@ -316,6 +318,8 @@ class AutoMotionGraphicsGeneratorTest {
         assertEquals(0, result.discoveredSources)
         assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
         assertTrue(result.warnings.any { it.contains("unavailable") })
+        assertTrue(script.researchNotes.any { it.contains("Wikipedia unavailable") })
+        assertTrue(result.project.productionAuditNotes.any { it.contains("Wikipedia unavailable") })
         assertTrue(script.narration.isNotEmpty())
     }
 
