@@ -8,8 +8,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URIEncoder
+import java.net.URI
+import java.net.URLEncoder
 import java.net.URL
 
 /**
@@ -53,12 +53,10 @@ object ResearchRepository {
             val terms = tokens(beat.narrationText).toSet()
             val matches = sources.map { source ->
                 val sourceTerms = tokens("${source.title} ${source.snippet} ${source.excerpt}").toSet()
-                val overlap = terms.intersect(sourceTerms)
-                source to overlap.size
-            }.filter { (source, score) ->
-                val overlap = terms.intersect(tokens("${source.title} ${source.snippet}").toSet())
-                score >= 2 || overlap.any { it.length >= 7 }
-            }.sortedByDescending { it.second }
+                source to terms.intersect(sourceTerms)
+            }.filter { (_, overlap) ->
+                overlap.size >= 2 || overlap.any { it.length >= 7 }
+            }.sortedByDescending { it.second.size }
                 .take(3)
                 .map { it.first.sourceUrl }
             beat.copy(sourceUrls = matches)
