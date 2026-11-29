@@ -347,6 +347,7 @@ private fun ProjectEditor(
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
     var directorGenerationStatus by remember { mutableStateOf<String?>(null) }
+    var executingDirectorActionId by remember(project.id) { mutableStateOf<String?>(null) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var previewAudioRequest by remember { mutableStateOf<AudioPreviewRequest?>(null) }
@@ -2127,6 +2128,8 @@ private fun ProjectEditor(
                                 ) {
                                     TextButton(onClick = {
                                         scope.launch {
+                                            if (executingDirectorActionId == action.id) return@launch
+                                            executingDirectorActionId = action.id
                                             try {
                                                 val plan = current.directorPlan ?: return@launch
                                                 val updatedProject = directorTools.execute(action, current)
@@ -2149,9 +2152,13 @@ private fun ProjectEditor(
                                                 })
                                                 applyEdit(current.copy(directorPlan = updatedPlan))
                                                 Toast.makeText(context, "Director action failed · ${error.message}", Toast.LENGTH_LONG).show()
+                                            } finally {
+                                                if (executingDirectorActionId == action.id) {
+                                                    executingDirectorActionId = null
+                                                }
                                             }
                                         }
-                                    }) { Text("Execute approved action") }
+                                    }) { Text(if (executingDirectorActionId == action.id) "Executing…" else "Execute approved action") }
                                 } else if (action.status == com.sarim.studio.ai.DirectorActionStatus.PROPOSED) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
