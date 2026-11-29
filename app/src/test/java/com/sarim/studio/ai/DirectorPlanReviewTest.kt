@@ -94,6 +94,21 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun contradictedClaimRequiresScriptRevision() {
+        val script = ProductionScript(
+            title = "Test",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 10,
+            claims = listOf(ResearchClaim(id = "claim", text = "A claim")),
+        )
+        val reviewed = DirectorPlanReview.setClaimReviewStatus(
+            script, "claim", ClaimReviewStatus.CONTRADICTED,
+        )
+        assertEquals(FactCheckStatus.NEEDS_REVISION, reviewed.factCheckStatus)
+    }
+
+    @Test
     fun reviewedStatusCannotBeClaimedWhenAnyClaimIsUncitedOrUnreviewed() {
         val script = ProductionScript(
             title = "Stars",
