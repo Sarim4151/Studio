@@ -14,10 +14,9 @@ import kotlin.math.sqrt
 
 /**
  * Decodes timeline video clips one frame at a time and paints them as the scene's footage
- * background. Frames are decoded at output resolution and recycled immediately after compositing.
- *
- * Video footage is currently composited beneath the procedural scene renderer. A future
- * unified layer-stack renderer can interleave footage with image/vector/character layers.
+ * background. Frames are decoded at a bounded output-related resolution and recycled immediately.
+ * The renderer invokes this between its first/background graphic and foreground image/vector,
+ * drawing and character content. A unified layer stack is still needed for arbitrary z-order.
  */
 class VideoFrameCompositor(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
