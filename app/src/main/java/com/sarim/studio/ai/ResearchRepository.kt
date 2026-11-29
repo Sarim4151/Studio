@@ -228,7 +228,7 @@ object ResearchRepository {
         ).jsonObject
         val results = root["resultList"]?.jsonObject?.get("result")?.jsonArray ?: return emptyList()
         val retrievedAt = System.currentTimeMillis()
-        return results.mapNotNull { element ->
+        return results.take(3).mapIndexedNotNull { index, element ->
             val item = element.jsonObject
             val title = item["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             val pmcid = item["pmcid"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -241,16 +241,18 @@ object ResearchRepository {
             val year = item["firstPublicationDate"]?.jsonPrimitive?.contentOrNull
                 ?.take(4)?.toIntOrNull()
             val authors = item["authorString"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val xml = try {
-                getText(
-                    "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
-                    setOf("www.ebi.ac.uk"),
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                ""
-            }
+            val xml = if (index < 2) {
+                try {
+                    getText(
+                        "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
+                        setOf("www.ebi.ac.uk"),
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    ""
+                }
+            } else ""
             val fullText = extractArticleText(xml).take(12_000)
             ResearchSource(
                 title = title,
