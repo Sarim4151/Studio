@@ -25,6 +25,9 @@ class ResearchSourceSerializationTest {
         assertTrue(!ResearchRepository.isTrustedSource(
             ResearchSource("Custom port", "https://openalex.org:8443/works", "Unknown"),
         ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Credential query", "https://en.wikipedia.org/?curid=123&token=secret", "Unknown"),
+        ))
     }
 
     @Test fun linksResearchLeadsToBeatsByTextOverlapWithoutMarkingClaimsVerified() {
