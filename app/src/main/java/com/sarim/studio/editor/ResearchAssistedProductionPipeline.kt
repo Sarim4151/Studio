@@ -6,6 +6,8 @@ import com.sarim.studio.ai.ResearchRepository
 import com.sarim.studio.ai.ResearchSource
 import com.sarim.studio.model.StudioProject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Connects the deterministic project generator to source discovery.
@@ -27,7 +29,9 @@ object ResearchAssistedProductionPipeline {
         brief: AutoMotionBrief,
         research: suspend (String, List<String>) -> List<ResearchSource> = ResearchRepository::search,
     ): Result {
-        val generated = AutoMotionGraphicsGenerator.generateInto(project, brief)
+        val generated = withContext(Dispatchers.Default) {
+            AutoMotionGraphicsGenerator.generateInto(project, brief)
+        }
         val basePlan = requireNotNull(generated.directorPlan)
         val baseScript = requireNotNull(basePlan.script)
         val warnings = mutableListOf<String>()
