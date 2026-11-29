@@ -157,6 +157,26 @@ class TimelineMediaResolverTest {
         assertEquals(1, TimelineMediaResolver.activeVideoClips(sceneWith(clip), 10, 24).size)
     }
 
+
+    @Test fun honorsCumulativeKeyframeFrameOffsetForVideoTransformAndOpacityAfterSplit() {
+        val clip = TimelineClip(
+            layerId = "layer",
+            startFrame = 30,
+            durationFrames = 10,
+            sourceUri = "content://video/split",
+            keyframeFrameOffset = 10,
+            keyframes = listOf(
+                TimelineKeyframe(frame = 10, property = AnimatedProperty.POSITION_X, value = 0f),
+                TimelineKeyframe(frame = 20, property = AnimatedProperty.POSITION_X, value = 1f),
+                TimelineKeyframe(frame = 10, property = AnimatedProperty.OPACITY, value = 0.2f),
+                TimelineKeyframe(frame = 20, property = AnimatedProperty.OPACITY, value = 0.8f),
+            ),
+        )
+        val active = TimelineMediaResolver.activeVideoClips(sceneWith(clip), 35, 24).single()
+        assertEquals(0.5f, active.positionX, 0.0001f)
+        assertEquals(0.5f, active.opacity, 0.0001f)
+    }
+
     private fun sceneWith(clip: TimelineClip) = StudioScene(
         title = "Video scene",
         layers = listOf(StudioLayer(id = "layer", name = "Video", kind = LayerKind.VIDEO)),
