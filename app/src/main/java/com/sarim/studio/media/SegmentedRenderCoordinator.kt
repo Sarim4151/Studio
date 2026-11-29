@@ -33,6 +33,7 @@ data class SegmentedRenderResult(
     val framesPerSecond: Int,
     val segmentCount: Int,
     val resumedSegmentCount: Int,
+    val provenanceUri: Uri? = null,
 )
 
 /**
