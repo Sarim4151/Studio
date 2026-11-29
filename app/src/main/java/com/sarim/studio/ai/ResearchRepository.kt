@@ -115,6 +115,8 @@ object ResearchRepository {
         }
     }
 
+    private fun tokens(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
+
     private fun getJson(address: String): kotlinx.serialization.json.JsonElement {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
