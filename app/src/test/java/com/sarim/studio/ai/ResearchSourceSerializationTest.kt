@@ -34,6 +34,24 @@ class ResearchSourceSerializationTest {
         assertEquals(FactCheckStatus.NOT_REVIEWED, linked.factCheckStatus)
     }
 
+    @Test fun genericStopWordOverlapDoesNotAttachIrrelevantSources() {
+        val script = ProductionScript(
+            title = "Test",
+            logline = "Draft",
+            narration = listOf(ScriptBeat(
+                narrationText = "What is the idea and how does it work?",
+                estimatedStartSeconds = 0f,
+                estimatedDurationSeconds = 5f,
+            )),
+            estimatedDurationSeconds = 5,
+        )
+        val linked = ResearchRepository.linkSourcesToBeats(
+            script,
+            listOf(ResearchSource("The and from", "https://example.org/generic", "Test")),
+        )
+        assertTrue(linked.narration.single().sourceUrls.isEmpty())
+    }
+
     @Test fun claimEvidenceRoundTripsAndLegacyScriptsDefaultToNoClaims() {
         val script = ProductionScript(
             title = "Orbital motion",
