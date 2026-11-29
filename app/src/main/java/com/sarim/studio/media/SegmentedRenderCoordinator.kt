@@ -67,7 +67,6 @@ object SegmentedRenderCoordinator {
             it.projectId == project.id && it.projectFingerprint == fingerprint &&
                 it.framesPerSecond == project.framesPerSecond && it.width == project.width &&
                 it.height == project.height && it.totalFrames == preflight.totalFrames &&
-                it.targetSegmentFrames == effectiveSegmentFrames &&
                 isReusableManifest(it, preflight.totalFrames)
         } ?: createManifest(project, fingerprint, preflight.totalFrames, effectiveSegmentFrames)
         saveManifest(checkpointFile, manifest)
