@@ -61,7 +61,7 @@ object AdaptiveRenderPolicySelector {
         benchmark: WorkloadBenchmarkResult?,
     ): AdaptiveRenderPolicy {
         val benchmarkConstrained = benchmark?.let {
-            it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
+            it.thermalStop || it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
                 (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0)
         } == true
         val deviceConstrained = lowMemory || availableRamBytes < 1_536L * 1024L * 1024L || thermalStatus >= 3
