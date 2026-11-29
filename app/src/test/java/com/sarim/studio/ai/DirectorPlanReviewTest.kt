@@ -57,6 +57,58 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun claimCannotBeMarkedSupportedWithoutAnExplicitCitation() {
+        val script = ProductionScript(
+            title = "Stars",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            claims = listOf(ResearchClaim(id = "claim-1", text = "Stars form in nebulae")),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            DirectorPlanReview.setClaimReviewStatus(
+                script, "claim-1", ClaimReviewStatus.SUPPORTED,
+            )
+        }
+    }
+
+    @Test
+    fun claimCitationAndReviewStatusAreTrackedIndependentlyOfBeatSourceLeads() {
+        val source = ResearchSource("Star formation paper", "https://doi.org/10.1234/stars", "OpenAlex")
+        val script = ProductionScript(
+            title = "Stars",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            researchSources = listOf(source),
+            claims = listOf(ResearchClaim(id = "claim-1", text = "Stars form in nebulae")),
+        )
+        val cited = DirectorPlanReview.attachClaimCitation(script, "claim-1", source.sourceUrl, "Results, section 2")
+        assertEquals(FactCheckStatus.IN_PROGRESS, cited.factCheckStatus)
+        assertEquals(ClaimReviewStatus.NOT_REVIEWED, cited.claims.single().reviewStatus)
+        val reviewed = DirectorPlanReview.setClaimReviewStatus(cited, "claim-1", ClaimReviewStatus.SUPPORTED)
+        assertEquals(FactCheckStatus.REVIEWED, reviewed.factCheckStatus)
+        assertTrue(DirectorPlanReview.validate(
+            DirectorPlan(brief = ProductionBrief("Stars"), script = reviewed),
+        ).isEmpty())
+    }
+
+    @Test
+    fun reviewedStatusCannotBeClaimedWhenAnyClaimIsUncitedOrUnreviewed() {
+        val script = ProductionScript(
+            title = "Stars",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            factCheckStatus = FactCheckStatus.REVIEWED,
+            claims = listOf(ResearchClaim(id = "claim-1", text = "Stars form in nebulae")),
+        )
+        assertTrue(DirectorPlanReview.validate(
+            DirectorPlan(brief = ProductionBrief("Stars"), script = script),
+        ).any { it.contains("cannot be marked reviewed") })
+    }
+
+    @Test
     fun acceptsBriefOnlyDraft() {
         assertTrue(DirectorPlanReview.validate(samplePlan()).isEmpty())
     }
