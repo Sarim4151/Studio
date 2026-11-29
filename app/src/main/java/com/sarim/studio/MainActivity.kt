@@ -1954,7 +1954,7 @@ private fun ProjectEditor(
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             Text(
-                                "These candidates include user key points and separate narration sentences. A source lead is not evidence until you explicitly cite it to a claim and review the original page.",
+                                "These candidates include user key points, model-assisted clause extraction and sentence-level narration assertions. A source lead is not evidence until you explicitly cite it to a claim and review the original page.",
                                 color = Color.LightGray,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -2902,7 +2902,11 @@ private fun DirectorBriefDialog(
                     target
                 }
                 localModelPath = destination.absolutePath
-                preferences.edit().putString("local_model_path", destination.absolutePath).apply()
+                preferences.edit()
+                    .putString("local_model_path", destination.absolutePath)
+                    .putString("endpoint", "litert://local")
+                    .putString("model", "local-model")
+                    .apply()
                 endpoint = "litert://local"
                 model = "local-model"
             } catch (error: Exception) {
