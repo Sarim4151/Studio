@@ -325,4 +325,32 @@ class AutoMotionGraphicsGeneratorTest {
             AutoMotionBrief("Topic", dataPoints = (1..9).map { AutoMotionDataPoint("P$it", it.toFloat()) })
         }.isFailure)
     }
+
+    @Test fun skippedAssetAndProceduralFallbackAreRecordedInProject() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"), AutoMotionBrief("Ocean currents", durationSeconds = 30),
+        )
+        val rejected = AssetRecord(
+            title = "Unknown rights image", type = AssetType.IMAGE, mimeType = "image/jpeg",
+            relativePath = "originals/unknown.jpg", byteSize = 100, sha256 = "hash",
+            provider = "Unknown source", licenseId = "UNKNOWN",
+        )
+        val audited = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(rejected))
+        assertTrue(audited.productionAuditNotes.any { it.contains("Skipped asset") && it.contains("licence") })
+        assertTrue(audited.productionAuditNotes.any { it.contains("procedural") })
+    }
+
+    @Test fun eligibleButIrrelevantAssetsAreRecordedAsNotPlaced() {
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"), AutoMotionBrief("Ocean currents", durationSeconds = 30),
+        )
+        val unrelated = AssetRecord(
+            title = "Ancient Roman pottery", type = AssetType.IMAGE, mimeType = "image/jpeg",
+            relativePath = "originals/pottery.jpg", byteSize = 100, sha256 = "hash",
+            provider = "Wikimedia Commons", licenseId = "CC0",
+        )
+        val audited = AutoMotionGraphicsGenerator.attachAssets(generated, listOf(unrelated))
+        assertTrue(audited.productionAuditNotes.any { it.contains("was not placed") })
+    }
+
 }
