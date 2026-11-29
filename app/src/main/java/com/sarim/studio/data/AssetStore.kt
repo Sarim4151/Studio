@@ -88,19 +88,10 @@ class AssetStore(context: Context) {
         }
         val files = projectsDirectory.listFiles { file -> file.isFile && file.extension == "studio" }
             ?: error("Could not enumerate saved projects; asset deletion is unsafe")
-        return buildSet {
-            files.forEach { file ->
-                val project = json.decodeFromString<StudioProject>(file.readText())
-                project.scenes.forEach { scene ->
-                    scene.tracks.forEach { track -> track.clips.mapNotNullTo(this) { it.assetId } }
-                    scene.images.mapTo(this) { it.assetId }
-                    scene.drawingTracks.forEach { addAll(it.identityReferenceAssetIds) }
-                    scene.characterRigs.forEach { rig ->
-                        rig.artworkParts.mapTo(this) { it.sourceAssetId }
-                    }
-                }
-            }
+        val projects = files.map { file ->
+            json.decodeFromString<StudioProject>(file.readText())
         }
+        return AssetLibraryPolicy.collectReferencedAssetIds(projects)
     }
 
     enum class AssetDeleteResult { DELETED, IN_USE, NOT_FOUND, CLEANUP_PENDING }

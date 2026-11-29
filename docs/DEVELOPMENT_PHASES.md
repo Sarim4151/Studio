@@ -35,9 +35,14 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 Phase 2 source work now includes remote and genuine on-device LLM provider paths, local model import and eligibility safeguards, open-access paper ingestion, model-assisted compound-claim candidates, transparent lexical evidence cues, deterministic fallback and three approval-gated production tools. No model is bundled in the APK and no free hosted inference endpoint is promised. The recommended Qwen3-0.6B model is downloaded separately from Hugging Face under its Apache-2.0 model card; it is approximately 586 MB. The local runtime uses CPU conservatively and is gated on 3 GB available RAM. Research discovery uses free public APIs; it never marks claims verified. Lexical overlap is not evidence strength, and compound assertions expressed implicitly or without clear clause boundaries can still require manual splitting. No arbitrary web crawler or full automatic truth-verification engine is claimed. Official Google LiteRT-LM was selected over custom native inference code; Europe PMC and OpenAlex provide established free research APIs, so no additional scraping dependency was justified. Regression tests and debug APK compilation passed in GitHub Actions run #962. Device runtime, model loading, and real provider interactions remain unverified.
 
 ## Phase 3 — Asset discovery and visual library
-- [ ] Provider adapters, quality filtering, attribution/licence metadata, resilient downloads.
-- [ ] Scene-specific matching, previews, offline caching, deduplication.
-- [ ] Asset fallback disclosure.
+- [x] Integrate multiple free-source catalogues (Wikimedia, Openverse, NASA, Library of Congress, Art Institute of Chicago, The Met, Cleveland Museum of Art, Pexels, Pixabay, Poly Haven and others) with provider-specific licence, attribution and restriction metadata.
+- [x] Add scene-specific asset matching, bounded relevance scoring, duplicate avoidance and explicit fallback/audit notes.
+- [x] Add cached online thumbnails and local-library previews; Coil handles image loading and cache reuse without eagerly decoding full originals.
+- [x] Add SHA-256 deduplication, bounded SAF/remote imports, HTTPS-only redirect validation, streamed byte caps and stale temporary-file cleanup.
+- [x] Recover completed Android DownloadManager imports and prune only definitively failed or missing download records.
+- [x] Protect offline originals referenced by timeline clips, scene images, drawing identity references and character artwork; coordinate project saves with deletion, retain shared originals and fail closed on unreadable project data or unsafe filesystem paths.
+- [ ] Improve relevance ranking with visual quality, aspect ratio/orientation and stronger per-shot composition signals.
+- [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1..
 
 ## Phase 4 — Editable timeline and motion engine
 - [ ] Timeline editing, keyframe controls, track/layer operations and playback.

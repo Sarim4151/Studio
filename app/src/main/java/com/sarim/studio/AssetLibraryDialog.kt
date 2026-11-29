@@ -124,28 +124,39 @@ fun AssetLibraryDialog(
                     val deleting = target
                     deleteTarget = null
                     message = "Checking saved projects before deletion…"
+                    projectScanSucceeded = false
                     scope.launch {
                         runCatching { assetStore.deleteUnusedAsset(deleting.id) }
                             .onSuccess { result ->
                                 when (result) {
                                     AssetStore.AssetDeleteResult.DELETED -> {
                                         assets = assets.filterNot { it.id == deleting.id }
+                                        projectScanSucceeded = true
                                         message = "Asset deleted from the offline library."
                                     }
                                     AssetStore.AssetDeleteResult.IN_USE -> {
-                                        referencedIds = runCatching { assetStore.referencedAssetIds() }
-                                            .getOrDefault(referencedIds + deleting.id)
-                                        projectScanSucceeded = true
-                                        message = "This asset is used by a saved project and was kept."
+                                        runCatching { assetStore.referencedAssetIds() }
+                                            .onSuccess {
+                                                referencedIds = it
+                                                projectScanSucceeded = true
+                                                message = "This asset is used by a saved project and was kept."
+                                            }
+                                            .onFailure {
+                                                projectScanSucceeded = false
+                                                message = "This asset is in use. The project scan could not be refreshed, so deletion remains disabled."
+                                            }
                                     }
                                     AssetStore.AssetDeleteResult.NOT_FOUND -> message = "Asset was already removed."
                                     AssetStore.AssetDeleteResult.CLEANUP_PENDING -> {
-                                        assets = assets.filterNot { it.id == deleting.id }
-                                        message = "Asset removed from the library index; storage cleanup is pending."
+                                        projectScanSucceeded = true
+                                        message = "The asset was kept in the library because its original file could not be safely deleted. Check storage access and retry later."
                                     }
                                 }
                             }
-                            .onFailure { message = "Could not safely delete asset: ${it.message}" }
+                            .onFailure {
+                                projectScanSucceeded = false
+                                message = "Could not safely delete asset: ${it.message}. Deletion is disabled until the project scan succeeds."
+                            }
                     }
                 }) { Text("Delete") }
             },
