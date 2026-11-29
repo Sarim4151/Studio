@@ -52,6 +52,10 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1797,6 +1801,21 @@ private fun ProjectEditor(
                 }
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF11111A), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("TIME", color = Color(0xFF8D8DA0), style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.width(54.dp))
+            Canvas(Modifier.weight(1f).height(22.dp)) {
+                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
+                val divisions = 8
+                for (index in 0..divisions) {
+                    val x = size.width * index / divisions
+                    drawLine(Color(0xFF77778A), Offset(x, 3f), Offset(x, if (index % 2 == 0) size.height else size.height * 0.62f), 1.dp.toPx())
+                }
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(0.65f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1810,20 +1829,51 @@ private fun ProjectEditor(
                         }
                         scene.tracks.forEach { track ->
                             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${track.name}  ·  ${track.clips.size} clips", modifier = Modifier.weight(1f),
-                                        color = if (track.muted) Color.Gray else Color(0xFFAAAAB8),
-                                        style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
-                                            TimelineEditor.setTrackMuted(target, track.id, !track.muted)
-                                        }
-                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.muted) "Unmute" else "Mute") }
-                                    OutlinedButton(onClick = {
-                                        editClip(scene.id, track.id, track.clips.firstOrNull()?.id.orEmpty()) { target ->
-                                            TimelineEditor.setTrackLocked(target, track.id, !track.locked)
-                                        }
-                                    }, enabled = track.clips.isNotEmpty()) { Text(if (track.locked) "Unlock" else "Lock") }
+                                val laneColor = when (track.kind) {
+                                    TimelineTrackKind.VIDEO -> Color(0xFF4F91D8)
+                                    TimelineTrackKind.IMAGE -> Color(0xFF4EAA91)
+                                    TimelineTrackKind.AUDIO -> Color(0xFFB58A4C)
+                                    TimelineTrackKind.TEXT -> Color(0xFF9A7BD0)
+                                    TimelineTrackKind.VECTOR -> Color(0xFF5DA6B4)
+                                    TimelineTrackKind.DRAWING -> Color(0xFFC47E9A)
+                                    TimelineTrackKind.CHARACTER -> Color(0xFFB58BCB)
+                                    TimelineTrackKind.EFFECT -> Color(0xFFB77B55)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(Color(0xFF20202B), RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
+                                        .padding(start = 8.dp, end = 2.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.width(4.dp).height(30.dp).background(laneColor, RoundedCornerShape(3.dp)))
+                                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                        Text(track.name, color = if (track.muted) Color.Gray else Color(0xFFE4E2EF),
+                                            style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        Text("${track.kind.name} · ${track.clips.size} clips",
+                                            color = Color(0xFF858597), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    IconButton(onClick = {
+                                        applyEdit(current.copy(scenes = current.scenes.map { targetScene ->
+                                            if (targetScene.id == scene.id) targetScene.copy(tracks = targetScene.tracks.map {
+                                                if (it.id == track.id) it.copy(muted = !track.muted) else it
+                                            }) else targetScene
+                                        }))
+                                    }) {
+                                        Icon(if (track.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                            contentDescription = if (track.muted) "Unmute track" else "Mute track",
+                                            tint = if (track.muted) Color(0xFF77778A) else Color(0xFFB9B8C8))
+                                    }
+                                    IconButton(onClick = {
+                                        applyEdit(current.copy(scenes = current.scenes.map { targetScene ->
+                                            if (targetScene.id == scene.id) targetScene.copy(tracks = targetScene.tracks.map {
+                                                if (it.id == track.id) it.copy(locked = !track.locked) else it
+                                            }) else targetScene
+                                        }))
+                                    }) {
+                                        Icon(if (track.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                            contentDescription = if (track.locked) "Unlock track" else "Lock track",
+                                            tint = if (track.locked) Color(0xFFFFC66D) else Color(0xFFB9B8C8))
+                                    }
                                 }
                                 track.clips.forEach { clip ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -1862,7 +1912,7 @@ private fun ProjectEditor(
                                             val left = (clip.startFrame / total).coerceIn(0f, 1f) * size.width
                                             val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width
                                             drawRoundRect(
-                                                color = if (clip.visible && !track.muted) Color(0xFF83D9C4) else Color(0xFF555563),
+                                                color = if (clip.visible && !track.muted) laneColor else Color(0xFF555563),
                                                 topLeft = androidx.compose.ui.geometry.Offset(left, 3f),
                                                 size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), size.height - 6f),
                                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f),
