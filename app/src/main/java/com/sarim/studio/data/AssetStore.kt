@@ -95,6 +95,9 @@ class AssetStore(context: Context) {
                     scene.tracks.forEach { track -> track.clips.mapNotNullTo(this) { it.assetId } }
                     scene.images.mapTo(this) { it.assetId }
                     scene.drawingTracks.forEach { addAll(it.identityReferenceAssetIds) }
+                    scene.characterRigs.forEach { rig ->
+                        rig.artworkParts.mapTo(this) { it.sourceAssetId }
+                    }
                 }
             }
         }
