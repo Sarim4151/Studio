@@ -302,6 +302,7 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedTimelineClipId by remember(project.id) { mutableStateOf<String?>(null) }
+    var showAddMenu by remember(project.id) { mutableStateOf(false) }
     var showNarrationDraft by remember(project.id) { mutableStateOf(false) }
     var isGeneratingNarration by remember(project.id) { mutableStateOf(false) }
     var isPlaying by remember(project.id) { mutableStateOf(false) }
@@ -861,23 +862,24 @@ private fun ProjectEditor(
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(18.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             OutlinedButton(onClick = {
                 scope.launch {
                     saveStatus = "Saving…"
                     runCatching { onSave(current) }
-                        .onSuccess {
-                            saveStatus = "All changes saved"
-                            onBack()
-                        }
-                        .onFailure {
-                            saveStatus = "Save failed · ${it.message ?: "Unknown error"}"
-                        }
+                        .onSuccess { saveStatus = "All changes saved"; onBack() }
+                        .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }) { Text("Back") }
+            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("‹") }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) { Text("Undo") }
-            OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) { Text("Redo") }
+            OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty(),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Text("↶") }
+            OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty(),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Text("↷") }
             Button(onClick = {
                 scope.launch {
                     saveStatus = "Saving…"
@@ -885,11 +887,12 @@ private fun ProjectEditor(
                         .onSuccess { saveStatus = "All changes saved" }
                         .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }) { Text("Save") }
+            }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp)) { Text("✓") }
         }
-        Text(saveStatus, color = if (saveStatus.startsWith("Save failed")) Color(0xFFFF8A80) else Color.Gray,
-            style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.height(16.dp))
+        if (saveStatus.startsWith("Save failed")) {
+            Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -1070,25 +1073,29 @@ private fun ProjectEditor(
         }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
             Text("✦  Generate video from a topic or prompt", fontWeight = FontWeight.SemiBold)
         }
-        Card(modifier = Modifier.fillMaxWidth(),
+        Card(
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
-            shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("QUICK ADD", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { artworkPicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) { Text("＋ Media") }
-                    OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) { Text("＋ Video") }
-                    OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) { Text("＋ Audio") }
-                    OutlinedButton(onClick = { addTrack(TimelineTrackKind.TEXT) }, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) { Text("＋ Text") }
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EditorDockButton("▧", "Media", onClick = { artworkPicker.launch(arrayOf("image/*")) })
+                EditorDockButton("♫", "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
+                Box {
+                    EditorDockButton("＋", "Layer", selected = showAddMenu, onClick = { showAddMenu = true })
+                    DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
+                        DropdownMenuItem(text = { Text("▣  Video layer") }, onClick = { showAddMenu = false; videoPicker.launch(arrayOf("video/*")) })
+                        DropdownMenuItem(text = { Text("T  Text layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.TEXT) })
+                        DropdownMenuItem(text = { Text("◇  Shape layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.VECTOR) })
+                        DropdownMenuItem(text = { Text("✎  Drawing layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.DRAWING) })
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { addTrack(TimelineTrackKind.VECTOR) }, modifier = Modifier.weight(1f)) { Text("＋ Shape layer") }
-                    OutlinedButton(onClick = { addTrack(TimelineTrackKind.DRAWING) }, modifier = Modifier.weight(1f)) { Text("＋ Drawing layer") }
-                }
+                EditorDockButton("✎", "Draw", onClick = { addTrack(TimelineTrackKind.DRAWING) })
+                EditorDockButton("⌕", "Assets", onClick = { showAssetBrowser = true })
             }
         }
         if (current.directorPlan?.script != null) {
@@ -1733,20 +1740,21 @@ private fun ProjectEditor(
                     }
                     Text("Start ${clip.startFrame}f · Duration ${clip.durationFrames}f · ${if (clip.visible) "Visible" else "Hidden"}",
                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { OutlinedButton(onClick = {
-                            editClip(scene.id, track.id, clip.id) { TimelineEditor.setClipVisible(it, track.id, clip.id, !clip.visible) }
-                        }, enabled = !track.locked) { Text(if (clip.visible) "Hide" else "Show") } }
-                        item { OutlinedButton(onClick = {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { EditorDockButton(if (clip.visible) "◉" else "○", if (clip.visible) "Hide" else "Show",
+                            enabled = !track.locked, onClick = {
+                                editClip(scene.id, track.id, clip.id) { TimelineEditor.setClipVisible(it, track.id, clip.id, !clip.visible) }
+                            }) }
+                        item { EditorDockButton("←", "−12f", enabled = !track.locked && clip.startFrame > 0, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) }
-                        }, enabled = !track.locked && clip.startFrame > 0) { Text("Move −12f") } }
-                        item { OutlinedButton(onClick = {
+                        }) }
+                        item { EditorDockButton("→", "+12f", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) }
-                        }, enabled = !track.locked) { Text("Move +12f") } }
-                        item { OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }, enabled = !track.locked) { Text("◆ Keyframe") } }
-                        item { OutlinedButton(onClick = {
+                        }) }
+                        item { EditorDockButton("◆", "Keyframe", enabled = !track.locked, onClick = { addClipKeyframe(scene, track, clip) }) }
+                        item { EditorDockButton("↔", "Extend", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
-                        }, enabled = !track.locked) { Text("Extend +12f") } }
+                        }) }
                     }
                 }
             }
@@ -1837,23 +1845,15 @@ private fun ProjectEditor(
                                                 color = if (selectedTimelineClipId == clip.id) Color(0xFFD6CEFF) else Color.LightGray,
                                                 style = MaterialTheme.typography.labelSmall)
                                             if (clip.sourceUri != null && track.kind == TimelineTrackKind.VIDEO) {
-                                                OutlinedButton(onClick = {
+                                                TextButton(onClick = {
                                                     val resolved = TimelineMediaResolver.activeVideoClips(
                                                         scene, safeFrame.toInt(), current.framesPerSecond,
                                                     ).firstOrNull { it.clip.id == clip.id }
                                                     val sourcePositionMs = resolved?.sourcePositionMs
                                                         ?: (clip.sourceInFrame.toLong() * 1_000L / current.framesPerSecond.coerceAtLeast(1))
                                                     previewVideoRequest = Triple(clip.sourceUri, sourcePositionMs, clip.playbackRate)
-                                                }) { Text("Preview") }
+                                                }) { Text("▶") }
                                             }
-                                            OutlinedButton(onClick = {
-                                                editClip(scene.id, track.id, clip.id) { target ->
-                                                    TimelineEditor.setClipVisible(target, track.id, clip.id, !clip.visible)
-                                                }
-                                            }) { Text(if (clip.visible) "Hide" else "Show") }
-                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
-                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
-                                            OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 OutlinedButton(
                                                     onClick = {
@@ -3390,6 +3390,35 @@ private fun ArtworkPartMaskDialog(
 }
 
 
+
+@Composable
+private fun EditorDockButton(
+    icon: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier.height(42.dp).fillMaxWidth()
+                .background(if (selected) Color(0xFF39304F) else Color(0xFF24242F), RoundedCornerShape(13.dp))
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(icon, color = if (enabled) Color(0xFFE6E0FF) else Color(0xFF686875),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
+        Text(label, color = if (enabled) Color(0xFFBFC0CE) else Color(0xFF686875),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
 
 @Composable
 private fun FrameDrawingDialog(
