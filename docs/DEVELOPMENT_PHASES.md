@@ -47,14 +47,19 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Interleave video footage with individual image/vector/character layers using a unified z-ordered layer stack.
 - [x] Keep decoder instances isolated by track-plus-clip identity and preserve deterministic scene track draw order (regression test added; verification pending).
 - [ ] Segment rendering, resume/retry, integrity checks, final stitch and mux.
-- [ ] Thermal/memory-aware rendering and progress reporting.
-- [x] Apply a live memory/thermal-derived segment-length cap to newly created render plans while preserving already-valid checkpoint manifests; preview and decoder recommendations remain advisory pending workload calibration.
+- [x] Add memory and severe-thermal safeguards to the frame export loop; pause briefly for severe thermal recovery and fail the current segment safely if conditions do not recover (checkpoint remains resumable).
+- [x] Bound retained MediaMetadataRetriever instances according to the adaptive decoder budget; overlapping footage is still decoded sequentially and may incur reopen overhead on low-memory devices.
+- [x] Apply a live memory/thermal-derived segment-length cap to newly created render plans while preserving already-valid checkpoint manifests.
+- [x] Prefer hardware-accelerated H.264 encoders when Android advertises support for the requested output size, frame rate and YUV420 input; fall back to compatible software encoders.
 - [ ] Export QA and cleanup of temporary files.
 
 ## Phase 7 — Integration, polish and verification
 - [ ] End-to-end production workflow, UI polish and failure states.
-- [x] Add runtime device inventory for CPU/ABI, RAM/heap, free storage, display modes, OpenGL ES, thermal status/headroom, battery temperature and Android-reported hardware/software video codec capabilities; expose a shareable device report and conservative/balanced starting render policy.
-- [ ] Benchmark Studio's own preview/compositor/encoder throughput and use measured results to calibrate adaptive settings; current policy is a safe heuristic, not a device-certified profile.
+- [x] Add runtime device inventory for CPU/ABI, RAM/heap, free storage, display modes, OpenGL ES, thermal status/headroom, battery temperature and Android-reported hardware/software video codec capabilities; expose a shareable device report.
+- [x] Add an opt-in bounded workload benchmark using Studio's ProceduralGraphicRenderer, ARGB-to-YUV420 conversion and an available H.264 MediaCodec encoder; persist results locally and use them to select conservative/balanced/performance policy tiers.
+- [x] Apply adaptive preview playback frame pacing and refresh the policy during playback; this caps playback cadence but does not yet render preview into a lower-resolution offscreen surface.
+- [x] Add deterministic policy-selection regression tests for memory, thermal and benchmark outcomes (tests added; execution pending).
+- [ ] Measure actual MediaMetadataRetriever decode throughput using representative user footage; current decoder concurrency is bounded heuristically from memory and benchmark results.
 - [ ] Build/test verification and release readiness.
 
 ## Known base limitations (do not present as complete)
@@ -63,6 +68,8 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - Sourced VIDEO timeline clips are now decoded and composited as full-scene footage between the first/background graphic and scene foreground content in MP4 export. Overlapping video tracks are currently painted in scene track-list order, and decoder state is isolated by track-plus-clip identity. The renderer does not yet interleave video with individual image/vector/character layers, apply clip keyframes/transforms, or offer a unified per-layer z-order; unsupported clip types still block export. This first compositor path has not been device-tested.
 - Short-form single-file export does not mux narration/audio. Narrated automatic exports are routed through segmented AAC mixing and stitching.
 - Device builds and regression tests remain unverified until the billing restriction is lifted.
+- The workload benchmark is a short synthetic 640×360 renderer/encoder sample, not a full project export or footage-decoder benchmark. It must not be treated as a certified 1080p sustained-render score.
+- Adaptive preview currently caps playback frame cadence; a separate low-resolution offscreen preview renderer remains future work.
 
 ## Execution rules
 - Do not claim a phase complete unless its connected implementation is inspected and verified.
