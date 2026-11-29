@@ -20,7 +20,7 @@ import java.net.URL
  * Optional OpenAI-chat-completions-compatible director adapter.
  *
  * Configuration and credentials are supplied by the caller and are never persisted here.
- * HTTPS is mandatory for remote endpoints; cleartext HTTP is allowed only for loopback servers.
+ * HTTPS is mandatory for every configured endpoint; cleartext HTTP is rejected.
  */
 class OpenAiCompatibleDirectorProvider(
     private val endpoint: String,
