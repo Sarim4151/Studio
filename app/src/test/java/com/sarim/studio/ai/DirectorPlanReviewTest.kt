@@ -83,6 +83,26 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun rejectsDuplicateStoryboardSceneAndShotIds() {
+        val duplicateShot = StoryboardShot(id = "same-shot", description = "Visual", durationSeconds = 2f)
+        val plan = samplePlan().copy(
+            storyboard = listOf(
+                StoryboardScene(
+                    id = "same-scene", title = "First", purpose = "First purpose",
+                    shots = listOf(duplicateShot),
+                ),
+                StoryboardScene(
+                    id = "same-scene", title = "Second", purpose = "Second purpose",
+                    shots = listOf(duplicateShot),
+                ),
+            ),
+        )
+        val errors = DirectorPlanReview.validate(plan)
+        assertTrue(errors.any { it.contains("duplicate scene IDs") })
+        assertTrue(errors.any { it.contains("duplicate shot IDs") })
+    }
+
+    @Test
     fun claimCannotBeMarkedSupportedWithoutAnExplicitCitation() {
         val script = ProductionScript(
             title = "Stars",
