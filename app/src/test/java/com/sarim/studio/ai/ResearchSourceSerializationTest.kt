@@ -34,6 +34,34 @@ class ResearchSourceSerializationTest {
         assertEquals(FactCheckStatus.NOT_REVIEWED, linked.factCheckStatus)
     }
 
+    @Test fun claimEvidenceRoundTripsAndLegacyScriptsDefaultToNoClaims() {
+        val script = ProductionScript(
+            title = "Orbital motion",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            claims = listOf(
+                ResearchClaim(
+                    id = "claim-1",
+                    text = "An orbit is a gravitational trajectory",
+                    citations = listOf(ClaimCitation("https://example.org/orbit", "Section 1")),
+                    reviewStatus = ClaimReviewStatus.SUPPORTED,
+                    reviewerNote = "Checked against the original text",
+                ),
+            ),
+            factCheckStatus = FactCheckStatus.REVIEWED,
+        )
+        val json = Json { encodeDefaults = true }
+        val restored = json.decodeFromString<ProductionScript>(
+            json.encodeToString(ProductionScript.serializer(), script),
+        )
+        assertEquals(script, restored)
+        val legacy = json.decodeFromString<ProductionScript>(
+            """{"title":"Legacy","logline":"Old","narration":[],"estimatedDurationSeconds":10}""",
+        )
+        assertTrue(legacy.claims.isEmpty())
+    }
+
     @Test fun researchSourcesRoundTripWithOlderOptionalDefaults() {
         val script = ProductionScript(
             title = "Test",
