@@ -35,7 +35,7 @@ data class WorkloadBenchmarkResult(
 ) {
     fun toReportText(): String = buildString {
         appendLine("Studio workload benchmark")
-        appendLine("Canvas draw: %.1f FPS".format(canvasFramesPerSecond))
+        appendLine("Studio procedural renderer (software Canvas): %.1f FPS".format(canvasFramesPerSecond))
         appendLine("ARGB to YUV420: %.1f FPS".format(yuvFramesPerSecond))
         appendLine("H.264 encoder: ${encoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "not available"}")
         appendLine("MediaMetadataRetriever decode: ${decoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "not available"}")
