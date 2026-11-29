@@ -2025,14 +2025,26 @@ private fun ProjectEditor(
                         try {
                             autoGenerationStatus = "Generating scenes and finding research leads…"
                             var generated = ResearchAssistedProductionPipeline.prepare(current, brief).project
+                            val assetAuditNotes = mutableListOf<String>()
+                            val localCatalogue = assetStore.list()
                             val localAssets = AutoMotionAssetPlanner.selectRelevantLocalAssets(
-                                brief, assetStore.list(),
+                                brief, localCatalogue,
                             )
+                            val selectedLocalIds = localAssets.map { it.id }.toSet()
+                            localCatalogue.filter { it.type == com.sarim.studio.model.AssetType.IMAGE && it.id !in selectedLocalIds }
+                                .forEach { asset ->
+                                    val reason = if (!AutoMotionAssetPlanner.isAutoUsableOpenLicense(asset.licenseId, asset.provider))
+                                        "licence is unknown or not approved for automatic reuse"
+                                    else "no relevant title match or outside the six-asset selection limit"
+                                    assetAuditNotes += "Skipped local asset '${asset.title}': $reason."
+                                }
                             var selectedAssets = localAssets
                             var placedVideoCount = 0
                             if (includeOnlineAssets) {
                                 autoGenerationStatus = "Searching free image libraries…"
-                                val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(brief, assetStore)
+                                val onlineAssets = AutoMotionAssetPlanner.discoverAndImport(
+                                    brief, assetStore, onAudit = { assetAuditNotes += it },
+                                )
                                 selectedAssets = (localAssets + onlineAssets).distinctBy { it.id }.take(6)
                             }
                             if (selectedAssets.isNotEmpty()) {
@@ -2040,7 +2052,9 @@ private fun ProjectEditor(
                             }
                             if (includeOnlineAssets) {
                                 autoGenerationStatus = "Searching free Pexels and Pixabay footage…"
-                                val downloadedVideos = AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore)
+                                val downloadedVideos = AutoMotionAssetPlanner.discoverAndImportVideos(
+                                    brief, assetStore, onAudit = { assetAuditNotes += it },
+                                )
                                 val videoSources = downloadedVideos.mapNotNull { asset ->
                                     try {
                                         val uri = assetStore.uriFor(asset)
@@ -2055,7 +2069,8 @@ private fun ProjectEditor(
                                         )
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
-                                    } catch (_: Exception) {
+                                    } catch (error: Exception) {
+                                        assetAuditNotes += "Skipped downloaded footage '${asset.title}': source metadata could not be read (${error.message ?: "unknown error"})."
                                         null
                                     }
                                 }
@@ -2064,7 +2079,17 @@ private fun ProjectEditor(
                                     scene.tracks.filter { it.kind == TimelineTrackKind.VIDEO }
                                         .sumOf { track -> track.clips.count { it.sourceUri != null } }
                                 }
+                                val placedVideoIds = generated.scenes.flatMap { scene ->
+                                    scene.tracks.flatMap { track -> track.clips.mapNotNull { it.assetId } }
+                                }.toSet()
+                                downloadedVideos.filterNot { it.id in placedVideoIds }.forEach { asset ->
+                                    assetAuditNotes += "Downloaded footage '${asset.title}' was not placed because no scene had a relevant visual-text match."
+                                }
                             }
+                            generated = generated.copy(
+                                productionAuditNotes = (generated.productionAuditNotes + assetAuditNotes)
+                                    .distinct().takeLast(200),
+                            )
                             assetCount = assetStore.list().size
                             autoGenerationStatus = "Placed ${selectedAssets.size} images and ${placedVideoCount} footage clips"
 
