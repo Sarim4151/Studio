@@ -19,6 +19,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** App-private asset catalogue. Originals stay on disk; this class never decodes them into bitmaps. */
 class AssetStore(context: Context) {
@@ -30,7 +31,10 @@ class AssetStore(context: Context) {
     private val mutex = Mutex()
 
     suspend fun list(): List<AssetRecord> = withContext(Dispatchers.IO) {
-        mutex.withLock { readIndex().sortedByDescending(AssetRecord::importedAtEpochMs) }
+        mutex.withLock {
+            cleanupStaleTemporaryFilesLocked(System.currentTimeMillis())
+            readIndex().sortedByDescending(AssetRecord::importedAtEpochMs)
+        }
     }
 
     suspend fun find(id: String): AssetRecord? = withContext(Dispatchers.IO) {
@@ -49,6 +53,7 @@ class AssetStore(context: Context) {
                 AssetImportPolicy.validateDeclaredSize(queryDeclaredSize(uri), maxBytes)
                 val extension = safeExtension(displayName, mimeType)
                 val temporary = File(originals, "${UUID.randomUUID()}.part")
+                activeTemporaryPaths.add(temporary.absolutePath)
                 val digest = MessageDigest.getInstance("SHA-256")
                 var byteCount = 0L
                 try {
@@ -98,6 +103,8 @@ class AssetStore(context: Context) {
                 } catch (error: Throwable) {
                     temporary.delete()
                     throw error
+                } finally {
+                    activeTemporaryPaths.remove(temporary.absolutePath)
                 }
             }
         }
@@ -116,6 +123,7 @@ class AssetStore(context: Context) {
             "image/*"
         )
         val temporary = File(originals, "${UUID.randomUUID()}.part")
+        activeTemporaryPaths.add(temporary.absolutePath)
         try {
             check(connection.responseCode in 200..299) { "Image provider returned HTTP ${connection.responseCode}" }
             require(connection.url.protocol.equals("https", ignoreCase = true)) { "Image provider redirected to an insecure URL" }
@@ -184,6 +192,7 @@ class AssetStore(context: Context) {
             temporary.delete()
             throw error
         } finally {
+            activeTemporaryPaths.remove(temporary.absolutePath)
             connection.disconnect()
         }
     }
@@ -314,6 +323,22 @@ class AssetStore(context: Context) {
         error("Asset server exceeded the redirect limit")
     }
 
+    /** Removes abandoned import files without touching files currently being written. */
+    private fun cleanupStaleTemporaryFilesLocked(nowEpochMs: Long) {
+        originals.listFiles()?.forEach { file ->
+            if (file.isFile &&
+                !activeTemporaryPaths.contains(file.absolutePath) &&
+                AssetImportPolicy.shouldDeleteTemporaryFile(
+                    fileName = file.name,
+                    lastModifiedEpochMs = file.lastModified(),
+                    nowEpochMs = nowEpochMs,
+                )
+            ) {
+                file.delete()
+            }
+        }
+    }
+
     private fun queryDisplayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -355,6 +380,11 @@ class AssetStore(context: Context) {
         extension == "zip" -> AssetType.ARCHIVE
         extension in setOf("ttf", "otf", "woff", "woff2") -> AssetType.FONT
         else -> AssetType.OTHER
+    }
+
+    companion object {
+        // Shared across AssetStore instances in this app process; process death clears abandoned entries.
+        private val activeTemporaryPaths = ConcurrentHashMap.newKeySet<String>()
     }
 
     data class AssetProvenance(
