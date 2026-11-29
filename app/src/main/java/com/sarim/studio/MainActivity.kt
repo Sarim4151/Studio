@@ -91,7 +91,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.width
+import androidx.compose.foundation.layout.width
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
