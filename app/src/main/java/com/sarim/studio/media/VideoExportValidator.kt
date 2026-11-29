@@ -30,8 +30,10 @@ object VideoExportValidator {
         project.scenes.forEachIndexed { index, scene ->
             scene.tracks.forEach { track ->
                 track.clips.forEach { clip ->
-                    if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0) {
-                        errors += "Scene ${index + 1} has a clip with invalid frame bounds."
+                    if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0 ||
+                        clip.startFrame.toLong() + clip.durationFrames.toLong() > scene.durationFrames.toLong()
+                    ) {
+                        errors += "Scene ${index + 1} has a clip with invalid frame bounds or extends beyond the scene."
                     }
                     if (!clip.playbackRate.isFinite() || clip.playbackRate <= 0f) {
                         errors += "Scene ${index + 1} has a clip with an invalid playback rate."
