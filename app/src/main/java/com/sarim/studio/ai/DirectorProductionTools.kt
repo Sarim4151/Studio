@@ -46,7 +46,7 @@ object DirectorProductionTools {
             if (seconds !in 1..600) return ToolValidation(false, "Scene duration must be 1–600 seconds")
             if (project.scenes.size >= 120) return ToolValidation(false, "Project already has the maximum number of scenes")
             val totalFrames = project.scenes.sumOf { it.durationFrames.toLong() } + seconds.toLong() * project.framesPerSecond
-            if (totalFrames > 172_800L) return ToolValidation(false, "Scene would exceed the two-hour project limit")
+            if (totalFrames > 7_200L * project.framesPerSecond.coerceAtLeast(1)) return ToolValidation(false, "Scene would exceed the two-hour project limit")
             return ToolValidation(true)
         }
 
@@ -81,8 +81,8 @@ object DirectorProductionTools {
             val kind = data.string("kind")?.let { value ->
                 runCatching { LayerKind.valueOf(value.uppercase()) }.getOrNull()
             } ?: return ToolValidation(false, "Layer kind is missing or unsupported")
-            if (kind == LayerKind.AUDIO && scene.tracks.size >= 128) {
-                return ToolValidation(false, "Scene already has the maximum number of tracks")
+            if (kind == LayerKind.AUDIO) {
+                return ToolValidation(false, "Audio layers require a dedicated audio-track tool and cannot be created by this layer action")
             }
             return ToolValidation(true)
         }
