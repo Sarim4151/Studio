@@ -135,7 +135,7 @@ private fun DeviceCapabilityReport.toReportText(): String = buildString {
     appendLine("Thermal status: $thermalStatus; headroom: ${thermalHeadroom ?: "unknown"}")
     appendLine("Adaptive profile: ${renderPolicy.tier}")
     appendLine("Preview: ${renderPolicy.previewLongEdgePx}px / ${renderPolicy.previewFrameRate} FPS")
-    appendLine("Concurrent decoders: ${renderPolicy.maxConcurrentVideoDecoders}")
+    appendLine("Recommended decoder concurrency: ${renderPolicy.maxConcurrentVideoDecoders}")
     appendLine("Segment recommendation: ${renderPolicy.recommendedSegmentMinutes} minutes")
     appendLine("Codecs:")
     codecs.forEach {
