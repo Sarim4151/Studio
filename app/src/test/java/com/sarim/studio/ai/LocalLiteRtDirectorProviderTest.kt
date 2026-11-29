@@ -11,7 +11,7 @@ import java.io.File
 import java.net.SocketTimeoutException
 
 class LocalLiteRtDirectorProviderTest {
-    private fun withDummyModel(block: (File, File) -> Unit) {
+    private suspend fun withDummyModel(block: suspend (File, File) -> Unit) {
         val model = File.createTempFile("director-model", ".litertlm")
         val cache = File(System.getProperty("java.io.tmpdir"), "studio-litert-cache")
         try {
