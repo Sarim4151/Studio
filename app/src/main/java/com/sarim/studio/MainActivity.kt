@@ -2674,7 +2674,7 @@ private fun DirectorBriefDialog(
                 }
                 item {
                     Text(
-                        if (valid) "Brief ready · \${points.size} user-supplied claim(s) will be tracked."
+                        if (valid) "Brief ready · ${points.size} user-supplied claim(s) will be tracked."
                         else "Enter a topic, language and duration from 15 to 7200 seconds; use at most 24 key points of 180 characters each.",
                         color = if (valid) Color(0xFF83D9C4) else Color(0xFFFF8A80),
                         style = MaterialTheme.typography.bodySmall,
