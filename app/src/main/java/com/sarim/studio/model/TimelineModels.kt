@@ -25,8 +25,6 @@ data class TimelineClip(
     val visible: Boolean = true,
     /** Persistable content URI for imported media clips; null for procedural clips. */
     val sourceUri: String? = null,
-    /** Stable catalogue reference retained across project save/reopen for export attribution. */
-    val assetId: String? = null,
     val sourceMimeType: String? = null,
     val sourceDurationMs: Long? = null,
     val sourceWidth: Int? = null,
@@ -34,6 +32,8 @@ data class TimelineClip(
     val sourceRotationDegrees: Int? = null,
     val keyframes: List<TimelineKeyframe> = emptyList(),
     val audioMix: AudioClipMixSettings = AudioClipMixSettings(),
+    /** Stable catalogue reference retained across project save/reopen for export attribution. */
+    val assetId: String? = null,
 )
 
 
