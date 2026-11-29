@@ -109,6 +109,19 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun rejectsMalformedDirectorActionJsonPayload() {
+        val plan = samplePlan().copy(actions = listOf(
+            DirectorAction(
+                id = "bad-json",
+                type = DirectorActionType.CREATE_SCENE,
+                parametersJson = "{not-json",
+                rationale = "Test",
+            ),
+        ))
+        assertTrue(DirectorPlanReview.validate(plan).any { it.contains("JSON object payload") })
+    }
+
+    @Test
     fun acceptsBriefOnlyDraft() {
         assertTrue(DirectorPlanReview.validate(samplePlan()).isEmpty())
     }
