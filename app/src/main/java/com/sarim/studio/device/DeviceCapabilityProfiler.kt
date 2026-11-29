@@ -90,6 +90,20 @@ object AdaptiveRenderPolicySelector {
 }
 
 object DeviceCapabilityProfiler {
+    fun currentRenderPolicy(context: Context): AdaptiveRenderPolicy {
+        val app = context.applicationContext
+        val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val thermal = if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else 0
+        return AdaptiveRenderPolicySelector.select(
+            availableRamBytes = memory.availMem.coerceAtLeast(0L),
+            lowMemory = memory.lowMemory,
+            thermalStatus = thermal,
+            benchmark = loadBenchmark(app),
+        )
+    }
+
     fun inspect(context: Context): DeviceCapabilityReport {
         val app = context.applicationContext
         val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
