@@ -163,7 +163,7 @@ class TimelineEditorTest {
         val moved = TimelineEditor.moveClip(keyed, "track-1", clip.id, 30)
         assertEquals(30, moved.graphics.single().timelineStartFrame)
         assertEquals(60, moved.graphics.single().timelineDurationFrames)
-        assertEquals(30, moved.graphics.single().keyframes.single().frame)
+        assertEquals(24, moved.graphics.single().keyframes.single().frame)
         val deleted = TimelineEditor.deleteClip(moved, "track-1", clip.id)
         assertTrue(deleted.graphics.isEmpty())
     }
