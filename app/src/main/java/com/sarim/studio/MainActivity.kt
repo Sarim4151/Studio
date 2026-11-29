@@ -2453,13 +2453,9 @@ private fun ProjectEditor(
                                         ).size
                                     }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
                                     claim.copy(narrationBeatId = beat?.id)
-                                } + alignedScript.narration.map { beat ->
-                                    com.sarim.studio.ai.ResearchClaim(
-                                        text = beat.narrationText,
-                                        narrationBeatId = beat.id,
-                                        origin = com.sarim.studio.ai.ResearchClaimOrigin.NARRATION_BEAT,
-                                    )
-                                },
+                                } + alignedScript.narration.flatMap(
+                                    com.sarim.studio.ai.NarrationClaimExtractor::extract,
+                                ),
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
                             researchNotes = modelScript.researchNotes + listOfNotNull(
                                 "Research results are source leads only. Each factual claim requires human review against the original source.",
