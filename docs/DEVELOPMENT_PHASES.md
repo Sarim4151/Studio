@@ -42,10 +42,12 @@ Phase 2 source work now includes remote and genuine on-device LLM provider paths
 - [x] Recover completed Android DownloadManager imports and prune only definitively failed or missing download records.
 - [x] Protect offline originals referenced by timeline clips, scene images, drawing identity references and character artwork; coordinate project saves with deletion, retain shared originals and fail closed on unreadable project data or unsafe filesystem paths.
 - [x] Improve relevance ranking with image-header dimensions, source-resolution scoring and project-aspect-ratio matching for landscape and portrait compositions; unknown dimensions remain neutral for older library records.
-- [ ] Add stronger per-shot composition signals beyond headline/title relevance and basic frame-fit scoring.
-- [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1.
+- [x] Persist Director shot descriptions and visual elements as backward-compatible scene search hints; include their distinct terms in scene asset ranking alongside headline/title relevance and frame-fit scoring. Regression tests verify hint persistence, scene isolation and shot-specific asset placement.
+- [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1. This remains a device-only Phase 3 gate.
 
-## Phase 4 — Editable timeline and motion engine
+## Phase 4 — Editable timeline and motion engine (source work begins after Phase 3 CI verification; device verification pending)
+- [ ] Improve direct-manipulation timeline editing: drag-to-move clips, precise trim/resize gestures and clearer clip selection.
+- [ ] Expand keyframe controls beyond opacity to position, scale and rotation; provide visible keyframe markers and interpolation/easing controls.
 - [ ] Timeline editing, keyframe controls, track/layer operations and playback.
 - [ ] Motion presets, camera animation, transitions, visual hierarchy and scene composition.
 - [ ] Preview performance and device memory constraints.
