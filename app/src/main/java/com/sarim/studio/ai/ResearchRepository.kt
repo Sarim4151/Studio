@@ -251,7 +251,7 @@ object ResearchRepository {
             ResearchSource(
                 title = title,
                 sourceUrl = "https://europepmc.org/articles/$pmcid",
-                provider = "Europe PMC · Open Access",
+                provider = if (fullText.isNotBlank()) "Europe PMC · Open Access full text" else "Europe PMC · OA abstract only",
                 snippet = buildString {
                     if (year != null) append("Published $year")
                     if (authors.isNotBlank()) append(if (isEmpty()) "Authors: " else " · Authors: ").append(authors.take(240))
