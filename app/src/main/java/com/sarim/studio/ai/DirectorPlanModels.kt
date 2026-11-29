@@ -45,6 +45,9 @@ data class ResearchSource(
     val snippet: String = "",
     val publishedYear: Int? = null,
     val doi: String? = null,
+    /** Bounded excerpt retrieved from the source provider; never treated as a full paper. */
+    val excerpt: String = "",
+    val retrievedAtEpochMs: Long? = null,
 )
 
 @Serializable
