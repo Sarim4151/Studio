@@ -24,20 +24,22 @@ object TimelineSampler {
         property: AnimatedProperty,
         localFrame: Int,
         defaultValue: Float,
+        frameOffset: Int = 0,
     ): Float {
         val points = keyframes.asSequence()
             .filter { it.property == property }
             .sortedBy(TimelineKeyframe::frame)
             .toList()
+        val sampleFrame = (localFrame.toLong() + frameOffset.toLong()).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         if (points.isEmpty()) return defaultValue
-        if (localFrame <= points.first().frame) return points.first().value
-        if (localFrame >= points.last().frame) return points.last().value
+        if (sampleFrame <= points.first().frame) return points.first().value
+        if (sampleFrame >= points.last().frame) return points.last().value
 
-        val leftIndex = points.indexOfLast { it.frame <= localFrame }.coerceAtLeast(0)
+        val leftIndex = points.indexOfLast { it.frame <= sampleFrame }.coerceAtLeast(0)
         val left = points[leftIndex]
         val right = points[leftIndex + 1]
         val span = (right.frame - left.frame).coerceAtLeast(1)
-        val raw = (localFrame - left.frame).toFloat() / span
+        val raw = (sampleFrame - left.frame).toFloat() / span
         val eased = when (left.easingToNext) {
             KeyframeEasing.LINEAR -> raw
             KeyframeEasing.EASE_IN -> raw * raw

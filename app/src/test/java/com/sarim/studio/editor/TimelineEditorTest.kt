@@ -101,7 +101,8 @@ class TimelineEditorTest {
         assertEquals(30, parts[0].durationFrames)
         assertEquals(40, parts[1].startFrame)
         assertEquals(30, parts[1].durationFrames)
-        assertEquals(15, parts[1].keyframes.single().frame)
+        assertEquals(45, parts[1].keyframes.single().frame)
+        assertEquals(30, parts[1].keyframeFrameOffset)
         assertEquals(1, keyed.tracks.single().clips.size)
     }
 
@@ -283,7 +284,8 @@ class TimelineEditorTest {
         assertEquals(40, split.images[0].endFrameExclusive)
         assertEquals(40, split.images[1].startFrame)
         assertEquals(70, split.images[1].endFrameExclusive)
-        assertEquals(15, split.images[1].keyframes.single().frame)
+        assertEquals(45, split.images[1].keyframes.single().frame)
+        assertEquals(30, split.images[1].timelineKeyframeOffsetFrames)
         assertEquals(2, split.images.map { it.timelineClipId }.distinct().size)
     }
 

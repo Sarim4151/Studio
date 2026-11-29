@@ -34,6 +34,8 @@ data class SceneImage(
     val visible: Boolean = true,
     /** Timeline clip that owns this renderable image, when attached through the editor. */
     val timelineClipId: String? = null,
+    /** Original keyframe-time offset retained when the owning clip is split. */
+    val timelineKeyframeOffsetFrames: Int = 0,
     /** Clip-local animation shared with the owning timeline clip. */
     val keyframes: List<TimelineKeyframe> = emptyList(),
 ) {

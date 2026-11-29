@@ -72,14 +72,14 @@ object TimelineEditor {
             .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         val left = clip.copy(
             durationFrames = offsetFrames,
-            keyframes = clip.keyframes.filter { it.frame < offsetFrames },
+            keyframeFrameOffset = clip.keyframeFrameOffset,
         )
         val right = clip.copy(
             id = java.util.UUID.randomUUID().toString(),
             startFrame = (clip.startFrame.toLong() + offsetFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             durationFrames = clip.durationFrames - offsetFrames,
             sourceInFrame = rightSourceIn,
-            keyframes = clip.keyframes.filter { it.frame >= offsetFrames }.map { it.copy(frame = it.frame - offsetFrames) },
+            keyframeFrameOffset = (clip.keyframeFrameOffset.toLong() + offsetFrames.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
         val clips = track.clips.toMutableList().also {
             it.removeAt(clipIndex)
@@ -116,6 +116,7 @@ object TimelineEditor {
                         endFrameExclusive = leftEnd,
                         motionProgressEnd = splitProgress,
                         visible = left.visible,
+                        timelineKeyframeOffsetFrames = left.keyframeFrameOffset,
                         keyframes = left.keyframes,
                     ),
                     image.copy(
@@ -125,6 +126,7 @@ object TimelineEditor {
                         endFrameExclusive = rightEnd,
                         motionProgressStart = splitProgress,
                         visible = right.visible,
+                        timelineKeyframeOffsetFrames = right.keyframeFrameOffset,
                         keyframes = right.keyframes,
                     ),
                 )
@@ -195,7 +197,7 @@ object TimelineEditor {
             AnimatedProperty.OPACITY -> clip.opacity
             else -> 0f
         }
-        return TimelineSampler.valueAt(clip.keyframes, property, localFrame, defaultValue)
+        return TimelineSampler.valueAt(clip.keyframes, property, localFrame, defaultValue, clip.keyframeFrameOffset)
     }
 
     fun setKeyframeEasing(
@@ -203,14 +205,14 @@ object TimelineEditor {
         property: AnimatedProperty, easing: KeyframeEasing,
     ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
         clip.copy(keyframes = clip.keyframes.map { key ->
-            if (key.frame == frame && key.property == property) key.copy(easingToNext = easing) else key
+            if (key.frame == frame + clip.keyframeFrameOffset && key.property == property) key.copy(easingToNext = easing) else key
         })
     }
 
     fun removeKeyframe(
         scene: StudioScene, trackId: String, clipId: String, frame: Int, property: AnimatedProperty,
     ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
-        clip.copy(keyframes = clip.keyframes.filterNot { it.frame == frame && it.property == property })
+        clip.copy(keyframes = clip.keyframes.filterNot { it.frame == frame + clip.keyframeFrameOffset && it.property == property })
     }
 
     fun applyMotionPreset(
@@ -265,7 +267,8 @@ object TimelineEditor {
         require(value.isFinite()) { "Keyframe value must be finite" }
         return updateClip(scene, trackId, clipId) { clip ->
             val safeFrame = frame.coerceIn(0, (clip.durationFrames - 1).coerceAtLeast(0))
-            val replacement = TimelineKeyframe(frame = safeFrame, property = property, value = value)
+            val storedFrame = (safeFrame.toLong() + clip.keyframeFrameOffset.toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val replacement = TimelineKeyframe(frame = storedFrame, property = property, value = value)
             val updated = clip.keyframes.filterNot { it.frame == replacement.frame && it.property == property } + replacement
             clip.copy(keyframes = updated.sortedWith(compareBy(TimelineKeyframe::frame, { it.property.ordinal })))
         }
@@ -304,7 +307,7 @@ object TimelineEditor {
                 timelineDurationFrames = updatedClip.durationFrames.coerceAtLeast(1),
                 visible = updatedClip.visible,
                 keyframes = updatedClip.keyframes,
-                timelineKeyframeOffsetFrames = 0,
+                timelineKeyframeOffsetFrames = updatedClip.keyframeFrameOffset,
             )
         }
         val updatedImages = scene.images.map { image ->
@@ -317,6 +320,7 @@ object TimelineEditor {
                     endFrameExclusive = endFrame,
                     visible = updatedClip.visible,
                     keyframes = updatedClip.keyframes,
+                    timelineKeyframeOffsetFrames = updatedClip.keyframeFrameOffset,
                 )
             }
         }

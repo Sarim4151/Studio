@@ -53,7 +53,7 @@ object TimelineMediaResolver {
                         return@mapNotNull null
                     }
                     val opacity = TimelineSampler.valueAt(
-                        clip.keyframes, AnimatedProperty.OPACITY, localFrame, clip.opacity,
+                        clip.keyframes, AnimatedProperty.OPACITY, localFrame, clip.opacity, clip.keyframeFrameOffset,
                     ).coerceIn(0f, 1f)
                     if (opacity <= 0f) return@mapNotNull null
                     ResolvedVideoClip(
@@ -62,19 +62,19 @@ object TimelineMediaResolver {
                         timelineFrame = timelineFrame,
                         sourcePositionMs = sourceMs,
                         positionX = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.POSITION_X, localFrame, 0f,
+                            clip.keyframes, AnimatedProperty.POSITION_X, localFrame, 0f, clip.keyframeFrameOffset,
                         ),
                         positionY = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.POSITION_Y, localFrame, 0f,
+                            clip.keyframes, AnimatedProperty.POSITION_Y, localFrame, 0f, clip.keyframeFrameOffset,
                         ),
                         scaleX = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.SCALE_X, localFrame, 1f,
+                            clip.keyframes, AnimatedProperty.SCALE_X, localFrame, 1f, clip.keyframeFrameOffset,
                         ),
                         scaleY = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.SCALE_Y, localFrame, 1f,
+                            clip.keyframes, AnimatedProperty.SCALE_Y, localFrame, 1f, clip.keyframeFrameOffset,
                         ),
                         rotationDegrees = TimelineSampler.valueAt(
-                            clip.keyframes, AnimatedProperty.ROTATION_DEGREES, localFrame, 0f,
+                            clip.keyframes, AnimatedProperty.ROTATION_DEGREES, localFrame, 0f, clip.keyframeFrameOffset,
                         ),
                         opacity = opacity,
                     )

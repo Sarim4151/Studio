@@ -45,6 +45,18 @@ class TimelineSamplerTest {
     }
 
     @Test
+    fun keyframeFrameOffsetPreservesOriginalEasedCurveAcrossSplit() {
+        val points = listOf(
+            TimelineKeyframe(frame = 0, property = AnimatedProperty.POSITION_X, value = 0f,
+                easingToNext = KeyframeEasing.EASE_IN_OUT),
+            TimelineKeyframe(frame = 59, property = AnimatedProperty.POSITION_X, value = 1f),
+        )
+        val original = TimelineSampler.valueAt(points, AnimatedProperty.POSITION_X, 35, 0f)
+        val rightSegment = TimelineSampler.valueAt(points, AnimatedProperty.POSITION_X, 5, 0f, frameOffset = 30)
+        assertEquals(original, rightSegment, 0f)
+    }
+
+    @Test
     fun sourceFrameAccountsForPlaybackRate() {
         val clip = TimelineClip(layerId = "video", startFrame = 12, sourceInFrame = 8, playbackRate = 2f)
         assertEquals(18, TimelineSampler.sourceFrame(clip, 17))

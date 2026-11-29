@@ -30,6 +30,8 @@ data class TimelineClip(
     val sourceWidth: Int? = null,
     val sourceHeight: Int? = null,
     val sourceRotationDegrees: Int? = null,
+    /** Original keyframe-time offset retained across non-destructive clip splits. */
+    val keyframeFrameOffset: Int = 0,
     val keyframes: List<TimelineKeyframe> = emptyList(),
     val audioMix: AudioClipMixSettings = AudioClipMixSettings(),
     /** Stable catalogue reference retained across project save/reopen for export attribution. */
