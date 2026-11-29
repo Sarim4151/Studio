@@ -2322,23 +2322,31 @@ private fun ProjectEditor(
                             )
                         }
                         val generatedScript = requireNotNull(generated.directorPlan?.script)
-                        val modelScript = modelPlan.script ?: generatedScript
+                        val rawModelScript = modelPlan.script ?: generatedScript
+                        val alignedScript = rawModelScript.copy(
+                            narration = rawModelScript.narration.mapIndexed { index, beat ->
+                                val sceneIndex = (index.toLong() * generated.scenes.size /
+                                    rawModelScript.narration.size.coerceAtLeast(1)).toInt()
+                                    .coerceIn(0, generated.scenes.lastIndex)
+                                beat.copy(sceneId = generated.scenes[sceneIndex].id)
+                            },
+                        )
                         val researchResult = runCatching {
                             com.sarim.studio.ai.ResearchRepository.search(brief.topic, brief.keyPoints)
                         }
                         val sources = researchResult.getOrDefault(emptyList())
                         val linkedScript = com.sarim.studio.ai.ResearchRepository.linkSourcesToBeats(
-                            modelScript, sources,
+                            alignedScript, sources,
                         ).copy(
                             researchSources = sources,
                             claims = generatedScript.claims.map { claim ->
                                 val claimTerms = claim.text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
-                                val beat = modelScript.narration.maxByOrNull { narration ->
-                                    claimTerms.intersect(
+                                val beat = alignedScript.narration.map { narration ->
+                                    narration to claimTerms.intersect(
                                         narration.narrationText.lowercase()
                                             .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet(),
                                     ).size
-                                }
+                                }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
                                 claim.copy(narrationBeatId = beat?.id)
                             },
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
