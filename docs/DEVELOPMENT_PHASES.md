@@ -14,11 +14,11 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Continue improving scene-aware visual composition and metadata.
 - [x] Gate automatic image placement on recognized reuse/adaptation licences and safe app-relative paths; retain asset IDs for traceability (regression tests added, verification pending).
 - [x] Validate scene-image layer references, paths and frame ranges during export preflight (verification pending).
-- [ ] Verify complete provenance display/persistence through project reopen and final export; report skipped assets and fallback reasons.
+- [x] Persist stable asset catalogue IDs on image/video/audio timeline clips and production audit notes in the project; retain through JSON save/reopen with legacy defaults. Automatic placement/search now records licence/path rejections, provider/import failures, relevance misses, selection caps, research limitations and procedural fallbacks. Segmented exports write a SHA-256-bound JSON provenance sidecar with provider, creator, source, licence, attribution, restrictions, unresolved IDs and recovery warnings; UI display and device-level sidecar verification remain pending.
 - [x] Add manifest structure checks before reusing render checkpoints (build/test verification pending).
 - [x] Expand render-segment planner regression coverage for duplicate/out-of-range boundaries and short final segments (verification pending).
 - [x] Remove temporary segment outputs and checkpoint manifests only after the stitched final MP4 passes validation; preserve intermediates on failure (device verification pending).
-- [ ] Verify interrupted-render recovery and output cleanup end to end.
+- [x] Source-level interrupted-render recovery: reuse only fingerprint-matching structurally valid manifests; verify completed segment checksum and media metadata before reuse; delete partial outputs and mark failed segments for retry; preserve intermediates until stitched output and provenance sidecar are written; disclose unreadable/stale checkpoints in the export report. Device interruption and SAF-provider behaviour remain unverified.
 
 ## Phase 2 — Automatic director and research workflow
 - [x] Connect research discovery to generated production scripts and attach relevance-based source leads to narration beats; keep fact-check status NOT_REVIEWED (tests added, verification pending).
@@ -46,12 +46,12 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [x] Add sequential MediaMetadataRetriever-based video-frame decoding and composite sourced VIDEO clips between the first/background graphic and scene foreground during MP4 rendering; use bounded aspect-preserving decode sizes, recycle each frame immediately, and release inactive decoders (source-level implementation only; device verification pending).
 - [ ] Interleave video footage with individual image/vector/character layers using a unified z-ordered layer stack.
 - [x] Keep decoder instances isolated by track-plus-clip identity and preserve deterministic scene track draw order (regression test added; verification pending).
-- [ ] Segment rendering, resume/retry, integrity checks, final stitch and mux.
+- [x] Segment rendering, resume/retry, checksum and media-metadata integrity checks, final stitch and optional AAC mux (source-level implementation; device verification pending).
 - [x] Add memory and severe-thermal safeguards to video-frame export and long-form AAC mixing; pause briefly for severe thermal recovery and fail safely if conditions do not recover (completed video-segment checkpoints remain resumable).
 - [x] Bound retained MediaMetadataRetriever instances according to the adaptive decoder budget; overlapping footage is still decoded sequentially and may incur reopen overhead on low-memory devices.
 - [x] Apply a live memory/thermal-derived segment-length cap to newly created render plans while preserving already-valid checkpoint manifests.
 - [x] Prefer hardware-accelerated H.264 encoders when Android advertises support for the requested output size, frame rate and YUV420 input; fall back to compatible software encoders.
-- [ ] Export QA and cleanup of temporary files.
+- [ ] Device-level export QA, SAF-provider compatibility and cleanup after interrupted process/device shutdown.
 
 ## Phase 7 — Integration, polish and verification
 - [ ] End-to-end production workflow, UI polish and failure states.
