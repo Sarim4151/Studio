@@ -11,6 +11,40 @@ interface DirectorModelProvider {
     suspend fun createPlan(brief: ProductionBrief): DirectorPlan
 }
 
+/**
+ * Converts untrusted model output into a review-only draft. Model-supplied approval or
+ * execution states are discarded; every proposed action requires a separate user approval.
+ */
+object DirectorPlanOrchestrator {
+    suspend fun createDraft(
+        provider: DirectorModelProvider,
+        brief: ProductionBrief,
+    ): DirectorPlan {
+        val raw = provider.createPlan(brief)
+        require(raw.actions.size <= 100) { "Director proposed too many actions" }
+        require(raw.script?.narration.orEmpty().size <= 200) { "Director script contains too many narration beats" }
+        require(raw.storyboard.size <= 120) { "Director storyboard contains too many scenes" }
+        require(raw.script?.narration.orEmpty().sumOf { it.narrationText.length } <= 200_000) {
+            "Director script exceeds the text limit"
+        }
+        val safe = raw.copy(
+            brief = brief,
+            actions = raw.actions.map { action ->
+                action.copy(
+                    parametersJson = action.parametersJson.take(16_384),
+                    rationale = action.rationale.take(500),
+                    status = DirectorActionStatus.PROPOSED,
+                    requiresApproval = true,
+                    errorMessage = null,
+                )
+            },
+        )
+        val errors = DirectorPlanReview.validate(safe)
+        require(errors.isEmpty()) { "Director draft failed validation: ${errors.take(5).joinToString("; ")}" }
+        return safe
+    }
+}
+
 sealed interface DirectorProviderState {
     data object NotConfigured : DirectorProviderState
     data class Ready(val providerName: String, val onDevice: Boolean) : DirectorProviderState
