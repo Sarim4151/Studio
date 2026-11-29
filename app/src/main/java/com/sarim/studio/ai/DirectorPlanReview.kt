@@ -93,7 +93,7 @@ object DirectorPlanReview {
             if (script.researchSources.map(ResearchSource::sourceUrl).distinct().size != script.researchSources.size) {
                 add("Script contains duplicate research source URLs")
             }
-            if (script.claims.size > 24) add("Script contains too many tracked claims")
+            if (script.claims.size > 224) add("Script contains too many tracked claims")
             if (script.narration.isEmpty()) add("Script has no narration beats")
             if (script.estimatedDurationSeconds !in 1..7200) add("Script duration is outside supported limits")
             script.narration.forEachIndexed { index, beat ->
