@@ -75,7 +75,10 @@ class LocalLiteRtDirectorProvider(
             initialized = true
             engine.createConversation().use { conversation ->
                 val output = StringBuilder()
-                conversation.sendMessageAsync(prompt).collect { message ->
+                conversation.sendMessageAsync(
+                    prompt,
+                    extraContext = mapOf("enable_thinking" to false),
+                ).collect { message ->
                     if (message.finishReason == null) {
                         output.append(message.text)
                         require(output.length <= 220_000) {
