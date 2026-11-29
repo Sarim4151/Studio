@@ -24,7 +24,7 @@ object TimelineMediaResolver {
             .flatMap { track ->
                 track.clips.asSequence().mapNotNull { clip ->
                     val localFrame = timelineFrame - clip.startFrame
-                    if (clip.sourceUri.isNullOrBlank() || !clip.visible ||
+                    if (clip.sourceUri.isNullOrBlank() || !clip.visible || clip.opacity <= 0f ||
                         localFrame < 0 || localFrame >= clip.durationFrames
                     ) {
                         return@mapNotNull null
