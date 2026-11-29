@@ -23,7 +23,7 @@ The policy is recalculated from available memory, Android low-memory state, ther
 
 The performance tier requires at least 2.5 GiB available memory, a completed healthy benchmark and no moderate-or-higher thermal status. Low memory, Android low-memory state, severe thermal status, a thermally interrupted benchmark, or a slow measured pipeline selects Conservative.
 
-Preview playback cadence is applied in the editor and refreshed while playing. The preview is still drawn into the current Compose viewport; the preview long-edge value is a reported quality target and is not yet a separate offscreen downsampling pipeline.
+Preview playback cadence is applied in the editor and refreshed while playing. The composition is rendered into a reusable app-owned offscreen bitmap capped by the active profile's long-edge budget, then scaled to the viewport; the bitmap is reused across frames and recycled when the project editor leaves composition.
 
 ## Export safeguards
 - H.264 encoder selection prefers an Android-advertised hardware encoder, but only if it supports the project's requested dimensions, frame rate and a supported YUV420 input path. Compatible software encoders remain fallback candidates.
@@ -35,5 +35,5 @@ Preview playback cadence is applied in the editor and refreshed while playing. T
 ## Known limitations
 - The generated decoder sample is synthetic 640×360 H.264; it does not validate every imported codec profile, resolution, frame rate, rotation or container.
 - Multiple simultaneous footage clips are decoded sequentially, and a one-retriever cache can cause repeated source reopen overhead when clips overlap.
-- The preview long-edge recommendation is not yet enforced through a lower-resolution offscreen surface.
+- The offscreen preview is a software Bitmap Canvas path; it reduces raster dimensions and pixel memory but does not benchmark or exploit the GPU preview path directly.
 - No build, unit test, instrumentation test or device export has been run while the GitHub Actions billing restriction is active. Source changes and test additions must be treated as unverified until a build and on-device run are permitted.
