@@ -232,7 +232,11 @@ object AutoMotionGraphicsGenerator {
                     val assetTerms = motionTokens(asset.title)
                     val headlineScore = headlineTerms.count { it in assetTerms }
                     val sectionScore = sectionTerms.count { it in assetTerms }
-                    asset to (headlineScore * 4 + sectionScore)
+                    val targetAspectRatio = project.width.toFloat() / project.height.coerceAtLeast(1)
+                    val visualScore = AutoMotionAssetPlanner.visualSuitabilityScore(
+                        asset.imageWidth, asset.imageHeight, targetAspectRatio
+                    )
+                    asset to (headlineScore * 4 + sectionScore + visualScore)
                 }
                 .filter { it.second > 0 }
                 .sortedByDescending { it.second }
