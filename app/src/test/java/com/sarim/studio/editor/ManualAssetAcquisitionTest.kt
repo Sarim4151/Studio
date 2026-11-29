@@ -256,7 +256,7 @@ class ManualAssetAcquisitionTest {
         assertEquals(reassigned.assetRequirements, restored.assetRequirements)
         assertTrue(restored.scenes[0].images.any { it.assetId == "img-2" })
         assertNull(
-            ManualAssetAcquisitionEngine.detachAssetFromScene(restored, s1, "img-2")
+            ManualAssetAcquisitionEngine.detachAssetFromScene(restored, s1, "vid-1")
                 .assetRequirements.first { it.sceneId == s1 }.attachedAssetId,
         )
     }
