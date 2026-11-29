@@ -166,10 +166,8 @@ object AutoMotionGraphicsGenerator {
         )
     }
 
-    /** Places downloaded, provenance-linked images into selected generated scenes. */
+    /** Places downloaded, provenance-linked images into scenes whose actual headline matches. */
     fun attachAssets(project: StudioProject, assets: List<AssetRecord>): StudioProject {
-        // Only auto-place assets with a recognized reuse/adaptation licence. Reject paths
-        // that could escape the app-managed asset directory when resolved by the renderer.
         val images = assets.filter { asset ->
             asset.type == com.sarim.studio.model.AssetType.IMAGE &&
                 isSafeAssetRelativePath(asset.relativePath) &&
@@ -189,59 +187,83 @@ object AutoMotionGraphicsGenerator {
                 else "No candidate image passed the automatic asset safety and licence checks; procedural visuals were retained."
             return project.copy(productionAuditNotes = (project.productionAuditNotes + audit).distinct().takeLast(200))
         }
-        val scenes = project.scenes.mapIndexed { index, scene ->
-            // Choose an image using the actual visual text in this scene, not a round-robin
-            // assignment that can place unrelated artwork into an explanation.
-            val visibleText = scene.graphics
-                .filter { it.kind == GraphicElementKind.TEXT && it.visible }
-                .map { it.text }
-            val sceneTerms = motionTokens((listOf(scene.title) + visibleText).joinToString(" "))
-            // The second text element is the scene's main headline (the first is its small section label).
-            // Give it extra weight so a topic footer cannot outweigh the actual scene subject.
-            val headlineTerms = motionTokens(visibleText.getOrNull(1).orEmpty())
-            val ranked = images.map { asset ->
-                val assetTerms = motionTokens(asset.title)
-                val score = sceneTerms.count { it in assetTerms } +
-                    3 * headlineTerms.count { it in assetTerms }
-                asset to score
-            }.filter { it.second > 0 }.sortedByDescending { it.second }
-            val useImage = (index == 0 || index == project.scenes.lastIndex || index % 3 == 1) &&
-                ranked.isNotEmpty()
-            if (!useImage) scene else {
-                val asset = ranked.first().first
-                val layer = StudioLayer(name = asset.title.take(36).ifBlank { "Reference image" }, kind = LayerKind.IMAGE)
-                val image = SceneImage(
-                    assetId = asset.id,
-                    layerId = layer.id,
-                    textureRelativePath = asset.relativePath,
-                    x = 0.58f, y = 0.28f, width = 0.34f, height = 0.48f,
-                    startFrame = 0, endFrameExclusive = scene.durationFrames,
-                    startX = 0.62f, startY = 0.30f, endX = 0.58f, endY = 0.28f,
-                    startScale = 0.94f, endScale = 1f, opacity = 0.96f,
-                    fit = SceneImageFit.CONTAIN,
-                )
-                val track = TimelineTrack(
-                    name = "Image references",
-                    kind = TimelineTrackKind.IMAGE,
-                    clips = listOf(TimelineClip(
-                        layerId = layer.id,
-                        startFrame = 0,
-                        durationFrames = scene.durationFrames,
-                        assetId = asset.id,
-                    )),
-                )
-                scene.copy(
-                    layers = scene.layers + layer,
-                    images = scene.images + image,
-                    tracks = scene.tracks + track,
-                )
+
+        // A visual asset is used at most once in a generated project. This prevents a small
+        // catalogue from stamping the same picture onto every scene and keeps each placement
+        // tied to a scene-specific headline rather than the repeated topic footer.
+        val alreadyPlaced = project.scenes.flatMap { scene -> scene.images.map { it.assetId } }.toMutableSet()
+        var remainingSlots = (6 - alreadyPlaced.size).coerceAtLeast(0)
+        val scenes = project.scenes.map { scene ->
+            if (remainingSlots == 0) return@map scene
+            val headlineElements = scene.graphics.filter {
+                it.kind == GraphicElementKind.TEXT && it.visible && it.y in 0.28f..0.58f
             }
+            val headline = headlineElements.joinToString(" ") { it.text }
+            val headlineTerms = motionTokens(headline)
+            val sectionTerms = motionTokens(scene.title)
+            val topicTerms = if (scene.title.equals("Opening", true) || scene.title.equals("Hook", true) ||
+                scene.title.equals("Overview", true) || scene.title.equals("Title sequence", true)
+            ) {
+                // The opening headline is the topic itself; later repeated footers are deliberately
+                // excluded so unrelated scenes do not inherit the topic's image.
+                emptySet()
+            } else emptySet()
+            val ranked = images.asSequence()
+                .filter { it.id !in alreadyPlaced }
+                .map { asset ->
+                    val assetTerms = motionTokens(asset.title)
+                    val headlineScore = headlineTerms.count { it in assetTerms }
+                    val sectionScore = sectionTerms.count { it in assetTerms }
+                    asset to (headlineScore * 4 + sectionScore + topicTerms.count { it in assetTerms })
+                }
+                .filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .toList()
+            val asset = ranked.firstOrNull()?.first ?: return@map scene
+            alreadyPlaced += asset.id
+            remainingSlots--
+
+            // Keep the image card in the visual support area. Longer headlines and chart-heavy
+            // scenes get a smaller, lower card; short headlines get a larger reference panel.
+            val headlineLength = headline.trim().length
+            val visibleTextCount = scene.graphics.count { it.kind == GraphicElementKind.TEXT && it.visible }
+            val compact = headlineLength > 48 || visibleTextCount > 7
+            val x = if (compact) 0.70f else 0.64f
+            val y = if (compact) 0.48f else 0.34f
+            val width = if (compact) 0.22f else 0.28f
+            val height = if (compact) 0.25f else 0.36f
+            val layer = StudioLayer(name = asset.title.take(36).ifBlank { "Reference image" }, kind = LayerKind.IMAGE)
+            val image = SceneImage(
+                assetId = asset.id,
+                layerId = layer.id,
+                textureRelativePath = asset.relativePath,
+                x = x, y = y, width = width, height = height,
+                startFrame = 0, endFrameExclusive = scene.durationFrames,
+                startX = x + 0.025f, startY = y + 0.02f, endX = x, endY = y,
+                startScale = 0.94f, endScale = 1f, opacity = 0.96f,
+                fit = SceneImageFit.CONTAIN,
+            )
+            val track = TimelineTrack(
+                name = "Image references",
+                kind = TimelineTrackKind.IMAGE,
+                clips = listOf(TimelineClip(
+                    layerId = layer.id,
+                    startFrame = 0,
+                    durationFrames = scene.durationFrames,
+                    assetId = asset.id,
+                )),
+            )
+            scene.copy(
+                layers = scene.layers + layer,
+                images = scene.images + image,
+                tracks = scene.tracks + track,
+            )
         }
         val placedIds = scenes.flatMap { scene -> scene.images.map { it.assetId } }.toSet()
         images.filterNot { it.id in placedIds }.forEach { asset ->
-            audit += "Candidate asset '${asset.title}' was not placed because no eligible scene had a relevant visual-text match or placement slot."
+            audit += "Candidate asset '${asset.title}' was not placed because no unused scene headline had a relevant visual-text match or placement slot."
         }
-        if (placedIds.isEmpty()) audit += "No relevant licensed image matched the generated scenes; procedural visuals remain the fallback."
+        if (placedIds.isEmpty()) audit += "No relevant licensed image matched the generated scene headlines; procedural visuals remain the fallback."
         return project.copy(
             scenes = scenes,
             productionAuditNotes = (project.productionAuditNotes + audit).distinct().takeLast(200),
@@ -258,7 +280,16 @@ object AutoMotionGraphicsGenerator {
     }
 
     private fun motionTokens(value: String): Set<String> =
-        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+            .map { token ->
+                when {
+                    token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
+                    token.length > 5 && token.endsWith("ae") -> token.dropLast(2)
+                    token.length > 4 && token.endsWith("s") -> token.dropLast(1)
+                    else -> token
+                }
+            }.toSet()
 
     private fun createScene(
         index: Int,
