@@ -58,10 +58,11 @@ object ResearchAssistedProductionPipeline {
         }
 
         val linkedScript = ResearchRepository.linkSourcesToBeats(baseScript, sources)
-        val researchedClaims = ProductionClaimComposer.compose(
+        val composedClaims = ProductionClaimComposer.compose(
             generatedClaims = linkedScript.claims,
             narration = linkedScript.narration,
         )
+        val researchedClaims = ResearchRepository.attachEvidenceMatches(composedClaims, sources)
         val researchedScript = linkedScript.copy(
             claims = researchedClaims,
             researchSources = sources,

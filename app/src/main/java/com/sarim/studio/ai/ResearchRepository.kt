@@ -100,6 +100,22 @@ object ResearchRepository {
         )
     }
 
+    /** Ranked lexical evidence candidates per claim; matching is not verification. */
+    fun attachEvidenceMatches(claims: List<ResearchClaim>, sources: List<ResearchSource>, maxMatchesPerClaim: Int = 3): List<ResearchClaim> {
+        require(maxMatchesPerClaim in 1..5)
+        val trustedSources = sources.filter(::isTrustedSource).distinctBy(ResearchSource::sourceUrl).take(12)
+        return claims.map { claim ->
+            val ranked = trustedSources.map { source -> source to compareClaimToSource(claim.text, source) }
+                .filter { (_, comparison) -> comparison.matchedTerms.size >= 2 && comparison.coveragePercent >= 20 }
+                .sortedWith(compareByDescending<Pair<ResearchSource, EvidenceComparison>> { it.second.coveragePercent }
+                    .thenByDescending { it.second.matchedTerms.size }.thenBy { it.first.title.lowercase() })
+                .take(maxMatchesPerClaim)
+            claim.copy(evidenceMatches = ranked.map { (source, comparison) ->
+                ClaimEvidenceMatch(source.sourceUrl, source.title.take(300), comparison.matchedTerms.take(100), comparison.missingTerms.take(100), comparison.coveragePercent.coerceIn(0, 100))
+            })
+        }
+    }
+
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
     fun linkSourcesToBeats(script: ProductionScript, sources: List<ResearchSource>): ProductionScript {
         val trustedSources = sources.filter(::isTrustedSource)

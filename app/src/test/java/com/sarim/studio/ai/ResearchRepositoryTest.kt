@@ -48,6 +48,24 @@ class ResearchRepositoryTest {
     }
 
     @Test
+    fun attachesRankedLexicalEvidenceCandidatesWithoutChangingReviewVerdicts() {
+        val claim = ResearchClaim(text = "Gravity shapes planetary orbital motion")
+        val source = ResearchSource(title = "Planetary motion", sourceUrl = "https://europepmc.org/articles/PMC123456", provider = "Europe PMC", excerpt = "Gravity shapes the orbital motion of planets around stars.")
+        val result = ResearchRepository.attachEvidenceMatches(listOf(claim), listOf(source))
+        assertTrue(result.single().evidenceMatches.isNotEmpty())
+        assertTrue(result.single().evidenceMatches.first().matchedTerms.contains("gravity"))
+        assertEquals(ClaimReviewStatus.NOT_REVIEWED, result.single().reviewStatus)
+        assertTrue(result.single().citations.isEmpty())
+    }
+
+    @Test
+    fun filtersUntrustedEvidenceSources() {
+        val claim = ResearchClaim(text = "Gravity shapes planetary orbital motion")
+        val source = ResearchSource(title = "Untrusted", sourceUrl = "https://attacker.example/article", provider = "Unknown", excerpt = "Gravity planetary orbital motion")
+        assertTrue(ResearchRepository.attachEvidenceMatches(listOf(claim), listOf(source)).single().evidenceMatches.isEmpty())
+    }
+
+    @Test
     fun acceptsEuropePmcHttpsArticleLinksAndRejectsUntrustedHosts() {
         val source = ResearchSource(
             title = "Open-access article",

@@ -130,6 +130,10 @@ object DirectorPlanReview {
             script.claims.forEachIndexed { index, claim ->
                 if (claim.text.isBlank() || claim.text.length > 1000 || claim.id.isBlank() || claim.id.length > 128) add("Research claim ${index + 1} is empty or too long")
                 if (claim.citations.size > 20) add("Research claim ${index + 1} has too many citations")
+                if (claim.evidenceMatches.size > 5) add("Research claim ${index + 1} has too many evidence matches")
+                claim.evidenceMatches.forEach { match ->
+                    if (match.sourceUrl.length > 2048 || match.sourceUrl !in sourceUrls || match.sourceTitle.isBlank() || match.sourceTitle.length > 300 || match.matchedTerms.size > 100 || match.missingTerms.size > 100 || match.matchedTerms.any { it.length > 100 } || match.missingTerms.any { it.length > 100 } || match.coveragePercent !in 0..100) add("Research claim ${index + 1} has invalid evidence match metadata")
+                }
                 if (claim.reviewerNote.length > 1000) add("Research claim ${index + 1} has an oversized reviewer note")
                 if (claim.narrationBeatId != null && claim.narrationBeatId !in beatIds) {
                     add("Research claim ${index + 1} references a missing narration beat")

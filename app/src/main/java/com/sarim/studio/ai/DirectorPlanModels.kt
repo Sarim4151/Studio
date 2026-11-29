@@ -109,6 +109,17 @@ data class ResearchClaim(
     val reviewStatus: ClaimReviewStatus = ClaimReviewStatus.NOT_REVIEWED,
     val reviewerNote: String = "",
     val origin: ResearchClaimOrigin = ResearchClaimOrigin.USER_KEY_POINT,
+    /** Automated lexical evidence candidates; never a fact-check verdict. */
+    val evidenceMatches: List<ClaimEvidenceMatch> = emptyList(),
+)
+
+@Serializable
+data class ClaimEvidenceMatch(
+    val sourceUrl: String,
+    val sourceTitle: String,
+    val matchedTerms: List<String>,
+    val missingTerms: List<String>,
+    val coveragePercent: Int,
 )
 
 @Serializable

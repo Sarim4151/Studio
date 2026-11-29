@@ -34,6 +34,7 @@ class ResearchAssistedProductionPipelineTest {
         assertTrue(script.claims.any { it.origin == ResearchClaimOrigin.USER_KEY_POINT })
         assertTrue(script.claims.all { it.reviewStatus == ClaimReviewStatus.NOT_REVIEWED })
         assertTrue(script.claims.all { it.citations.isEmpty() })
+        assertTrue(script.claims.all { claim -> claim.evidenceMatches.all { match -> script.researchSources.any { it.sourceUrl == match.sourceUrl } } })
         assertEquals(FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
         assertTrue(script.researchNotes.any { it.contains("keyword-relevance hints", ignoreCase = true) })
     }
