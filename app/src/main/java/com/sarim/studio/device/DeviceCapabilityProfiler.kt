@@ -68,7 +68,9 @@ object AdaptiveRenderPolicySelector {
         } == true
         val deviceConstrained = lowMemory || availableRamBytes < 1_536L * 1024L * 1024L || thermalStatus >= 3
         val highHeadroom = availableRamBytes >= 2_500L * 1024L * 1024L &&
-            benchmark != null && !benchmarkConstrained && !benchmark.thermalStop && thermalStatus < 2
+            benchmark != null && benchmark.encoderFramesPerSecond != null &&
+            benchmark.decoderFramesPerSecond != null && !benchmarkConstrained &&
+            !benchmark.thermalStop && thermalStatus < 2
         val conservative = deviceConstrained || benchmarkConstrained
         return AdaptiveRenderPolicy(
             tier = when { conservative -> "Conservative"; highHeadroom -> "Performance"; else -> "Balanced" },
