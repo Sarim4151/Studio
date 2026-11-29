@@ -1,6 +1,7 @@
+package com.sarim.studio.ai
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-package com.sarim.studio.ai
 
 /** Pure review operations. A plan can be edited/reviewed without ever executing model output. */
 object DirectorPlanReview {
