@@ -34,7 +34,7 @@ class OpenAiCompatibleDirectorProvider(
     init {
         require(endpoint.length <= 2048) { "Director endpoint is too long" }
         require(model.isNotBlank() && model.length <= 160) { "Enter a valid model name" }
-        require(apiKey == null || (apiKey.length <= 4096 && apiKey.none { it.isISOControl() })) {
+        require(apiKey == null || (apiKey.length <= 4096 && apiKey.none { Character.isISOControl(it) })) {
             "API key contains unsupported control characters or is too long"
         }
         val uri = URI(endpoint)
@@ -42,7 +42,7 @@ class OpenAiCompatibleDirectorProvider(
             "Director endpoints must use HTTPS to protect the production brief and API credentials"
         }
         require(uri.host != null && uri.userInfo == null && uri.fragment == null &&
-            uri.query.orEmpty().none { it.isISOControl() } &&
+            uri.query.orEmpty().none { Character.isISOControl(it) } &&
             !uri.query.orEmpty().contains(Regex("(?i)(^|[&;])(key|api[_-]?key|token|access[_-]?token|secret|password)="))
         ) {
             "Director endpoint must not contain embedded credentials, secret query parameters or fragments"
