@@ -2577,28 +2577,56 @@ private fun AutoMotionGraphicsDialog(
 @Composable
 private fun DirectorBriefDialog(
     existing: ProductionBrief?,
+    isGenerating: Boolean,
+    statusMessage: String?,
     onDismiss: () -> Unit,
     onSaveBrief: (ProductionBrief) -> Unit,
+    onGeneratePlan: (ProductionBrief, String, String, String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("director_provider", android.content.Context.MODE_PRIVATE)
+    }
     var topic by remember { mutableStateOf(existing?.topic.orEmpty()) }
+    var keyPoints by remember { mutableStateOf(existing?.keyPoints.orEmpty().joinToString("\n")) }
     var audience by remember { mutableStateOf(existing?.audience ?: "General audience") }
     var duration by remember { mutableStateOf((existing?.targetDurationSeconds ?: 600).toString()) }
     var language by remember { mutableStateOf(existing?.language ?: "English") }
     var tone by remember { mutableStateOf(existing?.tone ?: "Clear, engaging documentary") }
     var visual by remember { mutableStateOf(existing?.visualDirection ?: "Cinematic 2D motion graphics") }
     var research by remember { mutableStateOf(existing?.factualResearchRequired ?: true) }
+    var endpoint by remember {
+        mutableStateOf(preferences.getString("endpoint", "https://your-provider.example/v1/chat/completions").orEmpty())
+    }
+    var model by remember { mutableStateOf(preferences.getString("model", "").orEmpty()) }
+    var apiKey by remember { mutableStateOf("") }
     val durationValue = duration.toIntOrNull()
-    val valid = !topic.isBlank() && !language.isBlank() && durationValue != null && durationValue in 15..7200
+    val points = keyPoints.lines().map(String::trim).filter(String::isNotEmpty)
+    val valid = topic.isNotBlank() && language.isNotBlank() &&
+        durationValue != null && durationValue in 15..7200 &&
+        points.size <= 24 && points.all { it.length <= 180 }
+    val providerReady = endpoint.isNotBlank() && model.isNotBlank()
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isGenerating) onDismiss() },
         title = { Text("AI Director · Production brief") },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("Define your production brief. It will be saved with the project. Script generation requires a real AI model provider, which is not connected yet.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                item {
+                    Text(
+                        "Define the production and key points. To generate a director draft, connect an OpenAI-compatible endpoint. A free/self-hosted endpoint is supported; no paid provider is required by Studio.",
+                        color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 item { OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, modifier = Modifier.fillMaxWidth()) }
+                item {
+                    OutlinedTextField(
+                        keyPoints, { keyPoints = it }, label = { Text("Key points / claims · one per line") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6,
+                    )
+                }
                 item { OutlinedTextField(audience, { audience = it }, label = { Text("Audience") }, modifier = Modifier.fillMaxWidth()) }
-                item { OutlinedTextField(duration, { duration = it.filter { ch -> ch.isDigit() }.take(4) }, label = { Text("Target duration (seconds)") }, modifier = Modifier.fillMaxWidth()) }
+                item { OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Target duration (seconds)") }, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(language, { language = it }, label = { Text("Language") }, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(tone, { tone = it }, label = { Text("Tone") }, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(visual, { visual = it }, label = { Text("Visual direction") }, modifier = Modifier.fillMaxWidth()) }
@@ -2608,9 +2636,39 @@ private fun DirectorBriefDialog(
                         androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
                     }
                 }
+                item { Text("LANGUAGE MODEL PROVIDER", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium) }
+                item {
+                    OutlinedTextField(
+                        endpoint, { endpoint = it }, label = { Text("Chat completions endpoint") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        model, { model = it }, label = { Text("Model name") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        apiKey, { apiKey = it }, label = { Text("API key (optional for local servers; not saved)") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                    )
+                }
                 item {
                     Text(
-                        if (valid) "Brief is ready to save." else "Enter a topic, language and duration from 15 to 7200 seconds.",
+                        "Endpoint and model are saved on this device. The API key stays only in this dialog's memory and is not written to project files or preferences. Remote endpoints must use HTTPS; HTTP is allowed only for localhost. Your brief is sent only after you press Generate.",
+                        color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (isGenerating && statusMessage != null) {
+                    item { Text(statusMessage, color = Color(0xFF83D9C4)) }
+                }
+                item {
+                    Text(
+                        if (valid) "Brief ready · \${points.size} user-supplied claim(s) will be tracked."
+                        else "Enter a topic, language and duration from 15 to 7200 seconds; use at most 24 key points of 180 characters each.",
                         color = if (valid) Color(0xFF83D9C4) else Color(0xFFFF8A80),
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -2618,19 +2676,40 @@ private fun DirectorBriefDialog(
             }
         },
         confirmButton = {
-            Button(enabled = valid, onClick = {
-                onSaveBrief(ProductionBrief(
-                    topic = topic.trim(),
-                    audience = audience.trim().ifBlank { "General audience" },
-                    targetDurationSeconds = durationValue!!,
-                    language = language.trim(),
-                    tone = tone.trim().ifBlank { "Clear, engaging documentary" },
-                    visualDirection = visual.trim().ifBlank { "Cinematic 2D motion graphics" },
-                    factualResearchRequired = research,
-                ))
-            }) { Text("Save brief") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = valid && !isGenerating, onClick = {
+                    onSaveBrief(ProductionBrief(
+                        topic = topic.trim(),
+                        audience = audience.trim().ifBlank { "General audience" },
+                        targetDurationSeconds = durationValue!!,
+                        language = language.trim(),
+                        tone = tone.trim().ifBlank { "Clear, engaging documentary" },
+                        visualDirection = visual.trim().ifBlank { "Cinematic 2D motion graphics" },
+                        factualResearchRequired = research,
+                        keyPoints = points,
+                    ))
+                }) { Text("Save brief") }
+                Button(enabled = valid && providerReady && !isGenerating, onClick = {
+                    preferences.edit().putString("endpoint", endpoint.trim()).putString("model", model.trim()).apply()
+                    onGeneratePlan(
+                        ProductionBrief(
+                            topic = topic.trim(),
+                            audience = audience.trim().ifBlank { "General audience" },
+                            targetDurationSeconds = durationValue!!,
+                            language = language.trim(),
+                            tone = tone.trim().ifBlank { "Clear, engaging documentary" },
+                            visualDirection = visual.trim().ifBlank { "Cinematic 2D motion graphics" },
+                            factualResearchRequired = research,
+                            keyPoints = points,
+                        ),
+                        endpoint.trim(), model.trim(), apiKey,
+                    )
+                }) { Text("Generate with AI") }
+            }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            OutlinedButton(enabled = !isGenerating, onClick = onDismiss) { Text("Cancel") }
+        },
     )
 }
 
