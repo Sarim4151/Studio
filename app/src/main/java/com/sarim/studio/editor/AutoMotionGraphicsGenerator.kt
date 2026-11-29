@@ -168,7 +168,13 @@ object AutoMotionGraphicsGenerator {
 
     /** Places downloaded, provenance-linked images into selected generated scenes. */
     fun attachAssets(project: StudioProject, assets: List<AssetRecord>): StudioProject {
-        val images = assets.filter { it.type == com.sarim.studio.model.AssetType.IMAGE && it.relativePath.isNotBlank() }
+        // Only auto-place assets with a recognized reuse/adaptation licence. Reject paths
+        // that could escape the app-managed asset directory when resolved by the renderer.
+        val images = assets.filter { asset ->
+            asset.type == com.sarim.studio.model.AssetType.IMAGE &&
+                isSafeAssetRelativePath(asset.relativePath) &&
+                AutoMotionAssetPlanner.isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }
         if (images.isEmpty()) return project
         val scenes = project.scenes.mapIndexed { index, scene ->
             // Choose an image using the actual visual text in this scene, not a round-robin
@@ -218,6 +224,15 @@ object AutoMotionGraphicsGenerator {
             }
         }
         return project.copy(scenes = scenes)
+    }
+
+    private fun isSafeAssetRelativePath(path: String): Boolean {
+        if (path.isBlank() || path.length > 512 || path.startsWith('/') ||
+            path.startsWith('\\\\') || path.contains('\\u0000') || path.contains('\\\\')
+        ) return false
+        val segments = path.split('/')
+        return segments.all { it.isNotBlank() && it != "." && it != ".." } &&
+            !Regex("^[A-Za-z]:").containsMatchIn(path)
     }
 
     private fun motionTokens(value: String): Set<String> =
