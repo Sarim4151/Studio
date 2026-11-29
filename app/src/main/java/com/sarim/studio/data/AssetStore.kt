@@ -127,6 +127,13 @@ class AssetStore(context: Context) {
                         }
                     }
                     require(byteCount > 0L) { "Selected asset is empty" }
+                    val imageBounds = if (mimeType.startsWith("image/", ignoreCase = true)) {
+                        BitmapFactory.Options().apply { inJustDecodeBounds = true }.also {
+                            BitmapFactory.decodeFile(temporary.absolutePath, it)
+                        }
+                    } else null
+                    val imageWidth = imageBounds?.outWidth?.takeIf { it in 1..30_000 } ?: 0
+                    val imageHeight = imageBounds?.outHeight?.takeIf { it in 1..30_000 } ?: 0
                     val checksum = digest.digest().joinToString("") { "%02x".format(it) }
                     val existing = readIndex().firstOrNull { it.sha256 == checksum }
                     if (existing != null) {
@@ -153,6 +160,8 @@ class AssetStore(context: Context) {
                         licenseUrl = provenance.licenseUrl,
                         attribution = provenance.attribution,
                         restrictions = provenance.restrictions,
+                        imageWidth = imageWidth,
+                        imageHeight = imageHeight,
                     )
                     writeIndex(readIndex() + record)
                     record
@@ -240,6 +249,8 @@ class AssetStore(context: Context) {
                     licenseUrl = asset.licenseUrl,
                     attribution = asset.attribution,
                     restrictions = asset.restrictions,
+                    imageWidth = imageBounds.outWidth,
+                    imageHeight = imageBounds.outHeight,
                 )
                 writeIndex(readIndex() + record)
                 record
