@@ -2392,6 +2392,7 @@ private fun ProjectEditor(
                                     topic = brief.topic,
                                     keyPoints = brief.keyPoints,
                                     durationSeconds = brief.targetDurationSeconds,
+                                    directorStoryboard = modelPlan.storyboard,
                                 ),
                             )
                         }
