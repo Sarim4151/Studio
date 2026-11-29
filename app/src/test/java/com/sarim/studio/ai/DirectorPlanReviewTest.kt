@@ -97,6 +97,28 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun citationLocatorAndReviewerNotePersistWithClaimReview() {
+        val source = ResearchSource("Star formation paper", "https://doi.org/10.1234/stars", "OpenAlex")
+        val script = ProductionScript(
+            title = "Stars",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            researchSources = listOf(source),
+            claims = listOf(ResearchClaim(id = "claim-1", text = "Stars form in nebulae")),
+        )
+        val cited = DirectorPlanReview.attachClaimCitation(
+            script, "claim-1", source.sourceUrl, "Section 2.1 · Figure 3",
+        )
+        val reviewed = DirectorPlanReview.setClaimReviewStatus(
+            cited, "claim-1", ClaimReviewStatus.SUPPORTED, "Compared with the original paper.",
+        )
+        assertEquals("Section 2.1 · Figure 3", reviewed.claims.single().citations.single().locator)
+        assertEquals("Compared with the original paper.", reviewed.claims.single().reviewerNote)
+        assertEquals(FactCheckStatus.REVIEWED, reviewed.factCheckStatus)
+    }
+
+    @Test
     fun contradictedClaimRequiresScriptRevision() {
         val script = ProductionScript(
             title = "Test",
