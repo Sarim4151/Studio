@@ -148,6 +148,7 @@ import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.plugins.PluginBrowserDialog
 import com.sarim.studio.device.DeviceCapabilityDialog
 import com.sarim.studio.device.DeviceCapabilityProfiler
+import com.sarim.studio.device.AdaptivePreviewDimensions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -950,12 +951,11 @@ private fun ProjectEditor(
                     drawIntoCanvas { composeCanvas ->
                         val viewWidth = size.width.toInt().coerceAtLeast(1)
                         val viewHeight = size.height.toInt().coerceAtLeast(1)
-                        val previewScale = minOf(
-                            1f,
-                            renderPolicy.previewLongEdgePx.toFloat() / maxOf(viewWidth, viewHeight).toFloat(),
+                        val previewDimensions = AdaptivePreviewDimensions.resolve(
+                            viewWidth, viewHeight, renderPolicy.previewLongEdgePx,
                         )
-                        val renderWidth = (viewWidth * previewScale).toInt().coerceAtLeast(1)
-                        val renderHeight = (viewHeight * previewScale).toInt().coerceAtLeast(1)
+                        val renderWidth = previewDimensions.width
+                        val renderHeight = previewDimensions.height
                         val previewBitmap = previewBitmapHolder.obtain(renderWidth, renderHeight)
                         previewBitmap.eraseColor(android.graphics.Color.BLACK)
                         val previewCanvas = android.graphics.Canvas(previewBitmap)
