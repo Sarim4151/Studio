@@ -49,6 +49,16 @@ class TimelineMediaResolverTest {
         ).isEmpty())
     }
 
+    @Test fun rejectsMissingOrNonVideoLayers() {
+        val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = "content://video/1")
+        val scene = sceneWith(clip)
+        assertTrue(TimelineMediaResolver.activeVideoClips(scene.copy(layers = emptyList()), 1, 24).isEmpty())
+        assertTrue(TimelineMediaResolver.activeVideoClips(
+            scene.copy(layers = listOf(StudioLayer(id = "layer", name = "Image", kind = LayerKind.IMAGE))),
+            1, 24,
+        ).isEmpty())
+    }
+
     @Test fun excludesFramesPastKnownSourceDuration() {
         val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = "content://video/1", sourceDurationMs = 1_000L)
         assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 24, 24).isEmpty())
