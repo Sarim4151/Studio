@@ -78,11 +78,22 @@ object DirectorPlanReview {
         if (plan.brief.targetDurationSeconds !in 15..7200) add("Target duration is outside supported limits")
         val script = plan.script
         if (script != null) {
-            if (script.title.isBlank()) add("Script title is empty")
+            if (script.title.isBlank() || script.title.length > 160) add("Script title is empty or too long")
+            if (script.logline.length > 1000) add("Script logline is too long")
+            if (script.researchNotes.size > 50 || script.researchNotes.any { it.length > 1000 }) add("Script research notes exceed the supported limits")
+            if (script.researchSources.size > 50 || script.researchSources.any {
+                it.title.length > 300 || it.sourceUrl.length > 2048 || it.snippet.length > 1000 || it.excerpt.length > 1800
+            }) add("Script research sources exceed the supported limits")
+            if (script.claims.size > 24) add("Script contains too many tracked claims")
             if (script.narration.isEmpty()) add("Script has no narration beats")
             if (script.estimatedDurationSeconds !in 1..7200) add("Script duration is outside supported limits")
             script.narration.forEachIndexed { index, beat ->
-                if (beat.narrationText.isBlank()) add("Narration beat ${index + 1} is empty")
+                if (beat.narrationText.isBlank() || beat.narrationText.length > 5000 || beat.id.length > 128) {
+                    add("Narration beat ${index + 1} is empty or exceeds the supported limits")
+                }
+                if (beat.sourceUrls.size > 12 || beat.sourceUrls.any { it.length > 2048 }) {
+                    add("Narration beat ${index + 1} has too many or oversized source links")
+                }
                 if (!beat.estimatedStartSeconds.isFinite() || beat.estimatedStartSeconds < 0f) {
                     add("Narration beat ${index + 1} has an invalid start time")
                 }
@@ -102,7 +113,8 @@ object DirectorPlanReview {
             }
             val sourceUrls = script.researchSources.map(ResearchSource::sourceUrl).toSet()
             script.claims.forEachIndexed { index, claim ->
-                if (claim.text.isBlank() || claim.text.length > 1000) add("Research claim ${index + 1} is empty or too long")
+                if (claim.text.isBlank() || claim.text.length > 1000 || claim.id.length > 128) add("Research claim ${index + 1} is empty or too long")
+                if (claim.citations.size > 20) add("Research claim ${index + 1} has too many citations")
                 if (claim.reviewerNote.length > 1000) add("Research claim ${index + 1} has an oversized reviewer note")
                 if (claim.narrationBeatId != null && claim.narrationBeatId !in beatIds) {
                     add("Research claim ${index + 1} references a missing narration beat")
@@ -130,13 +142,19 @@ object DirectorPlanReview {
         if (duplicateShotIds.isNotEmpty()) add("Storyboard contains duplicate shot IDs")
         val validBeatIds = plan.script?.narration.orEmpty().map(ScriptBeat::id).toSet()
         plan.storyboard.forEachIndexed { sceneIndex, scene ->
-            if (scene.title.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no title")
-            if (scene.purpose.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no purpose")
+            if (scene.title.isBlank() || scene.title.length > 120 || scene.id.length > 128) add("Storyboard scene ${sceneIndex + 1} has an invalid title or ID")
+            if (scene.purpose.isBlank() || scene.purpose.length > 1000) add("Storyboard scene ${sceneIndex + 1} has an invalid purpose")
+            if (scene.narrationBeatIds.size > 200) add("Storyboard scene ${sceneIndex + 1} references too many narration beats")
             if (plan.script != null && scene.narrationBeatIds.any { it !in validBeatIds }) {
                 add("Storyboard scene ${sceneIndex + 1} references a missing narration beat")
             }
             scene.shots.forEachIndexed { shotIndex, shot ->
-                if (shot.description.isBlank()) add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has no description")
+                if (shot.description.isBlank() || shot.description.length > 1000 || shot.id.length > 128) {
+                    add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has an invalid description or ID")
+                }
+                if (shot.visualElements.size > 20 || shot.visualElements.any { it.length > 160 } ||
+                    shot.cameraDirection.length > 120 || shot.transitionToNext.length > 80
+                ) add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} exceeds the visual metadata limits")
                 if (!shot.durationSeconds.isFinite() || shot.durationSeconds <= 0f) {
                     add("Scene ${sceneIndex + 1}, shot ${shotIndex + 1} has invalid duration")
                 }
@@ -146,6 +164,9 @@ object DirectorPlanReview {
         val duplicateIds = plan.actions.groupBy(DirectorAction::id).filterValues { it.size > 1 }.keys
         if (duplicateIds.isNotEmpty()) add("Plan contains duplicate action IDs")
         plan.actions.forEachIndexed { index, action ->
+            if (action.id.length > 128 || (action.targetId?.length ?: 0) > 256) {
+                add("Action ${index + 1} has an oversized identifier")
+            }
             if (action.parametersJson.isBlank()) add("Action ${index + 1} has no parameter payload")
             else if (action.parametersJson.length > 16_384 ||
                 runCatching { Json.parseToJsonElement(action.parametersJson).jsonObject }.isFailure
