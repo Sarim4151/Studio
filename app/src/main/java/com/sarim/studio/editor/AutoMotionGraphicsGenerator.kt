@@ -138,6 +138,7 @@ object AutoMotionGraphicsGenerator {
             targetDurationSeconds = brief.durationSeconds,
             visualDirection = "${brief.preset.name.lowercase().replace('_', ' ')} · ${brief.style.name.lowercase()} motion graphics",
             factualResearchRequired = true,
+            keyPoints = points,
         )
         val script = AutoMotionScriptComposer.compose(brief, scenes, fps)
         val beatBySceneId = script.narration.associateBy { it.sceneId }
