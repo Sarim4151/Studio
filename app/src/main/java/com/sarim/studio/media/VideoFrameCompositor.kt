@@ -20,7 +20,6 @@ import com.sarim.studio.model.StudioScene
 class VideoFrameCompositor(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val retrievers = mutableMapOf<String, MediaMetadataRetriever>()
-    private val lastFrames = mutableMapOf<String, Bitmap>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     fun drawBackground(
@@ -42,10 +41,11 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
                 resolved.sourcePositionMs * 1_000L,
                 MediaMetadataRetriever.OPTION_CLOSEST,
             ) ?: error("Could not decode video frame for clip ${clip.id}")
-            lastFrames.put(clip.id, frame)?.let { old ->
-                if (old !== frame && !old.isRecycled) old.recycle()
+            try {
+                drawCover(canvas, frame, width, height, clip.opacity, clip.sourceRotationDegrees ?: 0)
+            } finally {
+                if (!frame.isRecycled) frame.recycle()
             }
-            drawCover(canvas, frame, width, height, clip.opacity, clip.sourceRotationDegrees ?: 0)
         }
     }
 
@@ -88,8 +88,6 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
     }
 
     override fun close() {
-        lastFrames.values.forEach { if (!it.isRecycled) it.recycle() }
-        lastFrames.clear()
         retrievers.values.forEach { runCatching { it.release() } }
         retrievers.clear()
     }
