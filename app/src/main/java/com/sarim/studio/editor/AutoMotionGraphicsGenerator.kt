@@ -368,7 +368,11 @@ object AutoMotionGraphicsGenerator {
         // displaying them as tiny captions. These primitives remain fully editable.
         val visualDirection = directorVisualElements.joinToString(" ").lowercase()
         when {
-            listOf("branch", "path", "alternative", "split").any { visualDirection.contains(it) } -> {
+            (
+                listOf("branch", "path", "split").any { visualDirection.contains(it) } ||
+                    (visualDirection.contains("alternative") &&
+                        listOf("compare", "comparison", "versus").none { visualDirection.contains(it) })
+                ) -> {
                 shape(GraphicElementKind.LINE, 0.62f, 0.36f, 0.13f, 0f, palette.muted,
                     delay = 0.42f, seconds = 0.7f, filled = false)
                 shape(GraphicElementKind.LINE, 0.62f, 0.36f, 0.13f, 0.12f, palette.muted,
