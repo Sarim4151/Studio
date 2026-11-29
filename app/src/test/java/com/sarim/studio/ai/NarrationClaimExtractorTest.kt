@@ -47,3 +47,18 @@ class NarrationClaimExtractorTest {
         assertEquals(1, NarrationClaimExtractor.extract(beat).size)
     }
 }
+
+    @Test fun keepsCommonAbbreviationsAndDecimalNumbersInsideTheirSentence() {
+        val beat = ScriptBeat(
+            narrationText = "Dr. Jane measured 3.14 units of orbital distance. The result changed the model.",
+            estimatedStartSeconds = 0f,
+            estimatedDurationSeconds = 9f,
+        )
+        assertEquals(
+            listOf(
+                "Dr. Jane measured 3.14 units of orbital distance.",
+                "The result changed the model.",
+            ),
+            NarrationClaimExtractor.extract(beat).map(ResearchClaim::text),
+        )
+    }
