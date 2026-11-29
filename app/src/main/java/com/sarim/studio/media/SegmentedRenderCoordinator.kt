@@ -186,8 +186,13 @@ object SegmentedRenderCoordinator {
             stitched.totalFrames, stitched.framesPerSecond)) {
             "Final stitched MP4 failed validation"
         }
-        // Keep intermediates if rendering or stitching fails so the next run can resume.
-        // Once the final file is verified, remove the temporary segment outputs and checkpoint.
+        // Persist provenance before deleting resumable intermediates. If sidecar creation fails,
+        // the completed segments and checkpoint remain available for a retry.
+        val provenanceUri = ExportProvenanceWriter.write(
+            context, project, directoryTreeUri, stitched.uri, manifest.planId,
+        )
+        // Keep intermediates if rendering, stitching or provenance writing fails.
+        // Once both final video and provenance report are verified, remove temporary segments.
         manifest.segments.forEach { segment ->
             segment.outputUri.takeIf { it.isNotBlank() }?.let { uri ->
                 runCatching { DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri)) }
@@ -196,7 +201,7 @@ object SegmentedRenderCoordinator {
         runCatching { checkpointFile.delete() }
         SegmentedRenderResult(
             stitched.uri, stitched.totalFrames, stitched.framesPerSecond,
-            manifest.segments.size, resumed,
+            manifest.segments.size, resumed, provenanceUri,
         )
     }
 
