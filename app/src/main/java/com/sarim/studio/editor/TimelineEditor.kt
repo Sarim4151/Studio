@@ -30,6 +30,17 @@ object TimelineEditor {
     fun trimClip(scene: StudioScene, trackId: String, clipId: String, newDurationFrames: Int): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(durationFrames = newDurationFrames.coerceAtLeast(1)) }
 
+    /** Trims the clip's in-point while preserving its current out-point. */
+    fun trimClipStart(scene: StudioScene, trackId: String, clipId: String, newStartFrame: Int): StudioScene =
+        updateClip(scene, trackId, clipId) { clip ->
+            val endFrame = clip.startFrame.toLong() + clip.durationFrames.toLong()
+            val safeStart = newStartFrame.toLong().coerceIn(0L, (endFrame - 1L).coerceAtLeast(0L))
+            clip.copy(
+                startFrame = safeStart.toInt(),
+                durationFrames = (endFrame - safeStart).coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            )
+        }
+
     fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(visible = visible) }
 

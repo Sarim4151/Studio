@@ -137,4 +137,25 @@ class TimelineEditorTest {
         }
     }
 
+
+    @Test fun trimmingClipInPointPreservesItsOutPoint() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val trimmed = TimelineEditor.trimClipStart(original, "track-1", clip.id, 25)
+            .tracks.single().clips.single()
+        assertEquals(25, trimmed.startFrame)
+        assertEquals(45, trimmed.durationFrames)
+        assertEquals(70, trimmed.startFrame + trimmed.durationFrames)
+        assertEquals(10, clip.startFrame)
+    }
+
+    @Test fun trimmingClipInPointCannotPassItsOutPoint() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val trimmed = TimelineEditor.trimClipStart(original, "track-1", clip.id, 999)
+            .tracks.single().clips.single()
+        assertEquals(69, trimmed.startFrame)
+        assertEquals(1, trimmed.durationFrames)
+    }
+
 }

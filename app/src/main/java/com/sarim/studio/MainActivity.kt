@@ -1742,6 +1742,24 @@ private fun ProjectEditor(
                                             OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) } }) { Text("−12") }
                                             OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) } }) { Text("+12") }
                                             OutlinedButton(onClick = { editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) } }) { Text("Trim+") }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.trimClipStart(target, track.id, clip.id, clip.startFrame + 12)
+                                                        }
+                                                    },
+                                                    enabled = !track.locked && clip.durationFrames > 1,
+                                                ) { Text("In +12") }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        editClip(scene.id, track.id, clip.id) { target ->
+                                                            TimelineEditor.trimClip(target, track.id, clip.id, clip.durationFrames - 12)
+                                                        }
+                                                    },
+                                                    enabled = !track.locked && clip.durationFrames > 1,
+                                                ) { Text("Out −12") }
+                                            }
                                             OutlinedButton(onClick = { addClipKeyframe(scene, track, clip) }) { Text("◆") }
                                         }
                                         if (track.kind == TimelineTrackKind.AUDIO && clip.sourceUri != null) {
