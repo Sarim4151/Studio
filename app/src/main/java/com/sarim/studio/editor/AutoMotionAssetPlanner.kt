@@ -40,12 +40,14 @@ object AutoMotionAssetPlanner {
         brief: AutoMotionBrief,
         assetStore: AssetStore,
         maxAssets: Int = 6,
+        onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders && it.isConfigured }
+        if (providers.isEmpty()) onAudit("No supported online image provider is configured; the production will retain procedural visuals.")
         val queries = (listOf(brief.topic) + brief.keyPoints.take(2))
             .map(String::trim).filter(String::isNotEmpty).distinct()
-        val candidates = providers.flatMap { provider ->
+        val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
                 async {
                     try {
@@ -58,26 +60,43 @@ object AutoMotionAssetPlanner {
                 }
             }
         }.awaitAll().flatten()
-            .filter { asset ->
-                asset.mimeType.startsWith("image/", ignoreCase = true) &&
-                    asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                    isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-            }
             .distinctBy { it.downloadUrl }
+        rawCandidates.filterNot { asset ->
+            asset.mimeType.startsWith("image/", ignoreCase = true) &&
+                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }.forEach { asset ->
+            val reason = when {
+                !asset.mimeType.startsWith("image/", ignoreCase = true) -> "provider result is not an image"
+                !asset.downloadUrl.startsWith("https://", ignoreCase = true) -> "download URL is not HTTPS"
+                else -> "licence is unknown or does not permit reuse/adaptation"
+            }
+            onAudit("Skipped online image '${asset.title}': $reason.")
+        }
+        val candidates = rawCandidates.filter { asset ->
+            asset.mimeType.startsWith("image/", ignoreCase = true) &&
+                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }.distinctBy { it.downloadUrl }
             .map { asset -> asset to relevance(asset.title, brief) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
             .take(maxAssets)
 
-        candidates.mapNotNull { (asset, _) ->
+        val imported = candidates.mapNotNull { (asset, _) ->
             try {
                 assetStore.importRemoteAsset(asset)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
+            } catch (error: Exception) {
+                onAudit("Skipped online image '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
                 null
             }
         }
+        if (imported.isEmpty() && providers.isNotEmpty()) {
+            onAudit("No usable online image assets were imported; procedural visuals remain the fallback.")
+        }
+        imported
     }
 
 
@@ -86,14 +105,16 @@ object AutoMotionAssetPlanner {
         brief: AutoMotionBrief,
         assetStore: AssetStore,
         maxAssets: Int = 6,
+        onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter {
             it.providerName in setOf("Pexels", "Pixabay") && it.isConfigured
         }
+        if (providers.isEmpty()) onAudit("No Pexels or Pixabay video provider is configured; procedural motion backgrounds remain the fallback.")
         val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
             .map(String::trim).filter(String::isNotEmpty).distinct()
-        val candidates = providers.flatMap { provider ->
+        val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
                 async {
                     try {
@@ -106,27 +127,41 @@ object AutoMotionAssetPlanner {
                 }
             }
         }.awaitAll().flatten()
-            .filter { asset ->
-                asset.assetType.equals("Video", ignoreCase = true) &&
-                    asset.mimeType.equals("video/mp4", ignoreCase = true) &&
-                    asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                    asset.provider in setOf("Pexels", "Pixabay") &&
-                    isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-            }
             .distinctBy { it.downloadUrl }
+        rawCandidates.filterNot { asset ->
+            asset.assetType.equals("Video", ignoreCase = true) &&
+                asset.mimeType.equals("video/mp4", ignoreCase = true) &&
+                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                asset.provider in setOf("Pexels", "Pixabay") &&
+                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }.forEach { asset ->
+            onAudit("Skipped online footage '${asset.title}': unsupported media format, provider or licence.")
+        }
+        val candidates = rawCandidates.filter { asset ->
+            asset.assetType.equals("Video", ignoreCase = true) &&
+                asset.mimeType.equals("video/mp4", ignoreCase = true) &&
+                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                asset.provider in setOf("Pexels", "Pixabay") &&
+                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }.distinctBy { it.downloadUrl }
             .map { asset -> asset to relevance(asset.title, brief) }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
             .take(maxAssets)
-        candidates.mapNotNull { (asset, _) ->
+        val imported = candidates.mapNotNull { (asset, _) ->
             try {
                 assetStore.importRemoteVideoAsset(asset)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                onAudit("Skipped online footage '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
                 null
             }
         }
+        if (imported.isEmpty() && providers.isNotEmpty()) {
+            onAudit("No usable online footage was imported; procedural motion backgrounds remain the fallback.")
+        }
+        imported
     }
 
     /**
