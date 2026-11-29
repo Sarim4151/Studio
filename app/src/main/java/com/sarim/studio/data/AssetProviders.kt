@@ -45,9 +45,9 @@ interface AssetProvider {
 
     suspend fun search(
         query: String,
-        limit: Int = 20,
+        limit: Int,
         filter: AssetMediaFilter,
-        page: Int = 1,
+        page: Int,
     ): List<RemoteAssetResult> = search(query, limit, filter)
 }
 
@@ -100,14 +100,23 @@ class WikimediaCommonsProvider(
         query: String,
         limit: Int,
         filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank()) { "Search query cannot be blank" }
         if (filter == AssetMediaFilter.VIDEO) return emptyList()
-        cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 50)) }
-        val url = buildSearchUrl(query, limit)
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 50)) }
+        val url = buildSearchUrl(query, limit, safePage)
         val root = jsonFetcher(url)
         val results = parseResponse(root)
-        cache?.put(providerName, query, results, filter = AssetMediaFilter.IMAGE)
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.IMAGE)
         return results
     }
 
@@ -275,13 +284,22 @@ class OpenverseImagesProvider(
         query: String,
         limit: Int,
         filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
         if (filter == AssetMediaFilter.VIDEO) return emptyList()
-        cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
-        val root = jsonFetcher(buildSearchUrl(query, limit))
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
+        val root = jsonFetcher(buildSearchUrl(query, limit, safePage))
         val results = parseResponse(root)
-        cache?.put(providerName, query, results, filter = AssetMediaFilter.IMAGE)
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.IMAGE)
         return results
     }
 
@@ -355,11 +373,20 @@ class ArtInstituteProvider(
         query: String,
         limit: Int,
         filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
         if (filter == AssetMediaFilter.VIDEO) return emptyList()
-        cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
-        val url = buildSearchUrl(query, limit)
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
+        val url = buildSearchUrl(query, limit, safePage)
         val headers = mapOf("AIC-User-Agent" to AIC_USER_AGENT)
         val root = try {
             jsonFetcher(url, headers)
@@ -376,7 +403,7 @@ class ArtInstituteProvider(
             throw http
         }
         val results = parseResponse(root)
-        cache?.put(providerName, query, results, filter = AssetMediaFilter.IMAGE)
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.IMAGE)
         return results
     }
 
@@ -759,18 +786,27 @@ class PixabayProvider(
         query: String,
         limit: Int,
         filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
         val key = apiKey()?.trim()?.takeIf { it.isNotEmpty() } ?: error("Pixabay API key is not configured")
-        cache?.get(providerName, query, filter)?.let { return it }
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, filter)?.let { return it }
         val count = limit.coerceIn(3, 20)
         val photos = if (filter == AssetMediaFilter.ALL || filter == AssetMediaFilter.IMAGE) {
-            val photoRoot = jsonFetcher(buildImageSearchUrl(key, query, count))
+            val photoRoot = jsonFetcher(buildImageSearchUrl(key, query, count, safePage))
             parsePhotosResponse(photoRoot, query)
         } else emptyList()
         val videos = if (filter == AssetMediaFilter.ALL || filter == AssetMediaFilter.VIDEO) {
             try {
-                val videoRoot = jsonFetcher(buildVideoSearchUrl(key, query, count))
+                val videoRoot = jsonFetcher(buildVideoSearchUrl(key, query, count, safePage))
                 parseVideosResponse(videoRoot, query)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -782,7 +818,7 @@ class PixabayProvider(
             }
         } else emptyList()
         val combined = photos + videos
-        cache?.put(providerName, query, combined, ttlMs = AssetSearchCache.PIXABAY_TTL_MS, filter = filter)
+        cache?.put(providerName, cacheKey, combined, ttlMs = AssetSearchCache.PIXABAY_TTL_MS, filter = filter)
         return combined
     }
 

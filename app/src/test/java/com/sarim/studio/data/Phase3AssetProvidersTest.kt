@@ -332,9 +332,9 @@ class Phase3AssetProvidersTest {
         assertFalse(redacted.contains("FS_TOK_999"))
         assertFalse(redacted.contains("GM_KEY_777"))
         assertTrue(redacted.contains("q=ocean"))
-        assertTrue(redacted.contains("key=<redacted>"))
-        assertTrue(redacted.contains("token=<redacted>"))
-        assertTrue(redacted.contains("api_key=<redacted>"))
+        assertTrue(redacted.contains("key=[REDACTED]"))
+        assertTrue(redacted.contains("token=[REDACTED]"))
+        assertTrue(redacted.contains("api_key=[REDACTED]"))
     }
 
     @Test
