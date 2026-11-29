@@ -2033,13 +2033,16 @@ private fun ProjectEditor(
                                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f),
                                             )
                                             clip.keyframes.forEach { keyframe ->
-                                                val keyframeX = ((clip.startFrame.toLong() + keyframe.frame.toLong()).toFloat() / total)
-                                                    .coerceIn(0f, 1f) * size.width
-                                                drawCircle(
-                                                    color = if (keyframe.property == AnimatedProperty.OPACITY) Color(0xFFFFD166) else Color(0xFFE0B7FF),
-                                                    radius = 3.5.dp.toPx(),
-                                                    center = androidx.compose.ui.geometry.Offset(keyframeX, size.height * 0.5f),
-                                                )
+                                                val segmentLocalFrame = keyframe.frame.toLong() - clip.keyframeFrameOffset.toLong()
+                                                if (segmentLocalFrame in 0 until clip.durationFrames.toLong()) {
+                                                    val projectFrame = clip.startFrame.toLong() + segmentLocalFrame
+                                                    val keyframeX = (projectFrame.toFloat() / total).coerceIn(0f, 1f) * size.width
+                                                    drawCircle(
+                                                        color = if (keyframe.property == AnimatedProperty.OPACITY) Color(0xFFFFD166) else Color(0xFFE0B7FF),
+                                                        radius = 3.5.dp.toPx(),
+                                                        center = androidx.compose.ui.geometry.Offset(keyframeX, size.height * 0.5f),
+                                                    )
+                                                }
                                             }
                                             val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
                                             drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
