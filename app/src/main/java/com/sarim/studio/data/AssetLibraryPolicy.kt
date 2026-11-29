@@ -7,4 +7,7 @@ internal object AssetLibraryPolicy {
 
     fun shouldDeleteOriginal(relativePath: String, remainingIndexedPaths: Set<String>): Boolean =
         relativePath.isNotBlank() && relativePath !in remainingIndexedPaths
+
+    fun isSafeOriginalPath(canonicalOriginalsPath: String, canonicalCandidatePath: String): Boolean =
+        canonicalCandidatePath.startsWith(canonicalOriginalsPath.trimEnd('/') + "/")
 }
