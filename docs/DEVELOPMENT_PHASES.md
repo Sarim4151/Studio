@@ -9,7 +9,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Verify compilation and tests when builds become available.
 
 ## Phase 1 — Production pipeline foundation (next / begun)
-- [ ] Define consistent project/scene/shot time boundaries and clip validation.
+- [x] Define consistent project/scene/shot time boundaries and clip validation: export preflight now rejects duplicate scene/layer/track/clip IDs, orphan clip references, invalid source metadata, conflicting/non-finite/out-of-range clip-local keyframes; timeline keyframe edits clamp to the clip-local frame range (regression tests added, execution pending).
 - [x] Bind generated storyboard scene IDs to their corresponding editable timeline scene IDs; regression assertion added (verification pending).
 - [ ] Continue improving scene-aware visual composition and metadata.
 - [x] Gate automatic image placement on recognized reuse/adaptation licences and safe app-relative paths; retain asset IDs for traceability (regression tests added, verification pending).
