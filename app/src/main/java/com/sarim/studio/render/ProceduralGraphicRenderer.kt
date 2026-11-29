@@ -55,6 +55,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         meshEditSelectedVertex: Int? = null,
         meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
         images: List<SceneImage> = emptyList(),
+        underlayAfterBackground: (() -> Unit)? = null,
     ) {
         if (width <= 0 || height <= 0) return
         val activeEffects = effects.filter { it.enabled && frame >= it.startFrame && frame < it.endFrame }
@@ -76,6 +77,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
         elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds) }
+        underlayAfterBackground?.invoke()
         images.forEach { drawSceneImage(canvas, it, frame) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
         elements.drop(1).forEach { drawElement(canvas, it, timeSeconds) }
