@@ -335,7 +335,7 @@ private fun ProjectEditor(
     var pendingSingleExportProject by remember { mutableStateOf<StudioProject?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
-    val renderPolicy = remember(context) { DeviceCapabilityProfiler.currentRenderPolicy(context) }
+    var renderPolicy by remember(context) { mutableStateOf(DeviceCapabilityProfiler.currentRenderPolicy(context)) }
     val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
@@ -437,6 +437,14 @@ private fun ProjectEditor(
                         Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
                     }
             }
+        }
+    }
+
+    LaunchedEffect(isPlaying) {
+        renderPolicy = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.currentRenderPolicy(context) }
+        while (isPlaying) {
+            delay(5_000)
+            renderPolicy = withContext(Dispatchers.IO) { DeviceCapabilityProfiler.currentRenderPolicy(context) }
         }
     }
 
