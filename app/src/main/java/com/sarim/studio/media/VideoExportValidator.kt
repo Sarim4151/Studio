@@ -28,6 +28,21 @@ object VideoExportValidator {
             errors += "Export duration must be between one frame and two hours."
         }
         project.scenes.forEachIndexed { index, scene ->
+            val layerIds = scene.layers.map { it.id }.toSet()
+            scene.images.forEach { image ->
+                val path = image.textureRelativePath
+                val safePath = path.isNotBlank() && path.length <= 512 &&
+                    !path.startsWith('/') && !path.contains('\\\\') && !path.any { it.code == 0 } &&
+                    !path.split('/').any { it.isBlank() || it == "." || it == ".." } &&
+                    !Regex("^[A-Za-z]:").containsMatchIn(path)
+                if (!safePath) errors += "Scene ${index + 1} contains an unsafe or invalid image asset path."
+                if (image.layerId !in layerIds || scene.layers.none { it.id == image.layerId && it.kind == LayerKind.IMAGE }) {
+                    errors += "Scene ${index + 1} contains an image without a matching image layer."
+                }
+                if (image.startFrame < 0 || image.endFrameExclusive > scene.durationFrames ||
+                    image.endFrameExclusive <= image.startFrame
+                ) errors += "Scene ${index + 1} contains an image outside its scene frame range."
+            }
             scene.tracks.forEach { track ->
                 track.clips.forEach { clip ->
                     if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0 ||
