@@ -17,6 +17,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Verify complete provenance display/persistence through project reopen and final export; report skipped assets and fallback reasons.
 - [x] Add manifest structure checks before reusing render checkpoints (build/test verification pending).
 - [x] Expand render-segment planner regression coverage for duplicate/out-of-range boundaries and short final segments (verification pending).
+- [x] Remove temporary segment outputs and checkpoint manifests only after the stitched final MP4 passes validation; preserve intermediates on failure (device verification pending).
 - [ ] Verify interrupted-render recovery and output cleanup end to end.
 
 ## Phase 2 — Automatic director and research workflow
@@ -50,6 +51,13 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] End-to-end production workflow, UI polish and failure states.
 - [ ] Device profiling and compatibility.
 - [ ] Build/test verification and release readiness.
+
+## Known base limitations (do not present as complete)
+- The automatic script is a deterministic narration draft, not yet a genuine model-directed research script.
+- Research links are relevance hints based on text overlap; claims are never automatically fact-checked or marked reviewed.
+- Sourced video clips can be previewed/edited but are not composited by the current MP4 encoder. Automatic MP4 generation therefore uses export-compatible image assets; the manual timeline retains video placement.
+- Short-form single-file export does not mux narration/audio. Narrated automatic exports are routed through segmented AAC mixing and stitching.
+- Device builds and regression tests remain unverified until the billing restriction is lifted.
 
 ## Execution rules
 - Do not claim a phase complete unless its connected implementation is inspected and verified.
