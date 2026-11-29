@@ -1,7 +1,5 @@
 package com.sarim.studio.ai
 
-import android.app.ActivityManager
-import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -23,8 +21,8 @@ import java.io.File
  * CPU is the conservative default for broad Android compatibility and thermal safety.
  */
 class LocalLiteRtDirectorProvider(
-    private val context: Context,
     private val modelFile: File,
+    private val availableMemoryBytes: () -> Long = { Runtime.getRuntime().maxMemory() },
     private val cacheDirectory: File,
 ) : DirectorModelProvider {
     override val providerName: String = "On-device LiteRT-LM"
@@ -40,10 +38,7 @@ class LocalLiteRtDirectorProvider(
         require(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
             "Unable to create the local model cache directory"
         }
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memoryInfo = ActivityManager.MemoryInfo()
-        activityManager.getMemoryInfo(memoryInfo)
-        require(memoryInfo.availMem >= 3L * 1024L * 1024L * 1024L) {
+        require(availableMemoryBytes() >= 3L * 1024L * 1024L * 1024L) {
             "Local Director needs about 3 GB of currently available RAM. Close other apps or use an online/localhost provider."
         }
 
