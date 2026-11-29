@@ -312,8 +312,7 @@ class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
         val key = apiKey()?.takeIf { it.isNotBlank() } ?: error("Pexels API key is not configured")
         val headers = mapOf("Authorization" to key)
         val count = limit.coerceIn(1, 12)
-        val photos = getJsonObject("https://api.pexels.com/v1/search?query=${encode(query)}&per_page=$count", headers = headers)
-            ["photos"]?.jsonArray.orEmpty().mapNotNull { raw ->
+        val photos = getJsonObject("https://api.pexels.com/v1/search?query=${encode(query)}&per_page=$count", headers = headers)["photos"]?.jsonArray.orEmpty().mapNotNull { raw ->
                 runCatching {
                     val item = raw.jsonObject
                     val src = item["src"]?.jsonObject ?: return@runCatching null
@@ -331,8 +330,7 @@ class PexelsProvider(private val apiKey: () -> String?) : AssetProvider {
                 }.getOrNull()
             }
         val videos = try {
-            getJsonObject("https://api.pexels.com/videos/search?query=${encode(query)}&per_page=$count&size=medium", headers = headers)
-            ["videos"]?.jsonArray.orEmpty().mapNotNull { raw ->
+            getJsonObject("https://api.pexels.com/videos/search?query=${encode(query)}&per_page=$count&size=medium", headers = headers)["videos"]?.jsonArray.orEmpty().mapNotNull { raw ->
                 runCatching {
                     val item = raw.jsonObject
                     val files = item["video_files"]?.jsonArray ?: return@runCatching null
