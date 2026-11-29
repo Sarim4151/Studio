@@ -28,6 +28,47 @@ class DirectorRuntimeTest {
     }
 
     @Test
+    fun orchestratorResetsModelSuppliedApprovalAndBindsOriginalBrief() = runBlocking {
+        val provider = object : DirectorModelProvider {
+            override val providerName = "test"
+            override suspend fun createPlan(brief: ProductionBrief) = DirectorPlan(
+                brief = brief.copy(topic = "Model changed topic"),
+                actions = listOf(DirectorAction(
+                    id = "unsafe-approval",
+                    type = DirectorActionType.CREATE_SCENE,
+                    parametersJson = "{}",
+                    rationale = "Model requested a scene",
+                    status = DirectorActionStatus.APPROVED,
+                    requiresApproval = false,
+                )),
+            )
+        }
+        val requested = ProductionBrief(topic = "Original user topic")
+        val draft = DirectorPlanOrchestrator.createDraft(provider, requested)
+        assertEquals(requested, draft.brief)
+        assertEquals(DirectorActionStatus.PROPOSED, draft.actions.single().status)
+        assertTrue(draft.actions.single().requiresApproval)
+    }
+
+    @Test
+    fun orchestratorRejectsOversizedModelActionPayload() = runBlocking {
+        val provider = object : DirectorModelProvider {
+            override val providerName = "test"
+            override suspend fun createPlan(brief: ProductionBrief) = DirectorPlan(
+                brief = brief,
+                actions = listOf(DirectorAction(
+                    type = DirectorActionType.CREATE_SCENE,
+                    parametersJson = "x".repeat(16_385),
+                    rationale = "Oversized",
+                )),
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { DirectorPlanOrchestrator.createDraft(provider, ProductionBrief("Test")) }
+        }
+    }
+
+    @Test
     fun registryRejectsUnapprovedActionsBeforeCallingTool() = runBlocking {
         val tool = TestTool()
         val registry = DirectorToolRegistry(listOf(tool))
