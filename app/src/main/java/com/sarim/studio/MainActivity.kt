@@ -2035,7 +2035,7 @@ private fun ProjectEditor(
                                 Toast.LENGTH_LONG,
                             ).show()
                             if (autoExport) {
-                                val preflight = VideoExportValidator.inspect(generated, allowAudioTracks = true)
+                                val preflight = VideoExportValidator.inspect(generated)
                                 if (preflight.canExport) {
                                     val safeName = generated.title.replace(Regex("[^A-Za-z0-9 _-]"), "")
                                         .trim().ifBlank { "Studio" }
