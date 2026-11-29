@@ -100,6 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
@@ -330,6 +331,7 @@ private fun ProjectEditor(
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
     var selectedTimelineClipId by remember(project.id) { mutableStateOf<String?>(null) }
+    var timelineZoom by remember(project.id) { mutableStateOf(1f) }
     var showAddMenu by remember(project.id) { mutableStateOf(false) }
     var showNarrationDraft by remember(project.id) { mutableStateOf(false) }
     var isGeneratingNarration by remember(project.id) { mutableStateOf(false) }
@@ -894,6 +896,7 @@ private fun ProjectEditor(
         val editorWide = maxWidth >= 600.dp
         val editorShort = maxHeight < 720.dp
         val editorPadding = if (editorCompact) 8.dp else 12.dp
+        val timelineCanvasWidth = ((maxWidth - 92.dp).coerceAtLeast(180.dp) * timelineZoom).coerceAtMost(1800.dp)
         val previewMaxHeight = when {
             editorWide -> 420.dp
             editorShort -> 190.dp
@@ -1768,9 +1771,16 @@ private fun ProjectEditor(
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
         }
-        Text("TIMELINE · tap a clip to select · drag its lane to reposition", color = Color(0xFFB8A6FF),
+        Text("TIMELINE · drag clips · tap the ruler to seek · zoom to navigate", color = Color(0xFFB8A6FF),
             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-        Text("Locked tracks stay fixed. Select a clip to reveal its editing controls.", color = Color.Gray,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("ZOOM", color = Color(0xFF9292A4), style = MaterialTheme.typography.labelSmall)
+            Slider(value = timelineZoom, onValueChange = { timelineZoom = it }, valueRange = 0.5f..3f,
+                modifier = Modifier.weight(1f))
+            Text("\${(timelineZoom * 100).toInt()}%", color = Color(0xFFD6CEFF),
+                style = MaterialTheme.typography.labelSmall)
+        }
+        Text("Locked tracks stay fixed. Zoom and horizontal scrolling keep the timeline navigable on narrow screens.", color = Color.Gray,
             style = MaterialTheme.typography.labelSmall)
         selectedTimelineClip?.let { (scene, track, clip) ->
             Card(modifier = Modifier.fillMaxWidth(),
@@ -1819,12 +1829,30 @@ private fun ProjectEditor(
         ) {
             Text("TIME", color = Color(0xFF8D8DA0), style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.width(54.dp))
-            Canvas(Modifier.weight(1f).height(22.dp)) {
-                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
-                val divisions = 8
-                for (index in 0..divisions) {
-                    val x = size.width * index / divisions
-                    drawLine(Color(0xFF77778A), Offset(x, 3f), Offset(x, if (index % 2 == 0) size.height else size.height * 0.62f), 1.dp.toPx())
+            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                Canvas(
+                    Modifier.width(timelineCanvasWidth).height(22.dp)
+                        .pointerInput(firstScene?.id, firstScene?.durationFrames, timelineCanvasWidth) {
+                            detectTapGestures { point ->
+                                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
+                                currentFrame = (point.x / size.width * total).coerceIn(0f, (total - 1).toFloat())
+                            }
+                        }
+                        .pointerInput(firstScene?.id, firstScene?.durationFrames, timelineCanvasWidth) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
+                                currentFrame = (change.position.x / size.width * total).coerceIn(0f, (total - 1).toFloat())
+                            }
+                        },
+                ) {
+                    val divisions = 8
+                    for (index in 0..divisions) {
+                        val x = size.width * index / divisions
+                        drawLine(Color(0xFF77778A), Offset(x, 3f), Offset(x, if (index % 2 == 0) size.height else size.height * 0.62f), 1.dp.toPx())
+                    }
+                    val playheadX = (safeFrame / (firstScene?.durationFrames?.coerceAtLeast(1) ?: 1)).coerceIn(0f, 1f) * size.width
+                    drawLine(Color(0xFFB8A6FF), Offset(playheadX, 0f), Offset(playheadX, size.height), 2.dp.toPx())
                 }
             }
         }
@@ -1889,9 +1917,17 @@ private fun ProjectEditor(
                                 }
                                 track.clips.forEach { clip ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                                         Canvas(
-                                            Modifier.fillMaxWidth().height(28.dp)
+                                            Modifier.width(timelineCanvasWidth).height(28.dp)
                                                 .background(Color(0xFF101018), RoundedCornerShape(7.dp))
+                                                .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames) {
+                                                    detectTapGestures { point ->
+                                                        selectedTimelineClipId = clip.id
+                                                        currentFrame = (point.x / size.width * scene.durationFrames.coerceAtLeast(1))
+                                                            .coerceIn(0f, (scene.durationFrames - 1).coerceAtLeast(0).toFloat())
+                                                    }
+                                                }
                                                 .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames, track.locked) {
                                                     var dragPixels = 0f
                                                     detectDragGestures(
@@ -1932,6 +1968,7 @@ private fun ProjectEditor(
                                             val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
                                             drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
                                                 androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 2f)
+                                        }
                                         }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
