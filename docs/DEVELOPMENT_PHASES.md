@@ -45,7 +45,14 @@ Phase 2 source work now includes remote and genuine on-device LLM provider paths
 - [x] Persist Director shot descriptions and visual elements as backward-compatible scene search hints; include their distinct terms in scene asset ranking alongside headline/title relevance and frame-fit scoring. Regression tests verify hint persistence, scene isolation and shot-specific asset placement.
 - [ ] Verify real provider downloads, preview/cache behaviour and safe deletion on the CMF Phone 1. This remains a device-only Phase 3 gate.
 
-## Phase 4 — Editable timeline and motion engine (source work begins after Phase 3 CI verification; device verification pending)
+## Phase 4 — Editable timeline and motion engine
+
+### Mobile editing workspace UX (in progress)
+- [x] Keep automatic topic-to-video generation as the primary workflow while adding a complementary touch-first manual editor.
+- [x] Add quick-add entry points for image media, video, audio, text, vector and drawing layers; connect them to existing import and track-creation flows.
+- [x] Add timeline clip selection and contextual actions for visibility, frame nudging, duration extension and keyframe insertion; preserve existing drag-to-move and trim controls.
+- [ ] Continue the KineMaster-inspired workspace redesign: compact multi-track lanes, improved clip gestures, media-browser presentation, keyframe editing, and responsive preview/timeline layout. No proprietary branding or assets.
+- [ ] Verify workspace interactions and preview/export parity on CMF Phone 1. (source work begins after Phase 3 CI verification; device verification pending)
 - [ ] Improve direct-manipulation timeline editing: drag-to-move clips, precise trim/resize gestures and clearer clip selection.
 - [ ] Expand keyframe controls beyond opacity to position, scale and rotation; provide visible keyframe markers and interpolation/easing controls.
 - [ ] Timeline editing, keyframe controls, track/layer operations and playback.
