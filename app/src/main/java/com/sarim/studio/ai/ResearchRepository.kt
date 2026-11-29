@@ -66,9 +66,9 @@ object ResearchRepository {
         retryPolicy: BoundedRetryPolicy = BoundedRetryPolicy(maxAttempts = 2, initialDelayMs = 200L, maxDelayMs = 800L),
         delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
         providers: List<Pair<String, suspend (String) -> List<ResearchSource>>> = listOf(
-            "Wikipedia" to ::wikipedia,
-            "OpenAlex" to ::openAlex,
-            "Europe PMC" to ::europePmc,
+            "Wikipedia" to { query -> wikipedia(query) },
+            "OpenAlex" to { query -> openAlex(query) },
+            "Europe PMC" to { query -> europePmc(query) },
         ),
     ): DiscoveryResult = withContext(Dispatchers.IO) {
         require(topic.isNotBlank() && topic.length <= 240) {
