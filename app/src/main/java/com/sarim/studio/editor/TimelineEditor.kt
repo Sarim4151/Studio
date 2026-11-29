@@ -66,7 +66,8 @@ object TimelineEditor {
     ): StudioScene {
         require(value.isFinite()) { "Keyframe value must be finite" }
         return updateClip(scene, trackId, clipId) { clip ->
-            val replacement = TimelineKeyframe(frame = frame.coerceAtLeast(0), property = property, value = value)
+            val safeFrame = frame.coerceIn(0, (clip.durationFrames - 1).coerceAtLeast(0))
+            val replacement = TimelineKeyframe(frame = safeFrame, property = property, value = value)
             val updated = clip.keyframes.filterNot { it.frame == replacement.frame && it.property == property } + replacement
             clip.copy(keyframes = updated.sortedWith(compareBy(TimelineKeyframe::frame, { it.property.ordinal })))
         }
