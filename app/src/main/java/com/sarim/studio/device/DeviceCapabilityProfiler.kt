@@ -52,6 +52,43 @@ data class AdaptiveRenderPolicy(
     val reason: String,
 )
 
+
+object AdaptiveRenderPolicySelector {
+    fun select(
+        availableRamBytes: Long,
+        lowMemory: Boolean,
+        thermalStatus: Int,
+        benchmark: WorkloadBenchmarkResult?,
+    ): AdaptiveRenderPolicy {
+        val benchmarkConstrained = benchmark?.let {
+            it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
+                (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0)
+        } == true
+        val deviceConstrained = lowMemory || availableRamBytes < 1_536L * 1024L * 1024L || thermalStatus >= 3
+        val highHeadroom = availableRamBytes >= 2_500L * 1024L * 1024L &&
+            benchmark != null && !benchmarkConstrained && !benchmark.thermalStop && thermalStatus < 2
+        val conservative = deviceConstrained || benchmarkConstrained
+        return AdaptiveRenderPolicy(
+            tier = when { conservative -> "Conservative"; highHeadroom -> "Performance"; else -> "Balanced" },
+            previewLongEdgePx = when { conservative -> 960; highHeadroom -> 1600; else -> 1280 },
+            previewFrameRate = if (conservative) 24 else 30,
+            maxConcurrentVideoDecoders = if (deviceConstrained || availableRamBytes < 2L * 1024L * 1024L * 1024L) 1 else if (highHeadroom) 2 else 1,
+            recommendedSegmentMinutes = if (conservative) 3 else 5,
+            reason = buildString {
+                append(if (lowMemory) "Android reports low memory. " else "Memory headroom is acceptable. ")
+                append("Thermal state: ").append(when (thermalStatus) {
+                    0 -> "None"; 1 -> "Light"; 2 -> "Moderate"; 3 -> "Severe"; 4 -> "Critical"; 5 -> "Emergency"; 6 -> "Shutdown"; else -> "Unknown"
+                }).append(". ")
+                append(when {
+                    benchmark == null -> "No Studio workload benchmark yet; using a conservative device-based default."
+                    benchmarkConstrained -> "Recent Studio workload benchmark indicates a constrained render path."
+                    else -> "Recent Studio workload benchmark is within the balanced performance envelope."
+                })
+            },
+        )
+    }
+}
+
 object DeviceCapabilityProfiler {
     fun inspect(context: Context): DeviceCapabilityReport {
         val app = context.applicationContext
@@ -99,26 +136,11 @@ object DeviceCapabilityProfiler {
         val severeThermal = thermalStatus >= if (Build.VERSION.SDK_INT >= 29) PowerManager.THERMAL_STATUS_SEVERE else Int.MAX_VALUE
         val constrained = memory.lowMemory || availableRam < 1_536L * 1024L * 1024L || severeThermal
         val benchmark = loadBenchmark(app)
-        val benchmarkConstrained = benchmark?.let {
-            it.canvasFramesPerSecond < 18.0 || it.yuvFramesPerSecond < 12.0 ||
-                (it.encoderFramesPerSecond != null && it.encoderFramesPerSecond < 18.0)
-        } == true
-        val highHeadroom = availableRam >= 2_500L * 1024L * 1024L &&
-            benchmark != null && !benchmarkConstrained && !benchmark.thermalStop
-        val conservative = constrained || benchmarkConstrained
-        val policy = AdaptiveRenderPolicy(
-            tier = when { conservative -> "Conservative"; highHeadroom -> "Performance"; else -> "Balanced" },
-            previewLongEdgePx = when { conservative -> 960; highHeadroom -> 1600; else -> 1280 },
-            previewFrameRate = if (conservative) 24 else 30,
-            maxConcurrentVideoDecoders = if (constrained || availableRam < 2L * 1024L * 1024L * 1024L) 1 else if (highHeadroom) 2 else 1,
-            recommendedSegmentMinutes = if (conservative) 3 else 5,
-            reason = buildString {
-                append(if (memory.lowMemory) "Android reports low memory. " else "Memory headroom is acceptable. ")
-                append("Thermal state: ").append(thermalLabel).append(". ")
-                if (benchmark == null) append("No Studio workload benchmark yet; using a conservative device-based default.")
-                else if (benchmarkConstrained) append("Recent Studio workload benchmark indicates a constrained render path.")
-                else append("Recent Studio workload benchmark is within the balanced performance envelope.")
-            },
+        val policy = AdaptiveRenderPolicySelector.select(
+            availableRamBytes = availableRam,
+            lowMemory = memory.lowMemory,
+            thermalStatus = thermalStatus,
+            benchmark = benchmark,
         )
 
         return DeviceCapabilityReport(
