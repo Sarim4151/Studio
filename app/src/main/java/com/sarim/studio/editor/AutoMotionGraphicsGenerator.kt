@@ -201,20 +201,13 @@ object AutoMotionGraphicsGenerator {
             val headline = headlineElements.joinToString(" ") { it.text }
             val headlineTerms = motionTokens(headline)
             val sectionTerms = motionTokens(scene.title)
-            val topicTerms = if (scene.title.equals("Opening", true) || scene.title.equals("Hook", true) ||
-                scene.title.equals("Overview", true) || scene.title.equals("Title sequence", true)
-            ) {
-                // The opening headline is the topic itself; later repeated footers are deliberately
-                // excluded so unrelated scenes do not inherit the topic's image.
-                emptySet()
-            } else emptySet()
             val ranked = images.asSequence()
                 .filter { it.id !in alreadyPlaced }
                 .map { asset ->
                     val assetTerms = motionTokens(asset.title)
                     val headlineScore = headlineTerms.count { it in assetTerms }
                     val sectionScore = sectionTerms.count { it in assetTerms }
-                    asset to (headlineScore * 4 + sectionScore + topicTerms.count { it in assetTerms })
+                    asset to (headlineScore * 4 + sectionScore)
                 }
                 .filter { it.second > 0 }
                 .sortedByDescending { it.second }
