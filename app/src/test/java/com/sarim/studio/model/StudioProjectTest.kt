@@ -41,6 +41,12 @@ class StudioProjectTest {
     }
 
     @Test
+    fun newProjectDefaultSceneMatchesMasterDuration() {
+        val project = StudioProject(title = "New project")
+        assertEquals(project.durationFrames, project.scenes.sumOf { it.durationFrames })
+    }
+
+    @Test
     fun olderSceneDocumentsCanOmitGraphicsAndParticles() {
         val scene = Json.decodeFromString<StudioScene>("""{"title":"Legacy scene"}""")
         assertTrue(scene.graphics.isEmpty())
