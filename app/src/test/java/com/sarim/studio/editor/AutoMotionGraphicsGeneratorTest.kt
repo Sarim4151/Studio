@@ -308,12 +308,12 @@ class AutoMotionGraphicsGeneratorTest {
         val result = ResearchAssistedProductionPipeline.prepare(
             StudioProject(title = "Draft"),
             AutoMotionBrief("Orbital mechanics", durationSeconds = 30),
-        ) { _, _ ->
+        , research = { _, _ ->
             com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
                 sources = emptyList(),
                 warnings = listOf("Wikipedia unavailable · offline"),
             )
-        }
+        })
         val script = requireNotNull(result.project.directorPlan?.script)
         assertEquals(0, result.discoveredSources)
         assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
