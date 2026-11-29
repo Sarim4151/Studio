@@ -77,12 +77,6 @@ object AutoMotionScriptComposer {
                     },
                     origin = ResearchClaimOrigin.USER_KEY_POINT,
                 )
-            } + beats.map { beat ->
-                ResearchClaim(
-                    text = beat.narrationText,
-                    narrationBeatId = beat.id,
-                    origin = ResearchClaimOrigin.NARRATION_BEAT,
-                )
             },
         )
     }
