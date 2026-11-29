@@ -2004,6 +2004,14 @@ private fun ProjectEditor(
                                             applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
                                         },
                                     ) { Text("＋ Cite: ${source.title}", style = MaterialTheme.typography.labelSmall) }
+                                    val preview = source.excerpt.ifBlank { source.snippet }
+                                    if (preview.isNotBlank()) {
+                                        Text(
+                                            "Preview only · ${source.provider}${source.publishedYear?.let { " · $it" } ?: ""} · open the original before reviewing\n${preview.take(420)}",
+                                            color = Color.LightGray,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                                 OutlinedTextField(
                                     value = reviewerNote,
