@@ -284,6 +284,11 @@ class AutoMotionGraphicsGeneratorTest {
                     sourceUrl = "http://example.com/paper",
                     provider = "Unknown",
                 ),
+                com.sarim.studio.ai.ResearchSource(
+                    title = "Credential-bearing source",
+                    sourceUrl = "https://en.wikipedia.org/?curid=123&token=secret",
+                    provider = "Wikipedia",
+                ),
             )
         }
         val script = requireNotNull(result.project.directorPlan?.script)
