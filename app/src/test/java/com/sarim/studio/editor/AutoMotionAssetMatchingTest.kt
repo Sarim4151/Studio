@@ -127,7 +127,8 @@ class AutoMotionAssetMatchingTest {
 
         assertTrue(generated.scenes.first().visualSearchHints.contains("A telescope reveals a distant emission nebula"))
         assertTrue(generated.scenes.first().visualSearchHints.contains("Nebula clouds"))
-        assertTrue(generated.scenes.last().visualSearchHints.isEmpty())
+        assertTrue(generated.scenes.last().visualSearchHints.contains("Closing"))
+        assertTrue(generated.scenes.last().visualSearchHints.none { it.contains("nebula", ignoreCase = true) })
     }
 
     @Test fun shotSpecificCompositionCueCanDriveAssetPlacement() {
