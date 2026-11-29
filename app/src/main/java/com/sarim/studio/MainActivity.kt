@@ -2788,11 +2788,38 @@ private fun DirectorBriefDialog(
         if (uri != null) scope.launch {
             try {
                 val destination = withContext(Dispatchers.IO) {
+                    val displayName = context.contentResolver.query(
+                        uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }.orEmpty()
+                    require(displayName.endsWith(".litertlm", ignoreCase = true)) {
+                        "Select a LiteRT-LM .litertlm model file"
+                    }
                     val target = java.io.File(context.filesDir, "director-model.litertlm")
+                    val temporary = java.io.File(context.filesDir, "director-model.litertlm.part")
                     val input = context.contentResolver.openInputStream(uri)
                         ?: error("Unable to read the selected model file")
-                    input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
-                    require(target.length() >= 16L * 1024L * 1024L) { "Selected file is too small to be a language model" }
+                    input.use { source ->
+                        temporary.outputStream().use { sink ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 2L * 1024L * 1024L * 1024L) {
+                                    "Local model exceeds the 2 GB import safety limit"
+                                }
+                                sink.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    require(temporary.length() >= 16L * 1024L * 1024L) {
+                        "Selected file is too small to be a language model"
+                    }
+                    if (target.exists() && !target.delete()) error("Unable to replace the previous local model")
+                    if (!temporary.renameTo(target)) error("Unable to finish importing the local model")
                     target
                 }
                 localModelPath = destination.absolutePath
