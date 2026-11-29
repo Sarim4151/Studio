@@ -22,6 +22,10 @@ object DirectorPlanOrchestrator {
     ): DirectorPlan {
         val raw = provider.createPlan(brief)
         require(raw.actions.size <= 100) { "Director proposed too many actions" }
+        require(raw.actions.all { it.parametersJson.length <= 16_384 && it.rationale.length <= 500 }) {
+            "Director action payload or rationale exceeds the allowed size"
+        }
+        require(raw.storyboard.sumOf { it.shots.size } <= 600) { "Director storyboard contains too many shots" }
         require(raw.script?.narration.orEmpty().size <= 200) { "Director script contains too many narration beats" }
         require(raw.storyboard.size <= 120) { "Director storyboard contains too many scenes" }
         require(raw.script?.narration.orEmpty().sumOf { it.narrationText.length } <= 200_000) {
@@ -31,8 +35,8 @@ object DirectorPlanOrchestrator {
             brief = brief,
             actions = raw.actions.map { action ->
                 action.copy(
-                    parametersJson = action.parametersJson.take(16_384),
-                    rationale = action.rationale.take(500),
+                    parametersJson = action.parametersJson,
+                    rationale = action.rationale,
                     status = DirectorActionStatus.PROPOSED,
                     requiresApproval = true,
                     errorMessage = null,
