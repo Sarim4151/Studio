@@ -1977,7 +1977,7 @@ private fun ProjectEditor(
                             if (selectedAssets.isNotEmpty()) {
                                 generated = AutoMotionGraphicsGenerator.attachAssets(generated, selectedAssets)
                             }
-                            if (includeOnlineAssets && !autoExport) {
+                            if (includeOnlineAssets) {
                                 autoGenerationStatus = "Searching free Pexels and Pixabay footage…"
                                 val downloadedVideos = AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore)
                                 val videoSources = downloadedVideos.mapNotNull { asset ->
@@ -2003,8 +2003,6 @@ private fun ProjectEditor(
                                     scene.tracks.filter { it.kind == TimelineTrackKind.VIDEO }
                                         .sumOf { track -> track.clips.count { it.sourceUri != null } }
                                 }
-                            } else if (includeOnlineAssets) {
-                                autoGenerationStatus = "Using export-compatible images; sourced video clips are not yet composited by the MP4 encoder…"
                             }
                             assetCount = assetStore.list().size
                             autoGenerationStatus = "Placed ${selectedAssets.size} images and ${placedVideoCount} footage clips"
