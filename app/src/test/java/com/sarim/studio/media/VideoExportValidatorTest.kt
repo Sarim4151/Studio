@@ -52,6 +52,37 @@ class VideoExportValidatorTest {
         assertTrue(VideoExportValidator.inspect(StudioProject(title = "Image", scenes = listOf(scene))).canExport)
     }
 
+    @Test fun rejectsSceneImagesWithUnsafePathsOrMissingLayers() {
+        val unsafeLayer = StudioLayer(id = "image-layer", name = "Image", kind = LayerKind.IMAGE)
+        val traversal = SceneImage(
+            assetId = "asset", layerId = unsafeLayer.id, textureRelativePath = "originals/../../private.jpg",
+            x = 0f, y = 0f, width = 1f, height = 1f, endFrameExclusive = 24,
+        )
+        val missingLayer = traversal.copy(textureRelativePath = "originals/image.jpg", layerId = "missing")
+        val unsafeProject = StudioProject(
+            title = "Unsafe", scenes = listOf(StudioScene(title = "Scene", layers = listOf(unsafeLayer), images = listOf(traversal))),
+        )
+        val missingProject = StudioProject(
+            title = "Missing layer", scenes = listOf(StudioScene(title = "Scene", images = listOf(missingLayer))),
+        )
+        assertFalse(VideoExportValidator.inspect(unsafeProject).canExport)
+        assertTrue(VideoExportValidator.inspect(unsafeProject).errors.any { it.contains("unsafe") })
+        assertFalse(VideoExportValidator.inspect(missingProject).canExport)
+        assertTrue(VideoExportValidator.inspect(missingProject).errors.any { it.contains("matching image layer") })
+    }
+
+    @Test fun rejectsSceneImagesThatExtendBeyondSceneDuration() {
+        val layer = StudioLayer(id = "image-layer", name = "Image", kind = LayerKind.IMAGE)
+        val image = SceneImage(
+            assetId = "asset", layerId = layer.id, textureRelativePath = "originals/image.jpg",
+            x = 0f, y = 0f, width = 1f, height = 1f, startFrame = 10, endFrameExclusive = 30,
+        )
+        val project = StudioProject(title = "Out of range", scenes = listOf(
+            StudioScene(title = "Scene", durationFrames = 24, layers = listOf(layer), images = listOf(image)),
+        ))
+        assertFalse(VideoExportValidator.inspect(project).canExport)
+    }
+
     @Test fun segmentedPreflightAllowsSourcedAudioButStillRejectsOtherClipTypes() {
         val audio = StudioScene(title = "Audio", tracks = listOf(TimelineTrack(name = "Narration",
             kind = TimelineTrackKind.AUDIO, clips = listOf(TimelineClip(layerId = "audio", durationFrames = 24,
