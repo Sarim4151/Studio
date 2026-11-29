@@ -21,7 +21,7 @@ object ProductionClaimComposer {
             }
         val modelClaims = modelExtractedClaims
             .filter { it.text.isNotBlank() && it.text.length <= 1000 }
-            .map { candidate ->
+            .mapNotNull { candidate ->
                 val candidateTerms = tokens(candidate.text)
                 if (candidateTerms.isEmpty()) return@mapNotNull null
                 val rankedBeats = narration.map { beat ->
