@@ -81,7 +81,7 @@ object AutoMotionVideoAttachment {
             .map { token ->
                 when {
                     token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
-                    token.length > 5 && token.endsWith("ae") -> token.dropLast(2)
+                    token.length > 5 && token.endsWith("ae") -> token.dropLast(1)
                     token.length > 4 && token.endsWith("s") -> token.dropLast(1)
                     else -> token
                 }
