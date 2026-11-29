@@ -1959,6 +1959,12 @@ private fun ProjectEditor(
                             )
                         }
                         items(script?.claims.orEmpty(), key = { it.id }) { claim ->
+                            val evidenceComparisons = script?.researchSources.orEmpty()
+                                .map { source ->
+                                    source to com.sarim.studio.ai.ResearchRepository.compareClaimToSource(claim.text, source)
+                                }
+                                .sortedByDescending { it.second.coveragePercent }
+                                .take(3)
                             var citationLocator by remember(claim.id, claim.citations) {
                                 mutableStateOf(claim.citations.firstOrNull()?.locator.orEmpty())
                             }
@@ -1979,6 +1985,25 @@ private fun ProjectEditor(
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                                 Text(claim.text, fontWeight = FontWeight.SemiBold)
+                                if (evidenceComparisons.isNotEmpty()) {
+                                    Text(
+                                        "SOURCE-TEXT COMPARISON · VOCABULARY ONLY",
+                                        color = Color(0xFF83D9C4),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    evidenceComparisons.forEach { (source, comparison) ->
+                                        Text(
+                                            "${comparison.coveragePercent}% term overlap · ${comparison.matchedTerms.size} matched / ${comparison.missingTerms.size} missing · ${source.title}",
+                                            color = Color.LightGray,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                    Text(
+                                        "This is a search aid, not evidence of support or contradiction. Check the complete original article and context.",
+                                        color = Color(0xFFFFC66D),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                                 Text(
                                     "Status: ${claim.reviewStatus.name.replace('_', ' ')} · ${claim.citations.size} citation(s)",
                                     color = if (claim.reviewStatus == com.sarim.studio.ai.ClaimReviewStatus.SUPPORTED)
