@@ -70,4 +70,23 @@ class AdaptiveRenderPolicySelectorTest {
         assertEquals("Conservative", policy.tier)
         assertTrue(policy.reason.contains("constrained"))
     }
+    @Test fun thermallyInterruptedBenchmarkForcesConservativeProfile() {
+        val benchmark = WorkloadBenchmarkResult(
+            canvasFramesPerSecond = 45.0,
+            yuvFramesPerSecond = 32.0,
+            encoderFramesPerSecond = 38.0,
+            encoderName = "test.hardware.encoder",
+            encodedFrames = 42,
+            elapsedMs = 2_000,
+            thermalStop = true,
+        )
+        val policy = AdaptiveRenderPolicySelector.select(
+            availableRamBytes = 3L * 1024L * 1024L * 1024L,
+            lowMemory = false,
+            thermalStatus = 0,
+            benchmark = benchmark,
+        )
+        assertEquals("Conservative", policy.tier)
+    }
+
 }
