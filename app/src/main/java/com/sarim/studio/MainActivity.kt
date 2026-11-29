@@ -2122,6 +2122,13 @@ private fun ProjectEditor(
                                     narrationWarning = error.message ?: "Offline voice unavailable"
                                 }
                             }
+                            if (narrationWarning != null) {
+                                generated = generated.copy(
+                                    productionAuditNotes = (generated.productionAuditNotes +
+                                        "Narration fallback: offline voice generation was unavailable ($narrationWarning).")
+                                        .distinct().takeLast(200),
+                                )
+                            }
                             applyEdit(generated)
                             currentFrame = 0f
                             isPlaying = false
