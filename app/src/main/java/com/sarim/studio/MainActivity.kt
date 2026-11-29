@@ -41,6 +41,24 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -59,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,6 +91,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
@@ -874,12 +894,12 @@ private fun ProjectEditor(
                         .onSuccess { saveStatus = "All changes saved"; onBack() }
                         .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Text("‹") }
+            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Text("↶") }
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Icon(Icons.Filled.Undo, contentDescription = "Undo") }
             OutlinedButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Text("↷") }
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)) { Icon(Icons.Filled.Redo, contentDescription = "Redo") }
             Button(onClick = {
                 scope.launch {
                     saveStatus = "Saving…"
@@ -887,7 +907,7 @@ private fun ProjectEditor(
                         .onSuccess { saveStatus = "All changes saved" }
                         .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                 }
-            }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp)) { Text("✓") }
+            }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp)) { Icon(Icons.Filled.Save, contentDescription = "Save") }
         }
         if (saveStatus.startsWith("Save failed")) {
             Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
@@ -1056,7 +1076,7 @@ private fun ProjectEditor(
             Button(
                 onClick = { isPlaying = !isPlaying },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-            ) { Text(if (isPlaying) "Ⅱ" else "▶") }
+            ) { Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play") }
             OutlinedButton(
                 onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false },
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
@@ -1083,10 +1103,10 @@ private fun ProjectEditor(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EditorDockButton("▧", "Media", onClick = { artworkPicker.launch(arrayOf("image/*")) })
-                EditorDockButton("♫", "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
+                EditorDockButton(Icons.Filled.Image, "Media", onClick = { artworkPicker.launch(arrayOf("image/*")) })
+                EditorDockButton(Icons.Filled.MusicNote, "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
                 Box {
-                    EditorDockButton("＋", "Layer", selected = showAddMenu, onClick = { showAddMenu = true })
+                    EditorDockButton(Icons.Filled.Add, "Layer", selected = showAddMenu, onClick = { showAddMenu = true })
                     DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
                         DropdownMenuItem(text = { Text("▣  Video layer") }, onClick = { showAddMenu = false; videoPicker.launch(arrayOf("video/*")) })
                         DropdownMenuItem(text = { Text("T  Text layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.TEXT) })
@@ -1094,8 +1114,8 @@ private fun ProjectEditor(
                         DropdownMenuItem(text = { Text("✎  Drawing layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.DRAWING) })
                     }
                 }
-                EditorDockButton("✎", "Draw", onClick = { addTrack(TimelineTrackKind.DRAWING) })
-                EditorDockButton("⌕", "Assets", onClick = { showAssetBrowser = true })
+                EditorDockButton(Icons.Filled.Brush, "Draw", onClick = { addTrack(TimelineTrackKind.DRAWING) })
+                EditorDockButton(Icons.Filled.Search, "Assets", onClick = { showAssetBrowser = true })
             }
         }
         if (current.directorPlan?.script != null) {
@@ -1741,18 +1761,18 @@ private fun ProjectEditor(
                     Text("Start ${clip.startFrame}f · Duration ${clip.durationFrames}f · ${if (clip.visible) "Visible" else "Hidden"}",
                         color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { EditorDockButton(if (clip.visible) "◉" else "○", if (clip.visible) "Hide" else "Show",
+                        item { EditorDockButton(if (clip.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (clip.visible) "Hide" else "Show",
                             enabled = !track.locked, onClick = {
                                 editClip(scene.id, track.id, clip.id) { TimelineEditor.setClipVisible(it, track.id, clip.id, !clip.visible) }
                             }) }
-                        item { EditorDockButton("←", "−12f", enabled = !track.locked && clip.startFrame > 0, onClick = {
+                        item { EditorDockButton(Icons.Filled.ChevronLeft, "−12f", enabled = !track.locked && clip.startFrame > 0, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) }
                         }) }
-                        item { EditorDockButton("→", "+12f", enabled = !track.locked, onClick = {
+                        item { EditorDockButton(Icons.Filled.ChevronRight, "+12f", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) }
                         }) }
-                        item { EditorDockButton("◆", "Keyframe", enabled = !track.locked, onClick = { addClipKeyframe(scene, track, clip) }) }
-                        item { EditorDockButton("↔", "Extend", enabled = !track.locked, onClick = {
+                        item { EditorDockButton(Icons.Filled.AddCircle, "Keyframe", enabled = !track.locked, onClick = { addClipKeyframe(scene, track, clip) }) }
+                        item { EditorDockButton(Icons.Filled.ChevronRight, "Extend", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
                         }) }
                     }
@@ -1790,8 +1810,8 @@ private fun ProjectEditor(
                                 track.clips.forEach { clip ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                         Canvas(
-                                            Modifier.fillMaxWidth().height(18.dp)
-                                                .background(Color(0xFF101018), RoundedCornerShape(5.dp))
+                                            Modifier.fillMaxWidth().height(28.dp)
+                                                .background(Color(0xFF101018), RoundedCornerShape(7.dp))
                                                 .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames, track.locked) {
                                                     var dragPixels = 0f
                                                     detectDragGestures(
@@ -1825,9 +1845,9 @@ private fun ProjectEditor(
                                             val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width
                                             drawRoundRect(
                                                 color = if (clip.visible && !track.muted) Color(0xFF83D9C4) else Color(0xFF555563),
-                                                topLeft = androidx.compose.ui.geometry.Offset(left, 2f),
-                                                size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(3f), size.height - 4f),
-                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5f),
+                                                topLeft = androidx.compose.ui.geometry.Offset(left, 3f),
+                                                size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), size.height - 6f),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f),
                                             )
                                             val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
                                             drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
@@ -3393,7 +3413,7 @@ private fun ArtworkPartMaskDialog(
 
 @Composable
 private fun EditorDockButton(
-    icon: String,
+    icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
@@ -3401,8 +3421,8 @@ private fun EditorDockButton(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = modifier.clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+        modifier = modifier.width(64.dp).clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -3412,8 +3432,8 @@ private fun EditorDockButton(
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(icon, color = if (enabled) Color(0xFFE6E0FF) else Color(0xFF686875),
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Icon(icon, contentDescription = label, tint = if (enabled) Color(0xFFE6E0FF) else Color(0xFF686875),
+                modifier = Modifier.height(24.dp))
         }
         Text(label, color = if (enabled) Color(0xFFBFC0CE) else Color(0xFF686875),
             style = MaterialTheme.typography.labelSmall, maxLines = 1)

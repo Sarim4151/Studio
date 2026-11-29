@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     // Lifecycle-aware remote and local thumbnail previews with memory and disk caching.
     implementation("io.coil-kt:coil-compose:2.7.0")
     // Media3 supplies native Android playback and hardware-decoded preview.
