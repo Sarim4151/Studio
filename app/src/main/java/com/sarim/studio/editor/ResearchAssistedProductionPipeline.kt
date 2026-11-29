@@ -44,7 +44,7 @@ object ResearchAssistedProductionPipeline {
             ResearchRepository.DiscoveryResult(
                 sources = emptyList(),
                 warnings = listOf(
-                    "Research discovery was unavailable: ${error.message ?: "provider error"}. The script remains an unverified draft.",
+                    "Research discovery was unavailable (${error.javaClass.simpleName}). The script remains an unverified draft.",
                 ),
             )
         }
