@@ -364,9 +364,62 @@ object AutoMotionGraphicsGenerator {
         text(headline, 0.105f, 0.34f, headlineSize, palette.foreground, 0.35f)
         text(if (opening) "A visual exploration" else if (closing) "Remember the question. Keep exploring." else topic,
             0.105f, 0.70f, 0.021f, palette.muted, 0.8f)
-        directorVisualElements.take(2).forEachIndexed { visualIndex, visual ->
-            text(visual.take(52), 0.58f, 0.70f + visualIndex * 0.045f,
-                0.012f, palette.muted, 0.9f + visualIndex * 0.1f)
+        // Translate director visual cues into editable vector diagrams rather than
+        // displaying them as tiny captions. These primitives remain fully editable.
+        val visualDirection = directorVisualElements.joinToString(" ").lowercase()
+        when {
+            listOf("branch", "path", "alternative", "split").any(visualDirection::contains) -> {
+                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, -0.12f, palette.muted,
+                    delay = 0.42f, seconds = 0.7f, filled = false)
+                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, 0f, palette.muted,
+                    delay = 0.48f, seconds = 0.7f, filled = false)
+                shape(GraphicElementKind.LINE, 0.62f, 0.51f, 0.13f, 0.12f, palette.muted,
+                    delay = 0.54f, seconds = 0.7f, filled = false)
+                shape(GraphicElementKind.ELLIPSE, 0.59f, 0.48f, 0.055f, 0.055f, palette.accent)
+                listOf(0.36f, 0.485f, 0.61f).forEachIndexed { node, y ->
+                    shape(GraphicElementKind.ELLIPSE, 0.74f, y, 0.055f, 0.055f,
+                        if (node == 1) palette.accent2 else palette.accent)
+                }
+            }
+            listOf("orbit", "planet", "electron", "satellite", "atomic").any(visualDirection::contains) -> {
+                shape(GraphicElementKind.ELLIPSE, 0.60f, 0.37f, 0.29f, 0.24f, palette.accent,
+                    delay = 0.35f, seconds = 0.8f, filled = false)
+                shape(GraphicElementKind.ELLIPSE, 0.64f, 0.405f, 0.21f, 0.17f, palette.muted,
+                    delay = 0.45f, seconds = 0.8f, filled = false)
+                shape(GraphicElementKind.ELLIPSE, 0.715f, 0.465f, 0.055f, 0.055f, palette.accent2)
+                shape(GraphicElementKind.ELLIPSE, 0.82f, 0.39f, 0.035f, 0.035f, palette.accent)
+            }
+            listOf("timeline", "sequence", "history", "process").any(visualDirection::contains) -> {
+                shape(GraphicElementKind.LINE, 0.60f, 0.51f, 0.29f, 0f, palette.muted,
+                    delay = 0.35f, seconds = 0.8f, filled = false)
+                listOf(0.60f, 0.72f, 0.86f).forEachIndexed { node, x ->
+                    shape(GraphicElementKind.ELLIPSE, x, 0.485f, 0.05f, 0.05f,
+                        if (node == 1) palette.accent2 else palette.accent)
+                }
+            }
+            listOf("compare", "versus", "comparison", "difference").any(visualDirection::contains) -> {
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.59f, 0.39f, 0.13f, 0.23f,
+                    palette.accent, delay = 0.35f, seconds = 0.7f, radius = 0.018f)
+                shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.77f, 0.39f, 0.13f, 0.23f,
+                    palette.accent2, delay = 0.45f, seconds = 0.7f, radius = 0.018f)
+                shape(GraphicElementKind.LINE, 0.62f, 0.49f, 0.07f, 0f, palette.background, filled = false)
+                shape(GraphicElementKind.LINE, 0.80f, 0.49f, 0.07f, 0f, palette.background, filled = false)
+            }
+            listOf("chart", "probability", "data", "amplitude", "statistics").any(visualDirection::contains) -> {
+                listOf(0.10f, 0.18f, 0.25f, 0.15f).forEachIndexed { bar, height ->
+                    shape(GraphicElementKind.ROUNDED_RECTANGLE, 0.60f + bar * 0.075f,
+                        0.62f - height, 0.045f, height, if (bar == 2) palette.accent2 else palette.accent,
+                        fromY = 0.62f, delay = 0.35f + bar * 0.08f, seconds = 0.65f, radius = 0.008f)
+                }
+            }
+            directorVisualElements.isNotEmpty() -> {
+                shape(GraphicElementKind.LINE, 0.61f, 0.50f, 0.26f, 0f, palette.muted,
+                    delay = 0.4f, seconds = 0.7f, filled = false)
+                listOf(0.61f, 0.72f, 0.83f).forEachIndexed { node, x ->
+                    shape(GraphicElementKind.ELLIPSE, x, 0.475f, 0.05f, 0.05f,
+                        if (node == 1) palette.accent2 else palette.accent)
+                }
+            }
         }
         shape(GraphicElementKind.RECTANGLE, 0.105f, 0.82f, 0.34f, 0.006f, palette.accent, fromX = 0.105f, fromY = 0.82f, delay = 0.55f, seconds = 1.1f)
         shape(GraphicElementKind.LINE, 0.105f, 0.91f, 0.78f, 0f, palette.muted, delay = 0.1f, seconds = 0.01f, filled = false)
