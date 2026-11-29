@@ -131,6 +131,7 @@ object DirectorPlanReview {
         val validBeatIds = plan.script?.narration.orEmpty().map(ScriptBeat::id).toSet()
         plan.storyboard.forEachIndexed { sceneIndex, scene ->
             if (scene.title.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no title")
+            if (scene.purpose.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no purpose")
             if (plan.script != null && scene.narrationBeatIds.any { it !in validBeatIds }) {
                 add("Storyboard scene ${sceneIndex + 1} references a missing narration beat")
             }
