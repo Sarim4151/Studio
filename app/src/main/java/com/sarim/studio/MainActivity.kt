@@ -1961,36 +1961,8 @@ private fun ProjectEditor(
                     autoGenerationStatus = "Building editable scenes…"
                     scope.launch {
                         try {
-                            var generated = withContext(Dispatchers.Default) {
-                                AutoMotionGraphicsGenerator.generateInto(current, brief)
-                            }
-                            autoGenerationStatus = "Finding relevant research sources…"
-                            val researchSources = try {
-                                ResearchRepository.search(brief.topic, brief.keyPoints)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                            val currentScript = generated.directorPlan?.script
-                            if (currentScript != null) {
-                                val researchNotes = if (researchSources.isEmpty()) {
-                                    currentScript.researchNotes + "Automatic source discovery returned no results; all narration remains unverified."
-                                } else {
-                                    currentScript.researchNotes + "Discovered ${researchSources.size} source leads. Compare each claim against primary sources before publication."
-                                }
-                                generated = generated.copy(
-                                    directorPlan = generated.directorPlan?.copy(
-                                        script = currentScript.copy(
-                                            researchSources = researchSources,
-                                            researchNotes = researchNotes,
-                                            factCheckStatus = if (researchSources.isEmpty())
-                                                com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED
-                                            else com.sarim.studio.ai.FactCheckStatus.IN_PROGRESS,
-                                        ),
-                                    ),
-                                )
-                            }
+                            autoGenerationStatus = "Generating scenes and finding research leads…"
+                            var generated = ResearchAssistedProductionPipeline.prepare(current, brief).project
                             val localAssets = AutoMotionAssetPlanner.selectRelevantLocalAssets(
                                 brief, assetStore.list(),
                             )
