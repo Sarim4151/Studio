@@ -107,6 +107,42 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(VideoExportValidator.inspect(generated).canExport)
     }
 
+    @Test fun directorVisualCuesSelectEditableOrbitTimelineComparisonAndChartDiagrams() {
+        val cues = listOf(
+            "Orbiting planet and satellite",
+            "Historical timeline sequence",
+            "Compare two alternative models",
+            "Probability data chart",
+        )
+        val storyboard = cues.mapIndexed { index, cue ->
+            com.sarim.studio.ai.StoryboardScene(
+                id = "cue-scene-$index",
+                title = "Visual $index",
+                purpose = "Explain $cue",
+                shots = listOf(com.sarim.studio.ai.StoryboardShot(
+                    id = "cue-shot-$index",
+                    description = "Show $cue",
+                    visualElements = listOf(cue),
+                    durationSeconds = 15f,
+                )),
+            )
+        }
+        val generated = AutoMotionGraphicsGenerator.generateInto(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Visual systems", durationSeconds = 60, directorStoryboard = storyboard),
+        )
+        assertEquals(4, generated.scenes.size)
+        generated.scenes.forEach { scene ->
+            assertTrue(scene.graphics.any { it.kind == GraphicElementKind.ELLIPSE ||
+                it.kind == GraphicElementKind.ROUNDED_RECTANGLE })
+            assertTrue(scene.graphics.all { it.width >= 0f && it.height >= 0f })
+        }
+        assertTrue(generated.scenes[0].graphics.count { it.kind == GraphicElementKind.ELLIPSE } >= 4)
+        assertTrue(generated.scenes[1].graphics.count { it.kind == GraphicElementKind.ELLIPSE } >= 5)
+        assertTrue(generated.scenes[2].graphics.count { it.kind == GraphicElementKind.ROUNDED_RECTANGLE } >= 2)
+        assertTrue(generated.scenes[3].graphics.count { it.kind == GraphicElementKind.ROUNDED_RECTANGLE } >= 4)
+    }
+
     @Test fun usesNeutralPlaceholdersRatherThanInventingFactsWhenNoPointsAreProvided() {
         val result = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
