@@ -41,6 +41,50 @@ object TimelineEditor {
             )
         }
 
+    /** Splits a clip at a clip-local frame offset, preserving source timing and local keyframes. */
+    fun splitClip(scene: StudioScene, trackId: String, clipId: String, offsetFrames: Int): StudioScene {
+        val trackIndex = scene.tracks.indexOfFirst { it.id == trackId }
+        require(trackIndex >= 0) { "Track not found" }
+        val track = scene.tracks[trackIndex]
+        require(!track.locked) { "Track is locked" }
+        val clipIndex = track.clips.indexOfFirst { it.id == clipId }
+        require(clipIndex >= 0) { "Clip not found" }
+        val clip = track.clips[clipIndex]
+        require(offsetFrames in 1 until clip.durationFrames) { "Split point must be inside the clip" }
+        val sourceAdvance = (offsetFrames.toDouble() * clip.playbackRate.toDouble()).roundToInt()
+        val rightSourceIn = (clip.sourceInFrame.toLong() + sourceAdvance.toLong())
+            .coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        val left = clip.copy(
+            durationFrames = offsetFrames,
+            keyframes = clip.keyframes.filter { it.frame < offsetFrames },
+        )
+        val right = clip.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            startFrame = (clip.startFrame.toLong() + offsetFrames).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            durationFrames = clip.durationFrames - offsetFrames,
+            sourceInFrame = rightSourceIn,
+            keyframes = clip.keyframes.filter { it.frame >= offsetFrames }.map { it.copy(frame = it.frame - offsetFrames) },
+        )
+        val clips = track.clips.toMutableList().also {
+            it.removeAt(clipIndex)
+            it.add(clipIndex, right)
+            it.add(clipIndex, left)
+        }
+        return scene.copy(tracks = scene.tracks.toMutableList().also { it[trackIndex] = track.copy(clips = clips) })
+    }
+
+    /** Removes a clip without deleting its layer, which may still be referenced by other scene content. */
+    fun deleteClip(scene: StudioScene, trackId: String, clipId: String): StudioScene {
+        val trackIndex = scene.tracks.indexOfFirst { it.id == trackId }
+        require(trackIndex >= 0) { "Track not found" }
+        val track = scene.tracks[trackIndex]
+        require(!track.locked) { "Track is locked" }
+        require(track.clips.any { it.id == clipId }) { "Clip not found" }
+        return scene.copy(tracks = scene.tracks.toMutableList().also { tracks ->
+            tracks[trackIndex] = track.copy(clips = track.clips.filterNot { it.id == clipId })
+        })
+    }
+
     fun setClipVisible(scene: StudioScene, trackId: String, clipId: String, visible: Boolean): StudioScene =
         updateClip(scene, trackId, clipId) { it.copy(visible = visible) }
 

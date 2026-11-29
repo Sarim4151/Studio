@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -1796,6 +1798,16 @@ private fun ProjectEditor(
                         item { EditorDockButton(Icons.Filled.AddCircle, "Keyframe", enabled = !track.locked, onClick = { addClipKeyframe(scene, track, clip) }) }
                         item { EditorDockButton(Icons.Filled.ChevronRight, "Extend", enabled = !track.locked, onClick = {
                             editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
+                        }) }
+                        item { EditorDockButton(Icons.Filled.ContentCut, "Split", enabled = !track.locked &&
+                            safeFrame.toInt() > clip.startFrame && safeFrame.toInt() < clip.startFrame + clip.durationFrames,
+                            onClick = {
+                                val offset = safeFrame.toInt() - clip.startFrame
+                                editClip(scene.id, track.id, clip.id) { TimelineEditor.splitClip(it, track.id, clip.id, offset) }
+                            }) }
+                        item { EditorDockButton(Icons.Filled.Delete, "Delete", enabled = !track.locked, onClick = {
+                            editClip(scene.id, track.id, clip.id) { TimelineEditor.deleteClip(it, track.id, clip.id) }
+                            selectedTimelineClipId = null
                         }) }
                     }
                 }

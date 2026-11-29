@@ -28,6 +28,48 @@ class TimelineEditorTest {
         assertEquals(10, original.tracks.first().clips.first().startFrame)
     }
 
+    @Test fun splitClipPreservesTimingSourceOffsetAndKeyframes() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val keyed = TimelineEditor.setKeyframe(original, "track-1", clip.id, 45, AnimatedProperty.OPACITY, 0.4f)
+        val split = TimelineEditor.splitClip(keyed, "track-1", clip.id, 30)
+        val parts = split.tracks.single().clips
+        assertEquals(2, parts.size)
+        assertEquals(10, parts[0].startFrame)
+        assertEquals(30, parts[0].durationFrames)
+        assertEquals(40, parts[1].startFrame)
+        assertEquals(30, parts[1].durationFrames)
+        assertEquals(15, parts[1].keyframes.single().frame)
+        assertEquals(1, keyed.tracks.single().clips.size)
+    }
+
+    @Test fun splitClipRejectsInvalidSplitPointsAndLockedTracks() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.splitClip(original, "track-1", clip.id, 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.splitClip(original, "track-1", clip.id, clip.durationFrames)
+        }
+        val locked = TimelineEditor.setTrackLocked(original, "track-1", true)
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.splitClip(locked, "track-1", clip.id, 20)
+        }
+    }
+
+    @Test fun deleteClipRemovesOnlyTheClipAndRespectsTrackLock() {
+        val original = scene()
+        val clip = original.tracks.single().clips.single()
+        val deleted = TimelineEditor.deleteClip(original, "track-1", clip.id)
+        assertEquals(0, deleted.tracks.single().clips.size)
+        assertEquals(1, original.tracks.single().clips.size)
+        val locked = TimelineEditor.setTrackLocked(original, "track-1", true)
+        assertThrows(IllegalArgumentException::class.java) {
+            TimelineEditor.deleteClip(locked, "track-1", clip.id)
+        }
+    }
+
     @Test fun settingKeyframeReplacesSamePropertyAtFrame() {
         val original = scene()
         val clip = original.tracks.first().clips.first()
