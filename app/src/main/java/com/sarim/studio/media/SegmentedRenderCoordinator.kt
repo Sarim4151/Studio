@@ -34,6 +34,7 @@ data class SegmentedRenderResult(
     val segmentCount: Int,
     val resumedSegmentCount: Int,
     val provenanceUri: Uri? = null,
+    val recoveryWarnings: List<String> = emptyList(),
 )
 
 /**
@@ -64,12 +65,22 @@ object SegmentedRenderCoordinator {
         val checkpointFile = AtomicFile(File(context.filesDir, "render-sessions/$safeProjectKey.json").apply {
             parentFile?.mkdirs()
         })
-        var manifest = loadManifest(checkpointFile)?.takeIf {
+        val recoveryWarnings = mutableListOf<String>()
+        val previousManifest = loadManifest(checkpointFile)
+        if (checkpointFile.baseFile.exists() && previousManifest == null) {
+            recoveryWarnings += "The previous render checkpoint was unreadable; a fresh render plan was created."
+        }
+        val reusableManifest = previousManifest?.takeIf {
             it.projectId == project.id && it.projectFingerprint == fingerprint &&
                 it.framesPerSecond == project.framesPerSecond && it.width == project.width &&
                 it.height == project.height && it.totalFrames == preflight.totalFrames &&
                 isReusableManifest(it, preflight.totalFrames)
-        } ?: createManifest(project, fingerprint, preflight.totalFrames, effectiveSegmentFrames)
+        }
+        if (previousManifest != null && reusableManifest == null) {
+            recoveryWarnings += "The previous checkpoint did not match this project revision or had invalid segment state; a fresh render plan was created."
+        }
+        var manifest = reusableManifest
+            ?: createManifest(project, fingerprint, preflight.totalFrames, effectiveSegmentFrames)
         saveManifest(checkpointFile, manifest)
 
         val parentDocument = DocumentsContract.buildDocumentUriUsingTree(
@@ -190,7 +201,7 @@ object SegmentedRenderCoordinator {
         // Persist provenance before deleting resumable intermediates. If sidecar creation fails,
         // the completed segments and checkpoint remain available for a retry.
         val provenanceUri = ExportProvenanceWriter.write(
-            context, project, directoryTreeUri, stitched.uri, manifest.planId,
+            context, project, directoryTreeUri, stitched.uri, manifest.planId, recoveryWarnings,
         )
         // Keep intermediates if rendering, stitching or provenance writing fails.
         // Once both final video and provenance report are verified, remove temporary segments.
@@ -202,7 +213,7 @@ object SegmentedRenderCoordinator {
         runCatching { checkpointFile.delete() }
         SegmentedRenderResult(
             stitched.uri, stitched.totalFrames, stitched.framesPerSecond,
-            manifest.segments.size, resumed, provenanceUri,
+            manifest.segments.size, resumed, provenanceUri, recoveryWarnings.toList(),
         )
     }
 
