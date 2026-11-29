@@ -47,6 +47,16 @@ data class AutoMotionBrief(
         require(keyPoints.size <= 24) { "Use no more than 24 key points" }
         require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
         require(dataPoints.size <= 8) { "Use no more than eight chart data points" }
+        require(directorStoryboard.size <= 120) { "Storyboard contains too many scenes" }
+        require(directorStoryboard.sumOf { it.shots.size } <= 600) { "Storyboard contains too many shots" }
+        require(directorStoryboard.all { scene ->
+            scene.title.length <= 120 && scene.purpose.length <= 1000 &&
+                scene.shots.all { shot ->
+                    shot.description.length <= 1000 &&
+                        shot.visualElements.size <= 20 &&
+                        shot.visualElements.all { it.length <= 160 }
+                }
+        }) { "Storyboard text exceeds the supported limits" }
     }
 }
 
