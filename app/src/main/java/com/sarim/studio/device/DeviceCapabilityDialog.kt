@@ -81,7 +81,7 @@ fun DeviceCapabilityDialog(onDismiss: () -> Unit) {
                     data.thermalHeadroom?.let { Text("Thermal headroom (10s): %.2f".format(it)) }
                     Spacer(Modifier.height(4.dp))
                     Text("Adaptive starting profile", style = MaterialTheme.typography.titleSmall)
-                    Text("${data.renderPolicy.tier}: ${data.renderPolicy.previewLongEdgePx}px preview, ${data.renderPolicy.previewFrameRate} FPS, up to ${data.renderPolicy.maxConcurrentVideoDecoders} concurrent video decoders, ${data.renderPolicy.recommendedSegmentMinutes}-minute segments.")
+                    Text("${data.renderPolicy.tier}: ${data.renderPolicy.previewLongEdgePx}px preview, ${data.renderPolicy.previewFrameRate} FPS, recommended decoder concurrency ${data.renderPolicy.maxConcurrentVideoDecoders}, ${data.renderPolicy.recommendedSegmentMinutes}-minute segments.")
                     Text(data.renderPolicy.reason, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(4.dp))
                     Text("Supported video codecs", style = MaterialTheme.typography.titleSmall)
