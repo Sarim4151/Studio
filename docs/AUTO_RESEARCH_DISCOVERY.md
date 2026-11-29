@@ -6,7 +6,7 @@ Automatic production optionally discovers research leads through keyless Wikimed
 
 - Wikimedia Wikipedia Search API returns page titles and search snippets. A follow-up query retrieves a bounded plain-text lead extract for each selected page.
 - OpenAlex Works API returns scholarly work titles, DOI or OpenAlex links, publication year, available author names and the abstract reconstructed from its inverted index.
-- Each source stores its provider, source URL, metadata, bounded excerpt and retrieval timestamp.
+- Each source stores its provider, source URL, metadata, bounded excerpt and retrieval timestamp. Per-provider/query failures and empty-result cases are returned as diagnostics and persisted in production research notes/audit information.
 - At most three queries are issued per production request (topic plus up to two key points); results are deduplicated and limited to 12.
 - Requests use HTTPS, fixed provider hosts, connection/read timeouts, response-size limits and no API key. Redirects are disabled. Provider failures are isolated and recorded as research limitations so the director workflow can continue with no sources.
 
@@ -22,6 +22,6 @@ Automatic production optionally discovers research leads through keyless Wikimed
 
 - Wikipedia extracts and OpenAlex abstracts are limited to 1,800 characters. Full article/paper text, figures, tables, supplements and source snapshots are not downloaded or archived.
 - OpenAlex abstract availability depends on the provider's indexed record; many works have no abstract.
-- Source overlap is not semantic entailment or fact-checking. No claim is automatically verified.
+- Source overlap is not semantic entailment or fact-checking. No claim is automatically verified. The same strict HTTPS host/port/credential-query allow-list is applied before citations are attached or source links are opened.
 - Only key points explicitly supplied by the user become claim records. Additional factual assertions in model-generated narration still require separate human review.
 - Citation locators and reviewer notes are manually entered; the app does not automatically identify page numbers or relevant source passages.
