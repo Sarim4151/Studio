@@ -118,6 +118,8 @@ object Mp4VideoExporter {
         var muxerTrack = -1
         val canvas = Canvas(bitmap)
         val renderer = ProceduralGraphicRenderer(context.filesDir.resolve("assets"))
+        var videoCompositor = VideoFrameCompositor(context)
+        var compositorSceneId = project.scenes.first().id
         try {
             val activeEncoder = MediaCodec.createByCodecName(codecInfo.name)
             encoder = activeEncoder
@@ -181,9 +183,18 @@ object Mp4VideoExporter {
                     sceneStart += scene.durationFrames
                     sceneIndex++
                     scene = project.scenes[sceneIndex]
+                    videoCompositor.close()
+                    videoCompositor = VideoFrameCompositor(context)
+                    compositorSceneId = scene.id
+                }
+                if (scene.id != compositorSceneId) {
+                    videoCompositor.close()
+                    videoCompositor = VideoFrameCompositor(context)
+                    compositorSceneId = scene.id
                 }
                 val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
                 bitmap.eraseColor(Color.BLACK)
+                videoCompositor.drawBackground(canvas, scene, localFrame, fps, width, height)
                 renderer.render(
                     canvas = canvas,
                     elements = scene.graphics,
@@ -254,6 +265,7 @@ object Mp4VideoExporter {
             runCatching { encoder?.release() }
             if (muxerStarted) runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
+            runCatching { videoCompositor.close() }
             runCatching { bitmap.recycle() }
             runCatching { descriptor.close() }
         }
