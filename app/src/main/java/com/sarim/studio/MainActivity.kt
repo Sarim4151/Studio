@@ -2383,8 +2383,9 @@ private fun ProjectEditor(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        directorGenerationStatus = "Director unavailable · ${error.message ?: "Unknown error"}"
-                        Toast.makeText(context, directorGenerationStatus, Toast.LENGTH_LONG).show()
+                        val failureMessage = "Director unavailable · ${error.message ?: "Unknown error"}"
+                        directorGenerationStatus = failureMessage
+                        Toast.makeText(context, failureMessage, Toast.LENGTH_LONG).show()
                     } finally {
                         isGeneratingDirector = false
                     }
@@ -2481,7 +2482,7 @@ private fun AutoMotionGraphicsDialog(
                 item {
                     OutlinedTextField(
                         value = duration,
-                        onValueChange = { duration = it.filter(Char::isDigit).take(4) },
+                        onValueChange = { duration = it.filter { character -> character.isDigit() }.take(4) },
                         label = { Text("Video duration · seconds (15–7200)") },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
