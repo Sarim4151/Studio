@@ -35,6 +35,33 @@ class RenderSegmentPlannerTest {
         assertTrue(segments.all { it.frameCount > 0 })
     }
 
+    @Test
+    fun ignoresDuplicateAndOutOfRangeSceneBoundaries() {
+        val segments = RenderSegmentPlanner.plan(
+            totalFrames = 950,
+            targetSegmentFrames = 400,
+            preferredBoundaries = listOf(-10, 0, 390, 390, 810, 950, 1_200),
+        )
+        assertEquals(listOf(0, 390, 790), segments.map { it.startFrame })
+        assertEquals(listOf(390, 790, 950), segments.map { it.endFrameExclusive })
+        assertEquals(listOf(0, 1, 2), segments.map { it.index })
+    }
+
+    @Test
+    fun keepsShortFinalRemainderInsteadOfDroppingFrames() {
+        val segments = RenderSegmentPlanner.plan(
+            totalFrames = 1_001,
+            targetSegmentFrames = 500,
+        )
+        assertEquals(listOf(500, 1_000, 1_001), segments.map { it.endFrameExclusive })
+        assertEquals(1, segments.last().frameCount)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidBoundaryTolerance() {
+        RenderSegmentPlanner.plan(1_000, 300, boundaryTolerancePercent = 101)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsZeroDuration() {
         RenderSegmentPlanner.plan(0, 100)
