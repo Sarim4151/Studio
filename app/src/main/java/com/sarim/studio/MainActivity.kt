@@ -2038,6 +2038,49 @@ private fun ProjectEditor(
                             }
                         }
                         item {
+                            val actions = current.directorPlan?.actions.orEmpty()
+                            Text(
+                                "DIRECTOR ACTION PROPOSALS · ${actions.size}",
+                                color = Color(0xFF83D9C4),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Text(
+                                "These are review-only proposals. Approval records your decision; no production action is executed yet because concrete action tools are not registered.",
+                                color = Color(0xFFFFC66D),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        items(current.directorPlan?.actions.orEmpty(), key = { it.id }) { action ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(Color(0xFF20202A), RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(action.type.name.replace('_', ' '), fontWeight = FontWeight.SemiBold)
+                                Text(action.rationale, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "Status · ${action.status.name.replace('_', ' ')} · approval required",
+                                    color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall,
+                                )
+                                Text(action.parametersJson, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                if (action.status == com.sarim.studio.ai.DirectorActionStatus.PROPOSED) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            val plan = current.directorPlan ?: return@TextButton
+                                            val reviewed = com.sarim.studio.ai.DirectorPlanReview.approveAction(plan, action.id)
+                                            applyEdit(current.copy(directorPlan = reviewed))
+                                        }) { Text("Approve proposal") }
+                                        TextButton(onClick = {
+                                            val plan = current.directorPlan ?: return@TextButton
+                                            val reviewed = com.sarim.studio.ai.DirectorPlanReview.rejectAction(plan, action.id)
+                                            applyEdit(current.copy(directorPlan = reviewed))
+                                        }) { Text("Reject") }
+                                    }
+                                }
+                            }
+                        }
+                        item {
                             Text(
                                 "RESEARCH SOURCES · ${script?.researchSources?.size ?: 0}",
                                 color = Color(0xFF83D9C4),
