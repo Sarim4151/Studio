@@ -2036,11 +2036,21 @@ private fun ProjectEditor(
                                 Toast.LENGTH_LONG,
                             ).show()
                             if (autoExport) {
-                                val preflight = VideoExportValidator.inspect(generated)
+                                val hasAudioTracks = generated.scenes.any { scene ->
+                                    scene.tracks.any { track -> track.kind == TimelineTrackKind.AUDIO &&
+                                        track.clips.any { !it.sourceUri.isNullOrBlank() } }
+                                }
+                                // The segmented path is the only current export path that mixes AAC audio.
+                                // Route even short narrated projects through it rather than silently dropping audio.
+                                val needsSegmentedExport = brief.durationSeconds > 300 || hasAudioTracks
+                                val preflight = VideoExportValidator.inspect(
+                                    generated,
+                                    allowAudioTracks = needsSegmentedExport,
+                                )
                                 if (preflight.canExport) {
                                     val safeName = generated.title.replace(Regex("[^A-Za-z0-9 _-]"), "")
                                         .trim().ifBlank { "Studio" }
-                                    if (brief.durationSeconds > 300) {
+                                    if (needsSegmentedExport) {
                                         pendingSegmentProject = generated
                                         segmentFolderPicker.launch(null)
                                     } else {
