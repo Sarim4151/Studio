@@ -31,6 +31,23 @@ class ResearchRepositoryTest {
     }
 
     @Test
+    fun comparesClaimVocabularyWithoutProducingAClaimVerdict() {
+        val source = ResearchSource(
+            title = "Planetary motion",
+            sourceUrl = "https://europepmc.org/articles/PMC123456",
+            provider = "Europe PMC",
+            excerpt = "Gravity shapes the orbital motion of planets around stars.",
+        )
+        val comparison = ResearchRepository.compareClaimToSource(
+            "Gravity shapes planetary orbital motion",
+            source,
+        )
+        assertTrue(comparison.matchedTerms.containsAll(listOf("gravity", "orbit", "motion")))
+        assertTrue(comparison.coveragePercent > 0)
+        assertTrue(comparison.missingTerms.isEmpty())
+    }
+
+    @Test
     fun acceptsEuropePmcHttpsArticleLinksAndRejectsUntrustedHosts() {
         val source = ResearchSource(
             title = "Open-access article",
