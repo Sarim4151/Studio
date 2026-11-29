@@ -100,13 +100,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.SkipPrevious
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.data.AssetProviderCatalog
@@ -924,70 +932,57 @@ private fun ProjectEditor(
         val editorShort = maxHeight < 720.dp
         val editorPadding = if (editorCompact) 8.dp else 12.dp
         val timelineCanvasWidth = ((maxWidth - 92.dp).coerceAtLeast(180.dp) * timelineZoom).coerceAtMost(1800.dp)
+        val isLandscape = maxWidth > maxHeight
         val previewMaxHeight = when {
-            editorWide -> 340.dp
-            editorShort -> 165.dp
-            editorCompact -> 205.dp
-            else -> 230.dp
+            editorWide -> 300.dp
+            editorShort -> 160.dp
+            editorCompact -> 200.dp
+            else -> 225.dp
         }
         var activeWorkspaceTab by remember { mutableStateOf("TIMELINE") }
-        Column(
-            Modifier.fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = editorPadding, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(14.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(onClick = {
-                scope.launch {
-                    saveStatus = "Saving…"
-                    runCatching { onSave(current) }
-                        .onSuccess { saveStatus = "All changes saved"; onBack() }
-                        .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
-                }
-            }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
-            Column(Modifier.weight(1f)) {
-                Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("${current.width}×${current.height} · ${current.framesPerSecond}fps",
-                    color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            IconButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) {
-                Icon(Icons.Filled.Undo, contentDescription = "Undo")
-            }
-            IconButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) {
-                Icon(Icons.Filled.Redo, contentDescription = "Redo")
-            }
-            Button(onClick = {
-                scope.launch {
-                    saveStatus = "Saving…"
-                    runCatching { onSave(current) }
-                        .onSuccess { saveStatus = "All changes saved" }
-                        .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
-                }
-            }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Icon(Icons.Filled.Save, contentDescription = "Save") }
-        }
-        if (saveStatus.startsWith("Save failed")) {
-            Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
-        }
-        Box(
-            Modifier.fillMaxWidth()
-                .aspectRatio(
-                    (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
-                        .coerceIn(0.55f, 2.4f),
-                )
-                .heightIn(max = previewMaxHeight, min = if (editorShort) 112.dp else 150.dp)
-                .background(Color(0xFF171720), RoundedCornerShape(16.dp))
-                .padding(10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("COMPOSITION PREVIEW · ADAPTIVE ${previewFps} FPS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
-                Spacer(Modifier.height(12.dp))
+
+        val previewCanvasBlock: @Composable (Modifier) -> Unit = { modifier ->
+            Box(
+                modifier = modifier
+                    .background(Color(0xFF09090D), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0xFF282834), RoundedCornerShape(10.dp))
+                    .padding(4.dp),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            current.title,
+                            color = Color(0xFFE4E1EF),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s · F${safeFrame.toInt()}",
+                            color = Color(0xFFE05A52),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (current.productionAuditNotes.isNotEmpty()) {
+                            Text(
+                                "Audit (${current.productionAuditNotes.size})",
+                                color = Color(0xFFFFC66D),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .background(Color(0xFF252534), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        productionAuditNotesForDialog = current.productionAuditNotes
+                                        showProductionAuditNotes = true
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 Canvas(
                     modifier = Modifier.fillMaxWidth().weight(1f)
                         .background(Color(0xFF09090D), RoundedCornerShape(8.dp))
@@ -1101,124 +1096,342 @@ private fun ProjectEditor(
                         )
                     }
                 }
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-        ) {
-            Text("${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s",
-                color = Color(0xFFE4E1EF), style = MaterialTheme.typography.labelMedium)
-            Text("F${safeFrame.toInt()}", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false }) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous frame")
-            }
-            Button(
-                onClick = { isPlaying = !isPlaying },
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp),
-            ) { Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play") }
-            IconButton(onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false }) {
-                Icon(Icons.Filled.ChevronRight, contentDescription = "Next frame")
-            }
-        }
-        Slider(
-            value = safeFrame,
-            onValueChange = { currentFrame = it },
-            valueRange = 0f..maxFrame.toFloat(),
-            modifier = Modifier.fillMaxWidth().height(26.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EditorDockButton(Icons.Filled.AutoAwesome, "AI Director", selected = showDirector, onClick = { showDirector = true })
-                EditorDockButton(Icons.Filled.Movie, "Auto", onClick = {
-                    autoGenerationStatus = null
-                    showAutoGenerator = true
-                })
-                EditorDockButton(Icons.Filled.Image, "Media", onClick = { artworkPicker.launch(arrayOf("image/*")) })
-                Box {
-                    EditorDockButton(Icons.Filled.Add, "Layer", selected = showAddMenu, onClick = { showAddMenu = true })
-                    DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
-                        DropdownMenuItem(text = { Text("▣  Video layer") }, onClick = { showAddMenu = false; videoPicker.launch(arrayOf("video/*")) })
-                        DropdownMenuItem(text = { Text("T  Text layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.TEXT) })
-                        DropdownMenuItem(text = { Text("◇  Shape layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.VECTOR) })
-                        DropdownMenuItem(text = { Text("✎  Drawing layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.DRAWING) })
-                    }
-                }
-                EditorDockButton(Icons.Filled.MusicNote, "Audio", onClick = { audioPicker.launch(arrayOf("audio/*")) })
-                EditorDockButton(Icons.Filled.Brush, "Draw", onClick = { addTrack(TimelineTrackKind.DRAWING) })
-                EditorDockButton(Icons.Filled.Search, "Assets", onClick = { showAssetBrowser = true })
-            }
-        }
-        if (current.directorPlan?.script != null || current.productionAuditNotes.isNotEmpty()) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (current.directorPlan?.script != null) {
-                    OutlinedButton(
-                        onClick = { showNarrationDraft = true },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text("Script & Claims", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                if (current.productionAuditNotes.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            productionAuditNotesForDialog = current.productionAuditNotes
-                            showProductionAuditNotes = true
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text("Audit · ${current.productionAuditNotes.size}", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
-        exportProgress?.let { progress ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                Text("Rendering MP4 · ${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF14141C), RoundedCornerShape(12.dp)).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            listOf(
-                "TIMELINE" to "Timeline",
-                "GRAPHICS" to "Graphics & Rigs",
-                "TOOLS" to "Tools & Export",
-            ).forEach { (tabId, label) ->
-                if (activeWorkspaceTab == tabId) {
-                    Button(
-                        onClick = { activeWorkspaceTab = tabId },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                    ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                } else {
-                    TextButton(
-                        onClick = { activeWorkspaceTab = tabId },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                    ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8)) }
                 }
             }
         }
 
-        if (activeWorkspaceTab == "GRAPHICS") {
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        val studioRadialWheelBlock: @Composable (Int, Modifier) -> Unit = { wheelSizeDp, modifier ->
+            Box(
+                modifier = modifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier.size(wheelSizeDp.dp)
+                        .background(Color(0xFF23232E), CircleShape)
+                        .border(1.5.dp, Color(0xFF3A3A4A), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val pad = size.minDimension * 0.16f
+                        drawLine(Color(0xFF3A3A4A), Offset(pad, pad), Offset(size.width - pad, size.height - pad), strokeWidth = 1.5f)
+                        drawLine(Color(0xFF3A3A4A), Offset(size.width - pad, pad), Offset(pad, size.height - pad), strokeWidth = 1.5f)
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+                            .clickable { artworkPicker.launch(arrayOf("image/*")) },
+                    ) {
+                        Icon(Icons.Filled.Image, contentDescription = "Media", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Media", color = Color(0xFFDADAE6), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Box(modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { showAddMenu = true },
+                        ) {
+                            Icon(Icons.Filled.Layers, contentDescription = "Layer", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text("Layer", color = Color(0xFFDADAE6), style = MaterialTheme.typography.labelSmall)
+                        }
+                        DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
+                            DropdownMenuItem(text = { Text("▣  Video layer") }, onClick = { showAddMenu = false; videoPicker.launch(arrayOf("video/*")) })
+                            DropdownMenuItem(text = { Text("T  Text layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.TEXT) })
+                            DropdownMenuItem(text = { Text("◇  Shape layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.VECTOR) })
+                            DropdownMenuItem(text = { Text("✎  Drawing layer") }, onClick = { showAddMenu = false; addTrack(TimelineTrackKind.DRAWING) })
+                        }
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
+                            .clickable { audioPicker.launch(arrayOf("audio/*")) },
+                    ) {
+                        Icon(Icons.Filled.MusicNote, contentDescription = "Audio", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Audio", color = Color(0xFFDADAE6), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                            .clickable {
+                                if (current.directorPlan?.script != null) showNarrationDraft = true
+                                else {
+                                    autoGenerationStatus = null
+                                    showAutoGenerator = true
+                                }
+                            },
+                    ) {
+                        Icon(Icons.Filled.Mic, contentDescription = "Script", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Script", color = Color(0xFFDADAE6), style = MaterialTheme.typography.labelSmall)
+                    }
+                    Box(
+                        modifier = Modifier.size(54.dp)
+                            .background(Color(0xFFE05A52), CircleShape)
+                            .border(2.dp, Color(0xFF14141C), CircleShape)
+                            .clickable { showDirector = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = "AI Director", tint = Color.White, modifier = Modifier.size(19.dp))
+                            Text("AI", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                // Top-Right Satellite: Auto Topic Generator
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd).size(36.dp)
+                        .background(Color(0xFF23232E), CircleShape)
+                        .border(1.dp, Color(0xFF3A3A4A), CircleShape)
+                        .clickable {
+                            autoGenerationStatus = null
+                            showAutoGenerator = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Movie, contentDescription = "Auto Topic", tint = Color(0xFFB8A6FF), modifier = Modifier.size(18.dp))
+                }
+                // Bottom-Left Satellite: Assets Browser
+                Box(
+                    modifier = Modifier.align(Alignment.BottomStart).size(36.dp)
+                        .background(Color(0xFF23232E), CircleShape)
+                        .border(1.dp, Color(0xFF3A3A4A), CircleShape)
+                        .clickable { showAssetBrowser = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = "Assets", tint = Color(0xFF83D9C4), modifier = Modifier.size(18.dp))
+                }
+                // Bottom-Right Satellite: Play / Pause
+                Box(
+                    modifier = Modifier.align(Alignment.BottomEnd).size(40.dp)
+                        .background(Color(0xFF23232E), CircleShape)
+                        .border(1.5.dp, Color(0xFFB8A6FF), CircleShape)
+                        .clickable { isPlaying = !isPlaying },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxSize()
+                .background(Color(0xFF0B0B10))
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
+            if (isLandscape) {
+                // Landscape Left Vertical Studio Rail
+                Column(
+                    modifier = Modifier.width(50.dp).fillMaxHeight()
+                        .background(Color(0xFF1A1A22))
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = {
+                        scope.launch {
+                            saveStatus = "Saving…"
+                            runCatching { onSave(current) }
+                                .onSuccess { saveStatus = "All changes saved"; onBack() }
+                                .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                        }
+                    }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFFE4E1EF)) }
+                    IconButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) {
+                        Icon(Icons.Filled.Undo, contentDescription = "Undo")
+                    }
+                    IconButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) {
+                        Icon(Icons.Filled.Redo, contentDescription = "Redo")
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            saveStatus = "Saving…"
+                            runCatching { onSave(current) }
+                                .onSuccess { saveStatus = "All changes saved"; Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show() }
+                                .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                        }
+                    }) { Icon(Icons.Filled.Save, contentDescription = "Save", tint = Color(0xFFB8A6FF)) }
+                    IconButton(onClick = {
+                        activeWorkspaceTab = if (activeWorkspaceTab == "GRAPHICS") "TIMELINE" else "GRAPHICS"
+                    }) {
+                        Icon(
+                            Icons.Filled.Brush,
+                            contentDescription = "Graphics & Rigs",
+                            tint = if (activeWorkspaceTab == "GRAPHICS") Color(0xFFE05A52) else Color(0xFFAAAAB8),
+                        )
+                    }
+                    IconButton(onClick = {
+                        activeWorkspaceTab = if (activeWorkspaceTab == "TOOLS") "TIMELINE" else "TOOLS"
+                    }) {
+                        Icon(
+                            Icons.Filled.Build,
+                            contentDescription = "Tools & Export",
+                            tint = if (activeWorkspaceTab == "TOOLS") Color(0xFFE05A52) else Color(0xFFAAAAB8),
+                        )
+                    }
+                    IconButton(onClick = { currentFrame = 0f; isPlaying = false }) {
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Jump to start", tint = Color(0xFFE4E1EF))
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (isLandscape) 6.dp else editorPadding, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (isLandscape) {
+                    // LANDSCAPE UPPER ZONE: Preview Canvas + Radial Control Wheel
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(0.56f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        previewCanvasBlock(Modifier.weight(1f).fillMaxHeight())
+                        studioRadialWheelBlock(160, Modifier.width(216.dp).fillMaxHeight())
+                    }
+                } else {
+                    // PORTRAIT TOP BAR
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(14.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                saveStatus = "Saving…"
+                                runCatching { onSave(current) }
+                                    .onSuccess { saveStatus = "All changes saved"; onBack() }
+                                    .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                            }
+                        }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+                        Column(Modifier.weight(1f)) {
+                            Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("${current.width}×${current.height} · ${current.framesPerSecond}fps",
+                                color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        IconButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) {
+                            Icon(Icons.Filled.Undo, contentDescription = "Undo")
+                        }
+                        IconButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) {
+                            Icon(Icons.Filled.Redo, contentDescription = "Redo")
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                saveStatus = "Saving…"
+                                runCatching { onSave(current) }
+                                    .onSuccess { saveStatus = "All changes saved"; Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show() }
+                                    .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
+                            }
+                        }) { Icon(Icons.Filled.Save, contentDescription = "Save", tint = Color(0xFFB8A6FF)) }
+                    }
+                    // PORTRAIT PREVIEW
+                    previewCanvasBlock(
+                        Modifier.fillMaxWidth()
+                            .aspectRatio(
+                                (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
+                                    .coerceIn(0.55f, 2.4f),
+                            )
+                            .heightIn(max = previewMaxHeight, min = 135.dp),
+                    )
+                    // PORTRAIT COMPACT RADIAL WHEEL + TRANSPORT STRIP
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(10.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                IconButton(onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Prev")
+                                }
+                                Slider(
+                                    value = safeFrame,
+                                    onValueChange = { currentFrame = it },
+                                    valueRange = 0f..maxFrame.toFloat(),
+                                    modifier = Modifier.weight(1f).height(24.dp),
+                                )
+                                IconButton(onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Next")
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Button(
+                                    onClick = { showDirector = true },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) { Text("✦ AI Director", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                                OutlinedButton(
+                                    onClick = {
+                                        autoGenerationStatus = null
+                                        showAutoGenerator = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) { Text("Auto", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                            }
+                            if (current.directorPlan?.script != null) {
+                                OutlinedButton(
+                                    onClick = { showNarrationDraft = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) { Text("Script & Claims", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                        studioRadialWheelBlock(132, Modifier.size(164.dp))
+                    }
+                    // PORTRAIT WORKSPACE TABS
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF14141C), RoundedCornerShape(10.dp)).padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(
+                            "TIMELINE" to "Timeline",
+                            "GRAPHICS" to "Graphics & Rigs",
+                            "TOOLS" to "Tools & Export",
+                        ).forEach { (tabId, label) ->
+                            if (activeWorkspaceTab == tabId) {
+                                Button(
+                                    onClick = { activeWorkspaceTab = tabId },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                            } else {
+                                TextButton(
+                                    onClick = { activeWorkspaceTab = tabId },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8)) }
+                            }
+                        }
+                    }
+                }
+
+                if (saveStatus.startsWith("Save failed")) {
+                    Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
+                }
+                exportProgress?.let { progress ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Rendering MP4 · ${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
+                    }
+                }
+
+                // LOWER WORKSPACE ZONE (Full-Width Timeline by default, or Graphics/Tools)
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(if (isLandscape) 0.44f else 1f)
+                        .background(Color(0xFF121218), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (activeWorkspaceTab == "GRAPHICS") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
         if (activeSceneImage != null && previewScene != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1746,13 +1959,13 @@ private fun ProjectEditor(
                 Text("＋ Decompose artwork · trace a part and bind it to a bone")
             }
         }
-        }
-        }
-        if (activeWorkspaceTab == "TOOLS") {
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+                            }
+                        }
+                        if (activeWorkspaceTab == "TOOLS") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             Button(onClick = { showDirector = true }) { Text("AI Director") }
             OutlinedButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("＋ Video") }
@@ -1823,10 +2036,10 @@ private fun ProjectEditor(
                 applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
             }) { Text("＋ Scene") }
         }
-        }
-        }
-        if (activeWorkspaceTab == "TIMELINE") {
-        Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            }
+                        }
+                        if (activeWorkspaceTab == "TIMELINE") {
+                            Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(current.scenes, key = StudioScene::id) { scene ->
                 val sceneStart = current.scenes.takeWhile { it.id != scene.id }.sumOf { it.durationFrames }
@@ -2276,9 +2489,12 @@ private fun ProjectEditor(
                     }
                 }
             }
-        }
-        }
-        }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
