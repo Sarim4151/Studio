@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 
 @Serializable
 data class ExportAssetProvenance(
@@ -65,7 +66,7 @@ object ExportProvenanceWriter {
         }
         val warnings = buildList {
             add("This report records provenance for every timeline or scene asset that retains a catalogue asset ID. Procedural graphics and generated motion have no external asset licence.")
-            if (untrackedMediaCount > 0) add("$untrackedMediaCount imported media clip(s) have no catalogue asset ID and could not be attributed automatically.")
+            if (untrackedMediaCount > 0) add("$untrackedMediaCount media clip(s) have no catalogue asset ID; imported-source provenance could not be attributed automatically.")
             addAll(project.productionAuditNotes)
             addAll(additionalWarnings)
             if ((referencedIds - byId.keys).isNotEmpty()) add("Some referenced asset IDs were not found in the local asset catalogue.")
@@ -91,24 +92,30 @@ object ExportProvenanceWriter {
         )
         val targetParentId = parentDocumentId ?: DocumentsContract.getTreeDocumentId(directoryTreeUri)
         val parent = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, targetParentId)
-        val name = "studio-provenance-${project.id.take(8)}-${planId.take(8)}.json"
+        val prefix = "studio-provenance-${project.id.take(8)}-${planId.take(8)}"
+        val name = "$prefix-${System.currentTimeMillis()}.json"
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(directoryTreeUri, targetParentId)
-        runCatching {
-            context.contentResolver.query(
-                children,
-                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                null, null, null,
-            )?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    if (cursor.getString(nameColumn) == name) {
-                        val oldUri = DocumentsContract.buildDocumentUriUsingTree(directoryTreeUri, cursor.getString(idColumn))
-                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, oldUri) }
+        // Keep the previous valid report until the replacement has been fully written.
+        val previousReports = runCatching {
+            buildList {
+                context.contentResolver.query(
+                    children,
+                    arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null, null, null,
+                )?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        val existingName = cursor.getString(nameColumn)
+                        if (existingName == prefix + ".json" || existingName.startsWith("$prefix-")) {
+                            add(DocumentsContract.buildDocumentUriUsingTree(
+                                directoryTreeUri, cursor.getString(idColumn),
+                            ))
+                        }
                     }
                 }
             }
-        }
+        }.getOrDefault(emptyList())
         val uri = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name)
             ?: error("Could not create the export provenance sidecar")
         try {
@@ -118,6 +125,9 @@ object ExportProvenanceWriter {
         } catch (error: Throwable) {
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
             throw error
+        }
+        previousReports.forEach { oldUri ->
+            if (oldUri != uri) runCatching { DocumentsContract.deleteDocument(context.contentResolver, oldUri) }
         }
         return uri
     }
@@ -140,6 +150,8 @@ object ExportProvenanceWriter {
             write(context, project, treeUri, finalVideoUri, planId,
                 additionalWarnings = listOf("Provenance report was written beside a single-file export."),
                 parentDocumentId = parentId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
