@@ -1,6 +1,8 @@
 package com.sarim.studio.media
 
 import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.TimelineTrackKind
+import com.sarim.studio.model.LayerKind
 
 data class VideoExportPreflight(
     val totalFrames: Int,
@@ -27,13 +29,24 @@ object VideoExportValidator {
         }
         project.scenes.forEachIndexed { index, scene ->
             scene.tracks.forEach { track ->
+                track.clips.forEach { clip ->
+                    if (clip.startFrame < 0 || clip.durationFrames <= 0 || clip.sourceInFrame < 0) {
+                        errors += "Scene ${index + 1} has a clip with invalid frame bounds."
+                    }
+                    if (!clip.playbackRate.isFinite() || clip.playbackRate <= 0f) {
+                        errors += "Scene ${index + 1} has a clip with an invalid playback rate."
+                    }
+                    if (!clip.opacity.isFinite() || clip.opacity !in 0f..1f) {
+                        errors += "Scene ${index + 1} has a clip with invalid opacity."
+                    }
+                }
                 val unsupportedClips = track.clips.filter { clip ->
-                    val supportedAudio = allowAudioTracks &&
-                        track.kind == com.sarim.studio.model.TimelineTrackKind.AUDIO && !clip.sourceUri.isNullOrBlank()
-                    val supportedProceduralVector = track.kind == com.sarim.studio.model.TimelineTrackKind.VECTOR &&
+                    val supportedAudio = allowAudioTracks && track.kind == TimelineTrackKind.AUDIO &&
+                        !clip.sourceUri.isNullOrBlank()
+                    val supportedProceduralVector = track.kind == TimelineTrackKind.VECTOR &&
                         clip.sourceUri == null && scene.graphics.isNotEmpty() &&
-                        scene.layers.any { it.id == clip.layerId && it.kind == com.sarim.studio.model.LayerKind.VECTOR }
-                    val supportedSceneImage = track.kind == com.sarim.studio.model.TimelineTrackKind.IMAGE &&
+                        scene.layers.any { it.id == clip.layerId && it.kind == LayerKind.VECTOR }
+                    val supportedSceneImage = track.kind == TimelineTrackKind.IMAGE &&
                         clip.sourceUri == null && scene.images.any { it.layerId == clip.layerId }
                     !(supportedAudio || supportedProceduralVector || supportedSceneImage)
                 }
