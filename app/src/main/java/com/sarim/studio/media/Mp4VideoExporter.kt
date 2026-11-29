@@ -202,22 +202,15 @@ object Mp4VideoExporter {
                 }
                 val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
                 bitmap.eraseColor(Color.BLACK)
-                renderer.render(
+                SceneFrameRenderer.render(
                     canvas = canvas,
-                    elements = scene.graphics,
-                    images = scene.images,
-                    underlayAfterBackground = {
-                        videoCompositor.drawBackground(canvas, scene, localFrame, fps, width, height)
-                    },
+                    scene = scene,
+                    frame = localFrame.toFloat(),
+                    framesPerSecond = fps,
                     width = width,
                     height = height,
-                    timeSeconds = localFrame.toFloat() / fps,
-                    particleEmitters = scene.particleEmitters,
-                    characterRigs = scene.characterRigs,
-                    drawingTracks = scene.drawingTracks,
-                    camera = scene.camera,
-                    effects = scene.effects,
-                    frame = localFrame.toFloat(),
+                    renderer = renderer,
+                    videoCompositor = videoCompositor,
                 )
                 bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                 Yuv420Converter.convertInto(pixels, width, height, yuvLayout, yuv, yuvStandard)

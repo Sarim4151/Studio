@@ -180,6 +180,7 @@ import com.sarim.studio.media.readVideoSourceMetadata
 import com.sarim.studio.media.VideoTiming
 import com.sarim.studio.media.TimelineMediaResolver
 import com.sarim.studio.media.VideoFrameCompositor
+import com.sarim.studio.media.SceneFrameRenderer
 import com.sarim.studio.plugins.PluginBrowserDialog
 import com.sarim.studio.device.DeviceCapabilityDialog
 import com.sarim.studio.device.DeviceCapabilityProfiler
@@ -1062,42 +1063,26 @@ private fun ProjectEditor(
                         val previewBitmap = previewBitmapHolder.obtain(renderWidth, renderHeight)
                         previewBitmap.eraseColor(android.graphics.Color.BLACK)
                         val previewCanvas = android.graphics.Canvas(previewBitmap)
-                        renderer.render(
-                            canvas = previewCanvas,
-                            elements = previewScene?.graphics.orEmpty(),
-                            images = previewScene?.images.orEmpty(),
-                            underlayAfterBackground = {
-                                previewScene?.let { scene ->
-                                    runCatching {
-                                        previewVideoCompositor.drawBackground(
-                                            canvas = previewCanvas,
-                                            scene = scene,
-                                            timelineFrame = previewFrame.toInt().coerceAtLeast(0),
-                                            framesPerSecond = current.framesPerSecond.coerceAtLeast(1),
-                                            width = renderWidth,
-                                            height = renderHeight,
-                                        )
-                                    }
-                                }
-                            },
-                            particleEmitters = previewScene?.particleEmitters.orEmpty(),
-                            characterRigs = previewScene?.characterRigs.orEmpty(),
-                            drawingTracks = previewScene?.drawingTracks.orEmpty(),
-                            camera = previewScene?.camera ?: SceneCamera(),
-                            cameraOverride = if (previewScene?.id == firstScene?.id)
-                                CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft) else null,
-                            effects = previewScene?.effects.orEmpty(),
-                            frame = previewFrame,
-                            width = renderWidth,
-                            height = renderHeight,
-                            timeSeconds = previewFrame / current.framesPerSecond.coerceAtLeast(1),
-                            ikTargetOverride = if (previewScene?.id == firstScene?.id) draggedIkTarget?.let { it.x to it.y } else null,
-                            meshEditMeshId = if (previewScene?.id == firstScene?.id) sampleArmMesh?.id else null,
-                            meshEditSelectedVertex = selectedMeshVertex,
-                            meshVertexOverride = if (previewScene?.id == firstScene?.id) draggedMeshVertex?.let { index ->
-                                draggedMeshVertexPosition?.let { index to (it.x to it.y) }
-                            } else null,
-                        )
+                        previewScene?.let { scene ->
+                            SceneFrameRenderer.render(
+                                canvas = previewCanvas,
+                                scene = scene,
+                                frame = previewFrame,
+                                framesPerSecond = current.framesPerSecond.coerceAtLeast(1),
+                                width = renderWidth,
+                                height = renderHeight,
+                                renderer = renderer,
+                                videoCompositor = previewVideoCompositor,
+                                cameraOverride = if (scene.id == firstScene?.id)
+                                    CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft) else null,
+                                ikTargetOverride = if (scene.id == firstScene?.id) draggedIkTarget?.let { it.x to it.y } else null,
+                                meshEditMeshId = if (scene.id == firstScene?.id) sampleArmMesh?.id else null,
+                                meshEditSelectedVertex = selectedMeshVertex,
+                                meshVertexOverride = if (scene.id == firstScene?.id) draggedMeshVertex?.let { index ->
+                                    draggedMeshVertexPosition?.let { index to (it.x to it.y) }
+                                } else null,
+                            )
+                        }
                         composeCanvas.nativeCanvas.drawBitmap(
                             previewBitmap,
                             null,
