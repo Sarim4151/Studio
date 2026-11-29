@@ -12,7 +12,8 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 - [ ] Define consistent project/scene/shot time boundaries and clip validation.
 - [ ] Make generation produce coherent, scene-aware visual composition and metadata.
 - [ ] Ensure imported assets are safely attached, provenance preserved, and graceful fallback reported.
-- [ ] Improve export checkpoint integrity and failure recovery.
+- [x] Add manifest structure checks before reusing render checkpoints (build/test verification pending).
+- [ ] Verify interrupted-render recovery and output cleanup end to end.
 
 ## Phase 2 — Automatic director and research workflow
 - [ ] Research ingestion, source citation and claim-to-source traceability.
