@@ -51,7 +51,7 @@ class AssetTimelineAttachmentTest {
 
     @Test fun extendingFirstSceneUpdatesWholeMasterDurationAcrossMultipleScenes() {
         val project = StudioProject(title = "Multi-scene").let { base ->
-            val second = base.scenes.single().copy(title = "Scene 2")
+            val second = base.scenes.single().copy(id = "scene-2", title = "Scene 2")
             base.copy(
                 durationFrames = 240,
                 scenes = listOf(base.scenes.single().copy(durationFrames = 120), second.copy(durationFrames = 120)),
