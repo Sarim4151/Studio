@@ -68,4 +68,34 @@ class AutoMotionAssetMatchingTest {
         val updated = AutoMotionGraphicsGenerator.attachAssets(project, listOf(asset("Ancient pottery vase")))
         assertEquals(0, updated.scenes.sumOf { it.images.size })
     }
+    @Test fun visualSuitabilityPrefersAdequateResolutionAndProjectAspectRatio() {
+        val brief = AutoMotionBrief(topic = "Orbital motion", durationSeconds = 30)
+        val lowResolution = asset("Orbital motion telescope").copy(imageWidth = 640, imageHeight = 480)
+        val frameMatched = asset("Orbital motion telescope").copy(imageWidth = 1920, imageHeight = 1080)
+        val portrait = asset("Orbital motion telescope").copy(imageWidth = 1080, imageHeight = 1920)
+
+        val ranked = AutoMotionAssetPlanner.selectRelevantLocalAssets(
+            brief,
+            listOf(lowResolution, portrait, frameMatched),
+            targetAspectRatio = 16f / 9f,
+        )
+
+        assertEquals(frameMatched.imageWidth, ranked.first().imageWidth)
+        assertTrue(
+            AutoMotionAssetPlanner.visualSuitabilityScore(0, 0, 16f / 9f) == 0,
+        )
+    }
+
+    @Test fun portraitProjectsPreferPortraitReferenceImages() {
+        val brief = AutoMotionBrief(topic = "Orbital motion", durationSeconds = 30)
+        val landscape = asset("Orbital motion telescope").copy(imageWidth = 1920, imageHeight = 1080)
+        val portrait = asset("Orbital motion telescope").copy(imageWidth = 1080, imageHeight = 1920)
+        val ranked = AutoMotionAssetPlanner.selectRelevantLocalAssets(
+            brief,
+            listOf(landscape, portrait),
+            targetAspectRatio = 9f / 16f,
+        )
+        assertEquals(portrait.imageHeight, ranked.first().imageHeight)
+    }
+
 }
