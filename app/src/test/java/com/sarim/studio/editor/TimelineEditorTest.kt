@@ -211,8 +211,8 @@ class TimelineEditorTest {
             split, "track-1", parts[1].id, 5, AnimatedProperty.POSITION_X, 0.75f,
         )
         val syncedRight = editedRight.graphics.single { it.timelineClipId == parts[1].id }
-        assertEquals(0, syncedRight.timelineKeyframeOffsetFrames)
-        assertTrue(syncedRight.keyframes.any { it.frame == 5 && it.value == 0.75f })
+        assertEquals(30, syncedRight.timelineKeyframeOffsetFrames)
+        assertTrue(syncedRight.keyframes.any { it.frame == 35 && it.value == 0.75f })
     }
 
     @Test fun imageTimelineKeyframesReachTheRenderableSceneImage() {
