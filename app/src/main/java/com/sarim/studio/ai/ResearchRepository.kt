@@ -52,9 +52,12 @@ object ResearchRepository {
             val terms = tokens(beat.narrationText).toSet()
             val matches = sources.map { source ->
                 val sourceTerms = tokens("${source.title} ${source.snippet}").toSet()
-                source to terms.count { it in sourceTerms }
-            }.filter { it.second > 0 }
-                .sortedByDescending { it.second }
+                val overlap = terms.intersect(sourceTerms)
+                source to overlap.size
+            }.filter { (source, score) ->
+                val overlap = terms.intersect(tokens("${source.title} ${source.snippet}").toSet())
+                score >= 2 || overlap.any { it.length >= 7 }
+            }.sortedByDescending { it.second }
                 .take(3)
                 .map { it.first.sourceUrl }
             beat.copy(sourceUrls = matches)
@@ -115,7 +118,23 @@ object ResearchRepository {
         }
     }
 
-    private fun tokens(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
+    private val stopWords = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "what", "when",
+        "where", "which", "about", "into", "does", "have", "will", "could",
+        "would", "should", "their", "there", "these", "those", "your", "they",
+        "them", "then", "than", "also", "how", "why", "one", "two",
+    )
+
+    private fun tokens(text: String): List<String> =
+        text.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 2 && it !in stopWords }
+            .map { token ->
+                when {
+                    token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
+                    token.length > 4 && token.endsWith("s") -> token.dropLast(1)
+                    else -> token
+                }
+            }
 
     private fun getJson(address: String): kotlinx.serialization.json.JsonElement {
         val connection = URL(address).openConnection() as HttpURLConnection
