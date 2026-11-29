@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetStore
@@ -344,6 +345,8 @@ private fun ProjectEditor(
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
+    var isGeneratingDirector by remember { mutableStateOf(false) }
+    var directorGenerationStatus by remember { mutableStateOf<String?>(null) }
     var showPluginBrowser by remember { mutableStateOf(false) }
     var previewVideoRequest by remember { mutableStateOf<Triple<String, Long, Float>?>(null) }
     var previewAudioRequest by remember { mutableStateOf<AudioPreviewRequest?>(null) }
@@ -2283,11 +2286,94 @@ private fun ProjectEditor(
     if (showDirector) {
         DirectorBriefDialog(
             existing = current.directorPlan?.brief,
+            isGenerating = isGeneratingDirector,
+            statusMessage = directorGenerationStatus,
             onDismiss = { showDirector = false },
             onSaveBrief = { brief ->
                 applyEdit(current.copy(directorPlan = DirectorPlan(brief = brief)))
                 showDirector = false
                 Toast.makeText(context, "Production brief saved to project", Toast.LENGTH_SHORT).show()
+            },
+            onGeneratePlan = { brief, endpoint, model, apiKey ->
+                showDirector = false
+                isGeneratingDirector = true
+                directorGenerationStatus = "Connecting to the configured language model…"
+                scope.launch {
+                    try {
+                        val provider = com.sarim.studio.ai.OpenAiCompatibleDirectorProvider(
+                            endpoint = endpoint,
+                            model = model,
+                            apiKey = apiKey.ifBlank { null },
+                        )
+                        val modelPlan = com.sarim.studio.ai.DirectorPlanOrchestrator.createDraft(provider, brief)
+                        directorGenerationStatus = "Building editable scenes and researching source leads…"
+                        val generated = withContext(Dispatchers.Default) {
+                            AutoMotionGraphicsGenerator.generateInto(
+                                current,
+                                AutoMotionBrief(
+                                    topic = brief.topic,
+                                    keyPoints = brief.keyPoints,
+                                    durationSeconds = brief.targetDurationSeconds,
+                                ),
+                            )
+                        }
+                        val generatedScript = requireNotNull(generated.directorPlan?.script)
+                        val modelScript = modelPlan.script ?: generatedScript
+                        val sources = runCatching {
+                            com.sarim.studio.ai.ResearchRepository.search(brief.topic, brief.keyPoints)
+                        }.getOrDefault(emptyList())
+                        val linkedScript = com.sarim.studio.ai.ResearchRepository.linkSourcesToBeats(
+                            modelScript, sources,
+                        ).copy(
+                            researchSources = sources,
+                            claims = generatedScript.claims.map { claim ->
+                                val claimTerms = claim.text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+                                val beat = modelScript.narration.maxByOrNull { narration ->
+                                    claimTerms.intersect(
+                                        narration.narrationText.lowercase()
+                                            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet(),
+                                    ).size
+                                }
+                                claim.copy(narrationBeatId = beat?.id)
+                            },
+                            factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
+                            researchNotes = modelScript.researchNotes + listOf(
+                                "Research results are source leads only. Each factual claim requires human review against the original source.",
+                                "Only user-supplied key points are tracked as explicit claims. Review additional factual assertions in the model-generated narration separately.",
+                            ),
+                        )
+                        val fallbackStoryboard = requireNotNull(generated.directorPlan).storyboard
+                        val storyboard = fallbackStoryboard.mapIndexed { index, fallback ->
+                            val candidate = modelPlan.storyboard.getOrNull(index) ?: fallback
+                            val scene = generated.scenes[index]
+                            val seconds = scene.durationFrames.toFloat() / generated.framesPerSecond
+                            candidate.copy(
+                                id = scene.id,
+                                shots = if (candidate.shots.isEmpty()) fallback.shots else candidate.shots.map {
+                                    it.copy(durationSeconds = seconds / candidate.shots.size)
+                                },
+                            )
+                        }
+                        val finalPlan = modelPlan.copy(
+                            brief = brief,
+                            script = linkedScript,
+                            storyboard = storyboard,
+                        )
+                        applyEdit(generated.copy(directorPlan = finalPlan))
+                        Toast.makeText(
+                            context,
+                            "AI director draft created · ${linkedScript.narration.size} beats · ${sources.size} research leads · NOT REVIEWED",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        directorGenerationStatus = "Director unavailable · ${error.message ?: "Unknown error"}"
+                        Toast.makeText(context, directorGenerationStatus, Toast.LENGTH_LONG).show()
+                    } finally {
+                        isGeneratingDirector = false
+                    }
+                }
             },
         )
     }
