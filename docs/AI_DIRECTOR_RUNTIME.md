@@ -11,13 +11,13 @@
 
 ## Research and claim review
 
-- Key points supplied in the brief become individual `ResearchClaim` records and are linked to the closest matching narration beat when a non-zero text overlap exists. Each narration beat also becomes its own reviewable `NARRATION_BEAT` claim candidate.
+- Key points supplied in the brief become individual `ResearchClaim` records and are linked to the closest matching narration beat when a non-zero text overlap exists. Narration beats are split at sentence boundaries into separate `NARRATION_BEAT` claim candidates; questions and short fragments are omitted, and candidates are capped to the plan limit.
 - Wikipedia lead extracts (bounded to 1,800 characters) and OpenAlex abstracts (bounded to 1,800 characters) are retrieved with timestamps. Search responses are size-bounded, HTTPS-only, restricted to known provider hosts and do not follow redirects. Per-provider/query failures and empty-result cases are now recorded in the production research notes.
 - Beat/source associations are relevance hints only. They are not citations and do not establish that a source supports a claim.
 - The narration draft UI lets a reviewer attach a recognized trusted source from the project's research library, enter a page/section/table/paragraph locator, add reviewer notes, open the original source and mark a claim supported, contradicted or insufficient. Untrusted or credential-bearing URLs cannot be attached as citations or opened from this UI.
 - A claim cannot be marked supported without an explicit citation. The overall script becomes `REVIEWED` only when every tracked claim is supported and cited; a contradicted claim sets `NEEDS_REVISION`.
 - Source citations and beat-level relevance links are separate. Model-generated source records and claims are not trusted: generation replaces model research records with the app's discovered source set and creates claim candidates from both user-supplied key points and narration beats.
-- Compound narration beats may contain multiple factual assertions; the current system tracks the whole beat as one candidate and does not yet split it into atomic claims or semantically compare evidence.
+- Sentence splitting is a deterministic heuristic, not semantic claim extraction: compound clauses within one sentence may still contain multiple assertions, and sentence fragments or abbreviations can be imperfectly classified. No candidate is automatically marked factual or verified.
 
 ## Action proposals and execution boundary
 
