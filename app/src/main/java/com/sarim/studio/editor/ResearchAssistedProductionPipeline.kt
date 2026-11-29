@@ -37,7 +37,7 @@ object ResearchAssistedProductionPipeline {
         val warnings = mutableListOf<String>()
         val sources = try {
             research(brief.topic, brief.keyPoints)
-                .filter(::isTrustedResearchLead)
+                .filter(ResearchRepository::isTrustedSource)
                 .distinctBy(ResearchSource::sourceUrl)
                 .take(12)
         } catch (cancelled: CancellationException) {
@@ -71,15 +71,4 @@ object ResearchAssistedProductionPipeline {
         return Result(updatedProject, sources.size, linked, warnings.distinct())
     }
 
-    private fun isTrustedResearchLead(source: ResearchSource): Boolean {
-        val url = runCatching { java.net.URI(source.sourceUrl) }.getOrNull() ?: return false
-        if (!url.scheme.equals("https", ignoreCase = true) || url.userInfo != null ||
-            (url.port != -1 && url.port != 443)
-        ) return false
-        val host = url.host?.lowercase() ?: return false
-        return host == "en.wikipedia.org" ||
-            host == "doi.org" ||
-            host == "api.openalex.org" ||
-            host == "openalex.org"
-    }
 }
