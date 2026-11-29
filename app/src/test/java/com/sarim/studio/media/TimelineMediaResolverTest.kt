@@ -81,6 +81,37 @@ class TimelineMediaResolverTest {
         }
     }
 
+    @Test fun keepsDecoderIdentityUniqueWhenTracksReuseClipIdsAndPreservesTrackOrder() {
+        val sharedIdClipA = TimelineClip(
+            id = "shared-clip",
+            layerId = "video-a",
+            durationFrames = 60,
+            sourceUri = "content://video/a",
+        )
+        val sharedIdClipB = TimelineClip(
+            id = "shared-clip",
+            layerId = "video-b",
+            durationFrames = 60,
+            sourceUri = "content://video/b",
+        )
+        val scene = StudioScene(
+            title = "Overlapping footage",
+            layers = listOf(
+                StudioLayer(id = "video-a", name = "Video A", kind = LayerKind.VIDEO),
+                StudioLayer(id = "video-b", name = "Video B", kind = LayerKind.VIDEO),
+            ),
+            tracks = listOf(
+                TimelineTrack(id = "track-a", name = "A", kind = TimelineTrackKind.VIDEO, clips = listOf(sharedIdClipA)),
+                TimelineTrack(id = "track-b", name = "B", kind = TimelineTrackKind.VIDEO, clips = listOf(sharedIdClipB)),
+            ),
+        )
+
+        val active = TimelineMediaResolver.activeVideoClips(scene, 1, 24)
+
+        assertEquals(listOf("track-a:shared-clip", "track-b:shared-clip"), active.map { it.decoderKey })
+        assertEquals(listOf("content://video/a", "content://video/b"), active.map { it.clip.sourceUri })
+    }
+
     private fun sceneWith(clip: TimelineClip) = StudioScene(
         title = "Video scene",
         layers = listOf(StudioLayer(id = "layer", name = "Video", kind = LayerKind.VIDEO)),
