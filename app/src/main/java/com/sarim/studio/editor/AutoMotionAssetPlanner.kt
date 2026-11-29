@@ -1,23 +1,37 @@
 package com.sarim.studio.editor
 
+import com.sarim.studio.data.AssetMediaFilter
 import com.sarim.studio.data.AssetProviderCatalog
 import com.sarim.studio.data.AssetStore
+import com.sarim.studio.data.RasterImageFilter
+import com.sarim.studio.data.RemoteAssetResult
 import com.sarim.studio.model.AssetRecord
+import com.sarim.studio.model.AssetType
+import com.sarim.studio.model.StudioScene
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.CancellationException
 
-/** Searches curated providers and imports only images with recognized reuse/adaptation licences. */
+/**
+ * Searches curated providers using scene context and imports only validated images/videos
+ * with recognized reuse/adaptation licences.
+ */
 object AutoMotionAssetPlanner {
     private val allowedProviders = setOf(
-        "Pexels",
         "Pixabay",
+        "Pexels",
         "Openverse",
         "Wikimedia Commons",
         "Art Institute of Chicago",
         "The Metropolitan Museum of Art",
         "Cleveland Museum of Art",
+    )
+
+    data class RankedRemoteCandidate(
+        val asset: RemoteAssetResult,
+        val score: Int,
+        val rationale: String,
     )
 
     fun selectRelevantLocalAssets(
@@ -28,10 +42,12 @@ object AutoMotionAssetPlanner {
     ): List<AssetRecord> {
         require(maxAssets in 1..6)
         return assets.asSequence()
-            .filter { it.type == com.sarim.studio.model.AssetType.IMAGE && isAutoUsableOpenLicense(it.licenseId, it.provider) }
-            .map { asset -> asset to (relevance(asset.title, brief) + visualSuitabilityScore(
-                asset.imageWidth, asset.imageHeight, targetAspectRatio
-            )) }
+            .filter { it.type == AssetType.IMAGE && isAutoUsableOpenLicense(it.licenseId, it.provider) }
+            .map { asset ->
+                asset to (relevance("${asset.title} ${asset.description}", brief) + visualSuitabilityScore(
+                    asset.imageWidth, asset.imageHeight, targetAspectRatio,
+                ))
+            }
             .filter { (_, score) -> score > 0 }
             .sortedByDescending { (_, score) -> score }
             .take(maxAssets)
@@ -39,10 +55,79 @@ object AutoMotionAssetPlanner {
             .toList()
     }
 
+    /** Builds scene-context search queries from storyboard visual hints, scene titles, and brief key points. */
+    internal fun buildSceneQueries(
+        brief: AutoMotionBrief,
+        scenes: List<StudioScene> = emptyList(),
+        maxQueries: Int = 5,
+    ): List<String> {
+        val sceneCues = scenes.flatMap { scene ->
+            scene.visualSearchHints.take(2) + listOf(scene.title)
+        } + brief.directorStoryboard.flatMap { scene ->
+            listOf(scene.title) + scene.shots.flatMap { it.visualElements }.take(2)
+        }
+        return (listOf(brief.topic) + brief.keyPoints.take(3) + sceneCues)
+            .map { it.trim().take(80) }
+            .filter { it.length >= 3 && !it.equals("Opening", true) && !it.equals("Takeaway", true) && !it.startsWith("Chapter ", true) }
+            .distinctBy { it.lowercase() }
+            .take(maxQueries.coerceIn(1, 8))
+    }
+
+    /** Multi-factor ranking considering semantic/keyword relevance, resolution, aspect ratio, duration, license, and size. */
+    internal fun rankRemoteCandidates(
+        candidates: List<RemoteAssetResult>,
+        brief: AutoMotionBrief,
+        targetAspectRatio: Float = 16f / 9f,
+        isVideo: Boolean = false,
+    ): List<RankedRemoteCandidate> {
+        val deduped = candidates
+            .distinctBy { it.downloadUrl.trim().lowercase() }
+            .distinctBy { "${it.provider}|${normalizePhrase(it.title)}" }
+
+        return deduped.mapNotNull { asset ->
+            val textBlob = listOf(asset.title, asset.description, asset.tags.joinToString(" "))
+                .filter(String::isNotBlank)
+                .joinToString(" ")
+            val relScore = relevance(textBlob, brief)
+            if (relScore <= 0) return@mapNotNull null
+
+            val visualScore = visualSuitabilityScore(asset.width, asset.height, targetAspectRatio)
+            val licenseScore = when {
+                asset.licenseId.equals("CC0-1.0", true) || asset.licenseId.equals("PDM", true) -> 2
+                asset.licenseId == "PIXABAY-CONTENT-LICENSE" || asset.licenseId == "PEXELS-CONTENT-LICENSE" -> 2
+                else -> 1
+            }
+            val durationScore = if (isVideo && asset.durationMs > 0L) {
+                val sec = asset.durationMs / 1000L
+                when (sec) {
+                    in 4L..45L -> 2
+                    in 2L..90L -> 1
+                    else -> 0
+                }
+            } else 0
+            val sizePenalty = when {
+                isVideo && asset.fileSizeBytes > 45_000_000L -> -2
+                !isVideo && asset.fileSizeBytes > 8_000_000L -> -2
+                else -> 0
+            }
+            val total = (relScore + visualScore + licenseScore + durationScore + sizePenalty).coerceAtLeast(1)
+            val rationale = buildString {
+                append("relevance=$relScore")
+                if (visualScore > 0) append(", visual=+$visualScore")
+                if (durationScore > 0) append(", duration=+$durationScore")
+                if (sizePenalty < 0) append(", largeFile=$sizePenalty")
+                append(", license=${asset.licenseId}")
+            }
+            RankedRemoteCandidate(asset, total, rationale)
+        }.sortedWith(compareByDescending<RankedRemoteCandidate> { it.score }.thenBy { it.asset.title.lowercase() })
+    }
+
     suspend fun discoverAndImport(
         brief: AutoMotionBrief,
         assetStore: AssetStore,
         maxAssets: Int = 6,
+        targetAspectRatio: Float = 16f / 9f,
+        scenes: List<StudioScene> = emptyList(),
         onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
         val auditLock = Any()
@@ -50,13 +135,12 @@ object AutoMotionAssetPlanner {
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders && it.isConfigured }
         if (providers.isEmpty()) audit("No supported online image provider is configured; the production will retain procedural visuals.")
-        val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
-            .map(String::trim).filter(String::isNotEmpty).distinct()
+        val queries = buildSceneQueries(brief, scenes, maxQueries = 4)
         val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
                 async {
                     try {
-                        provider.search(query, limit = 3)
+                        provider.search(query, limit = 4, filter = AssetMediaFilter.IMAGE)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -67,41 +151,49 @@ object AutoMotionAssetPlanner {
             }
         }.awaitAll().flatten()
             .distinctBy { it.downloadUrl }
+
         rawCandidates.filterNot { asset ->
-            asset.mimeType.startsWith("image/", ignoreCase = true) &&
+            RasterImageFilter.isSupportedRasterImage(asset.mimeType, asset.downloadUrl, asset.title) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }.forEach { asset ->
             val reason = when {
-                !asset.mimeType.startsWith("image/", ignoreCase = true) -> "provider result is not an image"
+                !RasterImageFilter.isSupportedRasterImage(asset.mimeType, asset.downloadUrl, asset.title) ->
+                    "unsupported or non-raster format (${asset.mimeType})"
                 !asset.downloadUrl.startsWith("https://", ignoreCase = true) -> "download URL is not HTTPS"
                 else -> "licence is unknown or does not permit reuse/adaptation"
             }
             audit("Skipped online image '${asset.title}': $reason.")
         }
-        val scoredCandidates = rawCandidates.filter { asset ->
-            asset.mimeType.startsWith("image/", ignoreCase = true) &&
+
+        val eligible = rawCandidates.filter { asset ->
+            RasterImageFilter.isSupportedRasterImage(asset.mimeType, asset.downloadUrl, asset.title) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-        }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
-        scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
-            audit("Skipped online image '${asset.title}': no topic or key-point title match.")
         }
-        val rankedCandidates = scoredCandidates.filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }
-        rankedCandidates.drop(maxAssets).forEach { (asset, _) ->
-            audit("Skipped online image '${asset.title}': the automatic import limit is ${maxAssets} assets.")
+        val ranked = rankRemoteCandidates(eligible, brief, targetAspectRatio, isVideo = false)
+        if (eligible.isNotEmpty() && ranked.isEmpty()) {
+            audit("Skipped ${eligible.size} online image(s): no relevant topic, key-point, or scene-context match.")
         }
-        val candidates = rankedCandidates.take(maxAssets)
+        ranked.drop(maxAssets).forEach { candidate ->
+            audit("Skipped online image '${candidate.asset.title}': automatic import limit is $maxAssets assets.")
+        }
 
-        val imported = candidates.mapNotNull { (asset, _) ->
+        val imported = mutableListOf<AssetRecord>()
+        var fallbackUsed = false
+        for (candidate in ranked) {
+            if (imported.size >= maxAssets) break
             try {
-                assetStore.importRemoteAsset(asset)
+                val record = assetStore.importRemoteAsset(candidate.asset)
+                if (fallbackUsed) {
+                    audit("Selected fallback image '${candidate.asset.title}' (${candidate.rationale}) after higher-ranked download failure.")
+                }
+                imported += record
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                audit("Skipped online image '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
-                null
+                fallbackUsed = true
+                audit("Skipped online image '${candidate.asset.title}': download/import failed (${error.message ?: "unknown error"}).")
             }
         }
         if (imported.isEmpty() && providers.isNotEmpty()) {
@@ -110,28 +202,28 @@ object AutoMotionAssetPlanner {
         imported
     }
 
-
-    /** Searches only the official Pexels/Pixabay footage endpoints and imports free-licence MP4s. */
+    /** Searches official Pixabay/Pexels footage endpoints and imports validated free-licence MP4s. */
     suspend fun discoverAndImportVideos(
         brief: AutoMotionBrief,
         assetStore: AssetStore,
         maxAssets: Int = 6,
+        targetAspectRatio: Float = 16f / 9f,
+        scenes: List<StudioScene> = emptyList(),
         onAudit: (String) -> Unit = {},
     ): List<AssetRecord> = coroutineScope {
         val auditLock = Any()
         fun audit(message: String) = synchronized(auditLock) { onAudit(message) }
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter {
-            it.providerName in setOf("Pexels", "Pixabay") && it.isConfigured
+            it.providerName in setOf("Pixabay", "Pexels") && it.isConfigured
         }
-        if (providers.isEmpty()) audit("No Pexels or Pixabay video provider is configured; procedural motion backgrounds remain the fallback.")
-        val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
-            .map(String::trim).filter(String::isNotEmpty).distinct()
+        if (providers.isEmpty()) audit("No Pixabay or Pexels video provider is configured; procedural motion backgrounds remain the fallback.")
+        val queries = buildSceneQueries(brief, scenes, maxQueries = 4)
         val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
                 async {
                     try {
-                        provider.search(query, limit = 4)
+                        provider.search(query, limit = 4, filter = AssetMediaFilter.VIDEO)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -142,39 +234,31 @@ object AutoMotionAssetPlanner {
             }
         }.awaitAll().flatten()
             .distinctBy { it.downloadUrl }
-        rawCandidates.filterNot { asset ->
+
+        val eligible = rawCandidates.filter { asset ->
             asset.assetType.equals("Video", ignoreCase = true) &&
                 asset.mimeType.equals("video/mp4", ignoreCase = true) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                asset.provider in setOf("Pexels", "Pixabay") &&
+                asset.provider in setOf("Pixabay", "Pexels") &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-        }.forEach { asset ->
-            audit("Skipped online footage '${asset.title}': unsupported media format, provider or licence.")
         }
-        val scoredCandidates = rawCandidates.filter { asset ->
-            asset.assetType.equals("Video", ignoreCase = true) &&
-                asset.mimeType.equals("video/mp4", ignoreCase = true) &&
-                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                asset.provider in setOf("Pexels", "Pixabay") &&
-                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-        }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
-        scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
-            audit("Skipped online footage '${asset.title}': no topic or key-point title match.")
-        }
-        val rankedCandidates = scoredCandidates.filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }
-        rankedCandidates.drop(maxAssets).forEach { (asset, _) ->
-            audit("Skipped online footage '${asset.title}': the automatic import limit is ${maxAssets} assets.")
-        }
-        val candidates = rankedCandidates.take(maxAssets)
-        val imported = candidates.mapNotNull { (asset, _) ->
+        val ranked = rankRemoteCandidates(eligible, brief, targetAspectRatio, isVideo = true)
+
+        val imported = mutableListOf<AssetRecord>()
+        var fallbackUsed = false
+        for (candidate in ranked) {
+            if (imported.size >= maxAssets) break
             try {
-                assetStore.importRemoteVideoAsset(asset)
+                val record = assetStore.importRemoteVideoAsset(candidate.asset)
+                if (fallbackUsed) {
+                    audit("Selected fallback footage '${candidate.asset.title}' (${candidate.rationale}) after higher-ranked download failure.")
+                }
+                imported += record
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                audit("Skipped online footage '${asset.title}': download/import failed (${error.message ?: "unknown error"}).")
-                null
+                fallbackUsed = true
+                audit("Skipped online footage '${candidate.asset.title}': download/import failed (${error.message ?: "unknown error"}).")
             }
         }
         if (imported.isEmpty() && providers.isNotEmpty()) {
@@ -211,7 +295,7 @@ object AutoMotionAssetPlanner {
     }
 
     /**
-     * Adds a small deterministic bonus for useful source resolution and a frame-compatible
+     * Adds a deterministic bonus for useful source resolution and a frame-compatible
      * aspect ratio. Unknown dimensions remain neutral so older catalogue entries still rank.
      */
     internal fun visualSuitabilityScore(width: Int, height: Int, targetAspectRatio: Float): Int {
@@ -238,11 +322,16 @@ object AutoMotionAssetPlanner {
         val titleTokens = tokens(title).toSet()
         val topicTokens = tokens(brief.topic).toSet()
         val keyPointTokens = brief.keyPoints.flatMap(::tokens).toSet()
-        if (titleTokens.isEmpty() || (topicTokens.isEmpty() && keyPointTokens.isEmpty())) return 0
+        val storyboardTokens = brief.directorStoryboard.flatMap { scene ->
+            tokens(scene.title) + tokens(scene.purpose) + scene.shots.flatMap { shot ->
+                tokens(shot.description) + shot.visualElements.flatMap(::tokens)
+            }
+        }.toSet()
+        if (titleTokens.isEmpty() || (topicTokens.isEmpty() && keyPointTokens.isEmpty() && storyboardTokens.isEmpty())) return 0
 
-        // Weight topic matches above supporting key-point matches, then reward exact phrases.
         var score = topicTokens.count { it in titleTokens } * 4
         score += keyPointTokens.count { it in titleTokens } * 2
+        score += storyboardTokens.count { it in titleTokens } * 2
         val normalizedTitle = normalizePhrase(title)
         val normalizedTopic = normalizePhrase(brief.topic)
         if (normalizedTopic.length >= 4 && normalizedTitle.contains(normalizedTopic)) score += 10
@@ -267,5 +356,4 @@ object AutoMotionAssetPlanner {
                     else -> token
                 }
             }
-
 }

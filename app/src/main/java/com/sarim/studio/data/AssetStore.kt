@@ -180,13 +180,33 @@ class AssetStore(context: Context) {
         maxBytes: Long = 15_000_000L,
     ): AssetRecord = withContext(Dispatchers.IO) {
         require(maxBytes in 1_000_000L..25_000_000L)
+        require(RasterImageFilter.isSupportedRasterImage(asset.mimeType, asset.downloadUrl, asset.title)) {
+            "Automatic asset import accepts supported raster images (JPEG/PNG/WebP) only"
+        }
+        // Prevent duplicate downloads if an identical source was already imported and still exists on disk
+        mutex.withLock {
+            readIndex().firstOrNull { existing ->
+                existing.type == AssetType.IMAGE &&
+                    existing.sourceUrl.isNotBlank() &&
+                    existing.sourceUrl == asset.sourcePageUrl &&
+                    existing.title.equals(asset.title, ignoreCase = true) &&
+                    File(root, existing.relativePath).isFile
+            }
+        }?.let { return@withContext it }
+        require(inFlightDownloadUrls.add(asset.downloadUrl)) {
+            "Download already in progress for ${asset.title}"
+        }
         val remote = URL(asset.downloadUrl)
-        require(asset.mimeType.startsWith("image/", ignoreCase = true)) { "Automatic asset import accepts images only" }
-        val connection = openSafeAssetConnection(
-            remote,
-            "StudioAndroid/0.1 (automatic motion graphics assets)",
-            "image/*"
-        )
+        val connection = try {
+            openSafeAssetConnectionWithRetry(
+                remote,
+                AssetHttpClient.DEFAULT_USER_AGENT,
+                "image/jpeg,image/png,image/webp,image/*",
+            )
+        } catch (error: Throwable) {
+            inFlightDownloadUrls.remove(asset.downloadUrl)
+            throw error
+        }
         val temporary = File(originals, "${UUID.randomUUID()}.part")
         activeTemporaryPaths.add(temporary.absolutePath)
         try {
@@ -251,6 +271,10 @@ class AssetStore(context: Context) {
                     restrictions = asset.restrictions,
                     imageWidth = imageBounds.outWidth,
                     imageHeight = imageBounds.outHeight,
+                    description = asset.description.take(400),
+                    thumbnailUrl = asset.previewUrl.take(512),
+                    downloadStatus = "COMPLETED",
+                    validationStatus = "VALIDATED",
                 )
                 writeIndex(readIndex() + record)
                 record
@@ -260,6 +284,7 @@ class AssetStore(context: Context) {
             throw error
         } finally {
             activeTemporaryPaths.remove(temporary.absolutePath)
+            inFlightDownloadUrls.remove(asset.downloadUrl)
             connection.disconnect()
         }
     }
@@ -276,12 +301,29 @@ class AssetStore(context: Context) {
         require(asset.provider == "Pexels" || asset.provider == "Pixabay")
         require(asset.licenseId == "PEXELS-CONTENT-LICENSE" || asset.licenseId == "PIXABAY-CONTENT-LICENSE")
         require(asset.mimeType.equals("video/mp4", ignoreCase = true))
+        mutex.withLock {
+            readIndex().firstOrNull { existing ->
+                existing.type == AssetType.VIDEO &&
+                    existing.sourceUrl.isNotBlank() &&
+                    existing.sourceUrl == asset.sourcePageUrl &&
+                    existing.title.equals(asset.title, ignoreCase = true) &&
+                    File(root, existing.relativePath).isFile
+            }
+        }?.let { return@withContext it }
+        require(inFlightDownloadUrls.add(asset.downloadUrl)) {
+            "Video download already in progress for ${asset.title}"
+        }
         val remote = URL(asset.downloadUrl)
-        val connection = openSafeAssetConnection(
-            remote,
-            "StudioAndroid/0.1 (automatic motion graphics footage)",
-            "video/mp4,application/octet-stream"
-        )
+        val connection = try {
+            openSafeAssetConnectionWithRetry(
+                remote,
+                AssetHttpClient.DEFAULT_USER_AGENT,
+                "video/mp4,application/octet-stream",
+            )
+        } catch (error: Throwable) {
+            inFlightDownloadUrls.remove(asset.downloadUrl)
+            throw error
+        }
         val temporary = File(originals, "${UUID.randomUUID()}.part")
         activeTemporaryPaths.add(temporary.absolutePath)
         try {
@@ -342,6 +384,13 @@ class AssetStore(context: Context) {
                     licenseUrl = asset.licenseUrl,
                     attribution = asset.attribution,
                     restrictions = asset.restrictions,
+                    imageWidth = asset.width.coerceAtLeast(0),
+                    imageHeight = asset.height.coerceAtLeast(0),
+                    description = asset.description.take(400),
+                    durationMs = asset.durationMs.coerceAtLeast(0L),
+                    thumbnailUrl = asset.previewUrl.take(512),
+                    downloadStatus = "COMPLETED",
+                    validationStatus = "VALIDATED",
                 )
                 writeIndex(readIndex() + record)
                 record
@@ -351,6 +400,7 @@ class AssetStore(context: Context) {
             throw error
         } finally {
             activeTemporaryPaths.remove(temporary.absolutePath)
+            inFlightDownloadUrls.remove(asset.downloadUrl)
             connection.disconnect()
         }
     }
@@ -361,6 +411,22 @@ class AssetStore(context: Context) {
         val file = File(root, record.relativePath).canonicalFile
         require(file.path.startsWith(rootPath) && file.isFile) { "Asset file is missing or outside the library" }
         return Uri.fromFile(file)
+    }
+
+    private suspend fun openSafeAssetConnectionWithRetry(
+        initialUrl: URL,
+        userAgent: String,
+        accept: String,
+        retryPolicy: BoundedAssetRetryPolicy = BoundedAssetRetryPolicy(maxAttempts = 3, initialDelayMs = 400L, maxDelayMs = 4_000L),
+    ): HttpURLConnection = AssetHttpClient.executeWithBackoff(policy = retryPolicy) {
+        val connection = openSafeAssetConnection(initialUrl, userAgent, accept)
+        val code = connection.responseCode
+        if (code == 429 || code == 408 || code in 500..599) {
+            val retryAfter = AssetHttpClient.parseRetryAfterMs(connection.getHeaderField("Retry-After"))
+            connection.disconnect()
+            throw AssetHttpException(code, retryAfter, "Asset server returned HTTP $code")
+        }
+        connection
     }
 
     private fun openSafeAssetConnection(
@@ -456,6 +522,7 @@ class AssetStore(context: Context) {
         private val processMutex = Mutex()
         // Shared across AssetStore instances in this app process; process death clears abandoned entries.
         private val activeTemporaryPaths = ConcurrentHashMap.newKeySet<String>()
+        private val inFlightDownloadUrls = ConcurrentHashMap.newKeySet<String>()
     }
 
     data class AssetProvenance(

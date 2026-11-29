@@ -84,7 +84,7 @@ fun AssetBrowserDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = { showApiKeys = true }, modifier = Modifier.weight(1f)) { Text("API keys") }
-                    Text("Pexels and Pixabay require free API keys", style = MaterialTheme.typography.labelSmall,
+                    Text("Pixabay (recommended) & Pexels (optional) use encrypted API keys", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 }
                 Button(
@@ -133,7 +133,12 @@ fun AssetBrowserDialog(
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(asset.title, style = MaterialTheme.typography.titleSmall)
                                         Text("${asset.provider}  ·  ${asset.assetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
+                                        val metaLine = buildString {
+                                            append(asset.mimeType)
+                                            if (asset.width > 0 && asset.height > 0) append(" · ${asset.width}×${asset.height}")
+                                            if (asset.durationMs > 0L) append(" · ${asset.durationMs / 1000}s")
+                                        }
+                                        Text(metaLine, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                                 Text("By: ${asset.creator.ifBlank { "Creator not supplied" }}", style = MaterialTheme.typography.bodySmall)

@@ -1,0 +1,326 @@
+package com.sarim.studio.data
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+class Phase3AssetProvidersTest {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun metHandlesJsonNullEmptyMissingFieldsAndValidArtwork(): Unit = runBlocking {
+        val provider = MetropolitanMuseumProvider(
+            jsonFetcher = { url ->
+                when {
+                    url.contains("q=nulltest") -> json.parseToJsonElement("""{"total":0,"objectIDs":null}""")
+                    url.contains("q=empty") -> json.parseToJsonElement("""{"total":0}""")
+                    url.contains("q=valid") -> json.parseToJsonElement("""{"total":2,"objectIDs":[101,102]}""")
+                    url.endsWith("/101") -> json.parseToJsonElement(
+                        """{"objectID":101,"isPublicDomain":true,"title":"Starry Map","primaryImage":"https://images.metmuseum.org/full.jpg","primaryImageSmall":"https://images.metmuseum.org/small.jpg","artistDisplayName":"Jane Doe","objectURL":"https://www.metmuseum.org/art/collection/search/101"}""",
+                    )
+                    url.endsWith("/102") -> json.parseToJsonElement(
+                        """{"objectID":102,"isPublicDomain":false,"title":"Restricted","primaryImage":"https://images.metmuseum.org/r.jpg"}""",
+                    )
+                    else -> json.parseToJsonElement("""{}""")
+                }
+            },
+        )
+        assertTrue(provider.search("nulltest").isEmpty())
+        assertTrue(provider.search("empty").isEmpty())
+        val valid = provider.search("valid")
+        assertEquals(1, valid.size)
+        assertEquals("Starry Map", valid.single().title)
+        assertEquals("https://images.metmuseum.org/small.jpg", valid.single().downloadUrl)
+        assertEquals("CC0-1.0", valid.single().licenseId)
+        assertEquals("Jane Doe", valid.single().creator)
+    }
+
+    @Test
+    fun artInstituteSendsDocumentedHeaderParsesValidAndHandlesHttp403Gracefully(): Unit = runBlocking {
+        var capturedHeaders = emptyMap<String, String>()
+        val okProvider = ArtInstituteProvider(
+            jsonFetcher = { _, headers ->
+                capturedHeaders = headers
+                json.parseToJsonElement(
+                    """
+                    {
+                      "config": {"iiif_url": "https://www.artic.edu/iiif/2"},
+                      "data": [
+                        {"id": 10, "title": "Ocean Study", "image_id": "abc-123", "artist_title": "Artist A", "is_public_domain": true, "thumbnail": {"width": 1600, "height": 900, "alt_text": "Waves"}},
+                        {"id": 11, "title": "No Image", "image_id": null, "is_public_domain": true}
+                      ]
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val results = okProvider.search("ocean")
+        assertTrue(capturedHeaders["AIC-User-Agent"].orEmpty().contains("StudioAndroid"))
+        assertEquals(1, results.size)
+        assertEquals("Ocean Study", results.single().title)
+        assertEquals(1600, results.single().width)
+        assertEquals("https://www.artic.edu/iiif/2/abc-123/full/1686,/0/default.jpg", results.single().downloadUrl)
+
+        val forbiddenProvider = ArtInstituteProvider(
+            jsonFetcher = { _, _ -> throw AssetHttpException(403, null, "Asset provider returned HTTP 403") },
+        )
+        val error = assertThrows(AssetHttpException::class.java) {
+            runBlocking { forbiddenProvider.search("ocean") }
+        }
+        assertEquals(403, error.httpStatus)
+        assertFalse(error.isRetryable)
+    }
+
+    @Test
+    fun wikimediaRequestsMimeSizeFiltersSvgAndPdfAndPrefersRasterThumbnail(): Unit = runBlocking {
+        val provider = WikimediaCommonsProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "query": {
+                        "pages": [
+                          {
+                            "title": "File:Ocean_current_map.jpg",
+                            "imageinfo": [{
+                              "url": "https://upload.wikimedia.org/wikipedia/commons/full.jpg",
+                              "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1600px-full.jpg",
+                              "mime": "image/jpeg",
+                              "thumbwidth": 1600,
+                              "thumbheight": 900,
+                              "size": 524288,
+                              "extmetadata": {
+                                "Artist": {"value": "NASA"},
+                                "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0/"}
+                              }
+                            }]
+                          },
+                          {
+                            "title": "File:Diagram.svg",
+                            "imageinfo": [{
+                              "url": "https://upload.wikimedia.org/wikipedia/commons/Diagram.svg",
+                              "mime": "image/svg+xml"
+                            }]
+                          },
+                          {
+                            "title": "File:Paper.pdf",
+                            "imageinfo": [{
+                              "url": "https://upload.wikimedia.org/wikipedia/commons/Paper.pdf",
+                              "mime": "application/pdf"
+                            }]
+                          }
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val url = provider.buildSearchUrl("ocean", 5)
+        assertTrue(url.contains("iiprop=url%7Cmime%7Csize%7Cextmetadata"))
+        assertTrue(url.contains("iiurlwidth=1600"))
+
+        val results = provider.search("ocean", 5)
+        assertEquals(1, results.size)
+        val item = results.single()
+        assertEquals("image/jpeg", item.mimeType)
+        assertEquals("https://upload.wikimedia.org/wikipedia/commons/thumb/1600px-full.jpg", item.downloadUrl)
+        assertEquals(1600, item.width)
+        assertEquals("CC BY-SA 4.0", item.licenseId)
+        assertFalse(RasterImageFilter.isSupportedRasterImage("image/svg+xml", "https://example.org/a.svg"))
+        assertFalse(RasterImageFilter.isSupportedRasterImage("application/pdf", "https://example.org/a.pdf"))
+        assertFalse(RasterImageFilter.isSupportedRasterImage("image/jpeg", "https://example.org/fake.svg"))
+    }
+
+    @Test
+    fun assetHttpClientRespectsRetryAfterBoundsRetriesAndStopsOnPermanentHttp(): Unit = runBlocking {
+        assertEquals(2_000L, AssetHttpClient.parseRetryAfterMs("2"))
+
+        var calls = 0
+        val delays = mutableListOf<Long>()
+        val value = AssetHttpClient.executeWithBackoff(
+            policy = BoundedAssetRetryPolicy(maxAttempts = 3, initialDelayMs = 100L, maxDelayMs = 500L),
+            delayFn = { delays += it },
+            jitterFn = { 0.0 },
+        ) {
+            calls++
+            if (calls == 1) throw AssetHttpException(429, retryAfterMs = 1_500L, message = "HTTP 429")
+            if (calls == 2) throw IOException("transient socket error")
+            "ok"
+        }
+        assertEquals("ok", value)
+        assertEquals(3, calls)
+        assertEquals(listOf(1_500L, 200L), delays)
+
+        // Permanent 403 must stop after 1 attempt
+        var permanentCalls = 0
+        assertThrows(AssetHttpException::class.java) {
+            runBlocking {
+                AssetHttpClient.executeWithBackoff(
+                    policy = BoundedAssetRetryPolicy(maxAttempts = 3, initialDelayMs = 50L),
+                    delayFn = {},
+                ) {
+                    permanentCalls++
+                    throw AssetHttpException(403, null, "Forbidden")
+                }
+            }
+        }
+        assertEquals(1, permanentCalls)
+    }
+
+    @Test
+    fun pixabayParsesImagesVideosThumbnailsRenditionsAndEnforces24hCache(): Unit = runBlocking {
+        var now = 1_000_000L
+        val cache = AssetSearchCache(cacheFile = null, clockMs = { now })
+        var networkCalls = 0
+        val provider = PixabayProvider(
+            apiKey = { "test-pixabay-key" },
+            cache = cache,
+            jsonFetcher = { url ->
+                networkCalls++
+                if (url.contains("/api/videos/")) {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "hits": [{
+                            "id": 77,
+                            "tags": "ocean, currents, earth",
+                            "duration": 18,
+                            "user": "OceanFilmer",
+                            "pageURL": "https://pixabay.com/videos/id-77/",
+                            "videos": {
+                              "large": {"url": "https://cdn.pixabay.com/large.mp4", "width": 3840, "height": 2160, "size": 90000000, "thumbnail": "https://cdn.pixabay.com/thumb-l.jpg"},
+                              "medium": {"url": "https://cdn.pixabay.com/med.mp4", "width": 1280, "height": 720, "size": 12000000, "thumbnail": "https://cdn.pixabay.com/thumb-m.jpg"},
+                              "small": {"url": "https://cdn.pixabay.com/small.mp4", "width": 640, "height": 360, "size": 4000000, "thumbnail": "https://cdn.pixabay.com/thumb-s.jpg"}
+                            }
+                          }]
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "hits": [{
+                            "id": 88,
+                            "tags": "ocean, waves",
+                            "user": "WaveShot",
+                            "pageURL": "https://pixabay.com/photos/id-88/",
+                            "previewURL": "https://cdn.pixabay.com/prev.jpg",
+                            "largeImageURL": "https://cdn.pixabay.com/large.jpg",
+                            "imageWidth": 1920,
+                            "imageHeight": 1080,
+                            "imageSize": 450000
+                          }]
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            },
+        )
+
+        val videos = provider.search("ocean", 5, AssetMediaFilter.VIDEO)
+        assertEquals(1, videos.size)
+        val vid = videos.single()
+        assertEquals("Video", vid.assetType)
+        assertEquals("https://cdn.pixabay.com/med.mp4", vid.downloadUrl) // skipped 4K/90MB large, chose 720p medium
+        assertEquals("https://cdn.pixabay.com/thumb-m.jpg", vid.previewUrl)
+        assertEquals(1280, vid.width)
+        assertEquals(720, vid.height)
+        assertEquals(18_000L, vid.durationMs)
+        assertEquals(1, networkCalls)
+
+        // Within 24 hours -> served from cache without network call
+        now += 12L * 60L * 60L * 1000L
+        val cached = provider.search("ocean", 5, AssetMediaFilter.VIDEO)
+        assertEquals(1, cached.size)
+        assertEquals(1, networkCalls)
+
+        // Past 24 hours -> cache expires and refreshes
+        now += 13L * 60L * 60L * 1000L
+        provider.search("ocean", 5, AssetMediaFilter.VIDEO)
+        assertEquals(2, networkCalls)
+
+        // Missing API key rejected
+        val unconfigured = PixabayProvider(apiKey = { null })
+        assertFalse(unconfigured.isConfigured)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { unconfigured.search("ocean") }
+        }
+    }
+
+    @Test
+    fun openverseNasaAndClevelandParseMetadataFilterUnsupportedAndPreserveLicences(): Unit = runBlocking {
+        val openverse = OpenverseImagesProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "results": [
+                        {"id":"ov1","title":"Nebula","url":"https://images.example.org/nebula.jpg","thumbnail":"https://images.example.org/thumb.jpg","foreign_landing_url":"https://openverse.org/image/ov1","filetype":"jpg","creator":"Astro","license":"by","license_version":"4.0","width":1920,"height":1080},
+                        {"id":"ov2","title":"Vector","url":"https://images.example.org/icon.svg","filetype":"svg","license":"cc0"}
+                      ]
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val ovResults = openverse.search("nebula")
+        assertEquals(1, ovResults.size)
+        assertEquals("BY-4.0", ovResults.single().licenseId)
+
+        val nasa = NasaImagesProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "collection": {
+                        "items": [{
+                          "data": [{"nasa_id":"PIA12345","title":"Europa Surface","center":"JPL","description":"Icy crust","keywords":["Europa","Jupiter"]}],
+                          "links": [{"href":"https://images-assets.nasa.gov/image/PIA12345/PIA12345~thumb.jpg"}]
+                        }]
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val nasaResults = nasa.search("europa")
+        assertEquals(1, nasaResults.size)
+        assertEquals("NASA / JPL", nasaResults.single().attribution)
+        assertEquals("NASA-MEDIA-TERMS-REVIEW", nasaResults.single().licenseId)
+
+        val cleveland = ClevelandMuseumProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "data": [{
+                        "id": 500,
+                        "title": "Celestial Globe",
+                        "url": "https://www.clevelandart.org/art/500",
+                        "creators": [{"description": "Maker X"}],
+                        "images": {
+                          "web": {"url": "https://openaccess-cdn.clevelandart.org/500_web.jpg", "width": "900", "height": "600"},
+                          "print": {"url": "https://openaccess-cdn.clevelandart.org/500_print.jpg", "width": "1800", "height": "1200"},
+                          "full": {"url": "https://openaccess-cdn.clevelandart.org/500_full.tif", "width": "8000", "height": "6000"}
+                        }
+                      }]
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val cmaResults = cleveland.search("globe")
+        assertEquals(1, cmaResults.size)
+        assertEquals("https://openaccess-cdn.clevelandart.org/500_print.jpg", cmaResults.single().downloadUrl)
+        assertEquals("CC0-1.0", cmaResults.single().licenseId)
+        assertEquals(1800, cmaResults.single().width)
+    }
+}

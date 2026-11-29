@@ -20,9 +20,19 @@ data class AssetRecord(
     val licenseUrl: String = "",
     val attribution: String = "",
     val restrictions: String = "",
-    /** Decoded from image headers without allocating a full bitmap; zero means unknown. */
+    /** Decoded from image headers or video metadata without allocating full frames; zero means unknown. */
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
+    /** Optional description/tags preserved from provider metadata. */
+    val description: String = "",
+    /** Video or audio duration in milliseconds; zero for static images or unknown duration. */
+    val durationMs: Long = 0L,
+    /** Optional remote preview thumbnail URL for visual library display. */
+    val thumbnailUrl: String = "",
+    /** Download lifecycle state (e.g., COMPLETED, FAILED). */
+    val downloadStatus: String = "COMPLETED",
+    /** Media integrity validation state (e.g., VALIDATED, UNVERIFIED, FAILED). */
+    val validationStatus: String = "VALIDATED",
 )
 
 @Serializable
