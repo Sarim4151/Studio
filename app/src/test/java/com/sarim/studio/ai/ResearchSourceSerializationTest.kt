@@ -87,7 +87,7 @@ class ResearchSourceSerializationTest {
             narration = emptyList(),
             estimatedDurationSeconds = 30,
             researchSources = listOf(
-                ResearchSource("Paper", "https://doi.org/10.1234/example", "OpenAlex", "Published 2024", 2024, "https://doi.org/10.1234/example"),
+                ResearchSource("Paper", "https://doi.org/10.1234/example", "OpenAlex", "Published 2024", 2024, "https://doi.org/10.1234/example", "Abstract excerpt", 1_700_000_000_000L),
             ),
             factCheckStatus = FactCheckStatus.IN_PROGRESS,
         )
@@ -100,6 +100,7 @@ class ResearchSourceSerializationTest {
             """{"title":"Legacy","logline":"Old","narration":[],"estimatedDurationSeconds":10}""",
         )
         assertTrue(legacy.researchSources.isEmpty())
+        assertTrue(legacy.claims.isEmpty())
         assertTrue(legacy.factCheckStatus == FactCheckStatus.NOT_REVIEWED)
     }
 }
