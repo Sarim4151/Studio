@@ -133,6 +133,7 @@ object AutoMotionGraphicsGenerator {
 
         val storyboard = scenes.mapIndexed { sceneIndex, scene ->
             StoryboardScene(
+                id = scene.id,
                 title = scene.title,
                 purpose = "Animated visual beat for ${brief.topic.trim()}",
                 narrationBeatIds = listOfNotNull(beatBySceneId[scene.id]?.id),
