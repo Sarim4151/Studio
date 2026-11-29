@@ -416,6 +416,11 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(runCatching {
             AutoMotionBrief("Topic", dataPoints = (1..9).map { AutoMotionDataPoint("P$it", it.toFloat()) })
         }.isFailure)
+        assertTrue(runCatching {
+            AutoMotionBrief("Topic", directorStoryboard = List(121) { index ->
+                com.sarim.studio.ai.StoryboardScene(title = "Scene $index", purpose = "Purpose")
+            })
+        }.isFailure)
     }
 
     @Test fun skippedAssetAndProceduralFallbackAreRecordedInProject() {
