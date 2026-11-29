@@ -133,7 +133,7 @@ private object UrlConnectionDirectorTransport : DirectorHttpTransport {
                 }
                 output.toString()
             }.orEmpty()
-            check(status in 200..299) { "Director provider returned HTTP $status: ${response.take(500)}" }
+            check(status in 200..299) { "Director provider returned HTTP $status" }
             return response
         } catch (cancelled: CancellationException) {
             throw cancelled
