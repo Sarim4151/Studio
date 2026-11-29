@@ -143,6 +143,22 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun refusesCitationFromUntrustedResearchUrlEvenWhenPresentInProjectLibrary() {
+        val source = ResearchSource("Lookalike", "https://en.wikipedia.org.attacker.example/page", "Unknown")
+        val script = ProductionScript(
+            title = "Test",
+            logline = "Draft",
+            narration = emptyList(),
+            estimatedDurationSeconds = 30,
+            researchSources = listOf(source),
+            claims = listOf(ResearchClaim(id = "claim-1", text = "A factual claim")),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            DirectorPlanReview.attachClaimCitation(script, "claim-1", source.sourceUrl)
+        }
+    }
+
+    @Test
     fun citationLocatorAndReviewerNotePersistWithClaimReview() {
         val source = ResearchSource("Star formation paper", "https://doi.org/10.1234/stars", "OpenAlex")
         val script = ProductionScript(
