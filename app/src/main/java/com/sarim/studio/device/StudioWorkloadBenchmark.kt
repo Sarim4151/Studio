@@ -8,6 +8,8 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.PowerManager
 import com.sarim.studio.media.Yuv420Converter
@@ -18,11 +20,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class WorkloadBenchmarkResult(
     val canvasFramesPerSecond: Double,
     val yuvFramesPerSecond: Double,
     val encoderFramesPerSecond: Double?,
+    val decoderFramesPerSecond: Double?,
     val encoderName: String?,
     val encodedFrames: Int,
     val elapsedMs: Long,
@@ -34,6 +38,7 @@ data class WorkloadBenchmarkResult(
         appendLine("Canvas draw: %.1f FPS".format(canvasFramesPerSecond))
         appendLine("ARGB to YUV420: %.1f FPS".format(yuvFramesPerSecond))
         appendLine("H.264 encoder: ${encoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "not available"}")
+        appendLine("MediaMetadataRetriever decode: ${decoderFramesPerSecond?.let { "%.1f FPS".format(it) } ?: "not available"}")
         appendLine("Encoder: ${encoderName ?: "not available"}")
         appendLine("Encoded frames: $encodedFrames")
         appendLine("Elapsed: $elapsedMs ms")
@@ -87,6 +92,7 @@ object StudioWorkloadBenchmark {
         var canvasFrames = 0
         var yuvFrames = 0
         var encoderFps: Double? = null
+        var decoderFps: Double? = null
         var encoderName: String? = null
         var encodedFrames = 0
         try {
@@ -122,12 +128,17 @@ object StudioWorkloadBenchmark {
             val yuvFps = yuvFrames * 1_000_000_000.0 / yuvElapsed
 
             if (!thermalStop && canvasFrames > 0) {
-                val codecResult = encodeSample(power, yuv)
-                encoderFps = codecResult?.let { result ->
-                    encodedFrames = result.second
-                    if (result.second > 0) result.second * 1_000_000_000.0 / result.third.coerceAtLeast(1L) else null
+                val codecResult = encodeSample(context.applicationContext.cacheDir, power, yuv)
+                codecResult?.let { result ->
+                    encodedFrames = result.frames
+                    encoderName = result.codecName
+                    encoderFps = result.frames * 1_000_000_000.0 / result.elapsedNs.coerceAtLeast(1L)
+                    try {
+                        decoderFps = decodeSample(result.file)
+                    } finally {
+                        result.file.delete()
+                    }
                 }
-                encoderName = codecResult?.first
                 if (shouldStopForThermal(power)) thermalStop = true
             }
             val elapsed = (System.nanoTime() - started) / 1_000_000L
@@ -135,6 +146,7 @@ object StudioWorkloadBenchmark {
                 canvasFramesPerSecond = canvasFps,
                 yuvFramesPerSecond = yuvFps,
                 encoderFramesPerSecond = encoderFps,
+                decoderFramesPerSecond = decoderFps,
                 encoderName = encoderName,
                 encodedFrames = encodedFrames,
                 elapsedMs = elapsed,
@@ -147,13 +159,20 @@ object StudioWorkloadBenchmark {
         }
     }
 
-    private suspend fun encodeSample(power: PowerManager, yuv: ByteArray): Triple<String, Int, Long>? {
+    private data class CodecEncodeSample(
+        val codecName: String,
+        val frames: Int,
+        val elapsedNs: Long,
+        val file: File,
+    )
+
+    private suspend fun encodeSample(cacheDir: File, power: PowerManager, yuv: ByteArray): CodecEncodeSample? {
         val mime = MediaFormat.MIMETYPE_VIDEO_AVC
         val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
             .filter { it.isEncoder && it.supportedTypes.any { type -> type.equals(mime, true) } }
             .sortedBy { if (Build.VERSION.SDK_INT >= 29 && it.isHardwareAccelerated) 0 else 1 }
-        for (info in candidates) {
-            val caps = runCatching { info.getCapabilitiesForType(mime) }.getOrNull() ?: continue
+        for (codecInfo in candidates) {
+            val caps = runCatching { codecInfo.getCapabilitiesForType(mime) }.getOrNull() ?: continue
             val color = when {
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar in caps.colorFormats ->
                     MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
@@ -163,34 +182,73 @@ object StudioWorkloadBenchmark {
             }
             val videoCaps = caps.videoCapabilities ?: continue
             if (!videoCaps.areSizeAndRateSupported(WIDTH, HEIGHT, FPS.toDouble())) continue
+            val layout = if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                Yuv420Converter.Layout.SEMI_PLANAR else Yuv420Converter.Layout.PLANAR
+            val sample = if (layout == Yuv420Converter.Layout.SEMI_PLANAR) yuv else ByteArray(yuv.size)
+            if (sample !== yuv) {
+                val pixels = IntArray(WIDTH * HEIGHT) { 0xff26384a.toInt() }
+                Yuv420Converter.convertInto(pixels, WIDTH, HEIGHT, layout, sample, Yuv420Converter.Standard.BT709)
+            }
+            val outputFile = runCatching { File.createTempFile("studio-device-benchmark-", ".mp4", cacheDir) }.getOrNull()
+                ?: return null
             var codec: MediaCodec? = null
-            var started = false
+            var muxer: MediaMuxer? = null
+            var codecStarted = false
+            var muxerStarted = false
+            var keepFile = false
             try {
-                val active = MediaCodec.createByCodecName(info.name)
+                val active = MediaCodec.createByCodecName(codecInfo.name)
                 codec = active
                 val format = MediaFormat.createVideoFormat(mime, WIDTH, HEIGHT).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, color)
                     setInteger(MediaFormat.KEY_BIT_RATE, 1_500_000)
                     setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
-                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                     setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 }
                 active.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 active.start()
-                started = true
-                val layout = if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
-                    Yuv420Converter.Layout.SEMI_PLANAR else Yuv420Converter.Layout.PLANAR
-                val sample = if (layout == Yuv420Converter.Layout.SEMI_PLANAR) yuv else ByteArray(yuv.size)
-                if (sample !== yuv) {
-                    // Generate a planar input only when the encoder requires it.
-                    val pixels = IntArray(WIDTH * HEIGHT) { 0xff26384a.toInt() }
-                    Yuv420Converter.convertInto(pixels, WIDTH, HEIGHT, layout, sample, Yuv420Converter.Standard.BT709)
-                }
-                val startedAt = System.nanoTime()
+                codecStarted = true
+                val activeMuxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                muxer = activeMuxer
+                var muxerTrack = -1
                 val infoBuffer = MediaCodec.BufferInfo()
                 var outputFrames = 0
-                var inputFrames = 0
                 var eos = false
+                fun drain() {
+                    while (true) {
+                        val outputIndex = active.dequeueOutputBuffer(infoBuffer, 0)
+                        when {
+                            outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> return
+                            outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                                check(!muxerStarted) { "Benchmark encoder changed format more than once" }
+                                muxerTrack = activeMuxer.addTrack(active.outputFormat)
+                                activeMuxer.start()
+                                muxerStarted = true
+                            }
+                            outputIndex >= 0 -> {
+                                val encoded = active.getOutputBuffer(outputIndex)
+                                if (encoded != null && infoBuffer.size > 0 &&
+                                    infoBuffer.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                                ) {
+                                    check(muxerStarted && muxerTrack >= 0)
+                                    val sampleBuffer = encoded.duplicate().apply {
+                                        position(infoBuffer.offset)
+                                        limit(infoBuffer.offset + infoBuffer.size)
+                                    }
+                                    activeMuxer.writeSampleData(muxerTrack, sampleBuffer, infoBuffer)
+                                    outputFrames++
+                                }
+                                eos = infoBuffer.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                                active.releaseOutputBuffer(outputIndex, false)
+                                if (eos) return
+                            }
+                        }
+                    }
+                }
+
+                val startedAt = System.nanoTime()
+                var inputFrames = 0
                 while (inputFrames < MAX_ENCODE_FRAMES && !eos) {
                     currentCoroutineContext().ensureActive()
                     if (shouldStopForThermal(power)) break
@@ -198,44 +256,82 @@ object StudioWorkloadBenchmark {
                     if (inputIndex >= 0) {
                         val input = active.getInputBuffer(inputIndex) ?: error("Encoder input buffer unavailable")
                         input.clear()
-                        if (input.remaining() < sample.size) error("Encoder input buffer too small")
+                        check(input.remaining() >= sample.size) { "Encoder input buffer too small" }
                         input.put(sample)
                         active.queueInputBuffer(inputIndex, 0, sample.size, inputFrames.toLong() * 1_000_000L / FPS, 0)
                         inputFrames++
                     }
-                    var outputIndex = active.dequeueOutputBuffer(infoBuffer, 0)
-                    while (outputIndex >= 0) {
-                        if (infoBuffer.size > 0 && infoBuffer.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) outputFrames++
-                        eos = infoBuffer.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                        active.releaseOutputBuffer(outputIndex, false)
-                        outputIndex = active.dequeueOutputBuffer(infoBuffer, 0)
-                    }
+                    drain()
                 }
-                if (inputFrames > 0) {
-                    var eosInput = active.dequeueInputBuffer(10_000)
+                if (inputFrames > 0 && !eos) {
+                    val deadline = System.nanoTime() + 5_000_000_000L
+                    var eosInput = -1
+                    while (eosInput < 0 && System.nanoTime() < deadline) {
+                        currentCoroutineContext().ensureActive()
+                        eosInput = active.dequeueInputBuffer(10_000)
+                        if (eosInput < 0) drain()
+                    }
                     if (eosInput >= 0) {
-                        active.queueInputBuffer(eosInput, 0, 0, inputFrames.toLong() * 1_000_000L / FPS, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        val deadline = System.nanoTime() + 5_000_000_000L
-                        while (!eos && System.nanoTime() < deadline) {
-                            val outputIndex = active.dequeueOutputBuffer(infoBuffer, 10_000)
-                            if (outputIndex >= 0) {
-                                if (infoBuffer.size > 0 && infoBuffer.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) outputFrames++
-                                eos = infoBuffer.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                                active.releaseOutputBuffer(outputIndex, false)
-                            }
+                        active.queueInputBuffer(
+                            eosInput, 0, 0, inputFrames.toLong() * 1_000_000L / FPS,
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                        )
+                        val outputDeadline = System.nanoTime() + 5_000_000_000L
+                        while (!eos && System.nanoTime() < outputDeadline) {
+                            currentCoroutineContext().ensureActive()
+                            drain()
                         }
                     }
                 }
                 val elapsed = (System.nanoTime() - startedAt).coerceAtLeast(1L)
-                if (outputFrames > 0) return Triple(info.name, outputFrames, elapsed)
+                if (muxerStarted && outputFrames > 0 && eos) {
+                    keepFile = true
+                    return CodecEncodeSample(codecInfo.name, outputFrames, elapsed, outputFile)
+                }
             } catch (_: Exception) {
-                // Try the next advertised encoder; a device may expose unusable codec entries.
+                // Retry another advertised encoder if this codec cannot be configured or muxed.
             } finally {
-                if (started) runCatching { codec?.stop() }
+                if (codecStarted) runCatching { codec?.stop() }
                 runCatching { codec?.release() }
+                if (muxerStarted) runCatching { muxer?.stop() }
+                runCatching { muxer?.release() }
+                if (!keepFile) outputFile.delete()
             }
         }
         return null
+    }
+
+    private fun decodeSample(file: File): Double? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?: return null
+            if (durationMs <= 0L) return null
+            val targetFrames = 24
+            var decoded = 0
+            val startedAt = System.nanoTime()
+            for (index in 0 until targetFrames) {
+                val timeUs = (durationMs * 1_000L * index / targetFrames).coerceAtLeast(0L)
+                val frame = retriever.getScaledFrameAtTime(
+                    timeUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST,
+                    WIDTH / 2,
+                    HEIGHT / 2,
+                ) ?: continue
+                try {
+                    decoded++
+                } finally {
+                    if (!frame.isRecycled) frame.recycle()
+                }
+            }
+            val elapsed = (System.nanoTime() - startedAt).coerceAtLeast(1L)
+            if (decoded == 0) null else decoded * 1_000_000_000.0 / elapsed
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     private fun shouldStopForThermal(power: PowerManager): Boolean =
