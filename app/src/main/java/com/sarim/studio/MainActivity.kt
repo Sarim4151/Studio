@@ -2441,9 +2441,14 @@ private fun ProjectEditor(
                                 ).getString("local_model_path", null)
                                     ?: error("Import a local .litertlm model before generating")
                                 com.sarim.studio.ai.LocalLiteRtDirectorProvider(
-                                    context = context.applicationContext,
                                     modelFile = java.io.File(localPath),
                                     cacheDirectory = context.cacheDir,
+                                    availableMemoryBytes = {
+                                        val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                                        val memory = android.app.ActivityManager.MemoryInfo()
+                                        manager.getMemoryInfo(memory)
+                                        memory.availMem
+                                    },
                                 )
                             } else {
                                 com.sarim.studio.ai.OpenAiCompatibleDirectorProvider(
