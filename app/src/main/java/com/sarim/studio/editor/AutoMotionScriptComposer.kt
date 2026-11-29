@@ -3,6 +3,7 @@ package com.sarim.studio.editor
 import com.sarim.studio.ai.FactCheckStatus
 import com.sarim.studio.ai.ProductionScript
 import com.sarim.studio.ai.ScriptBeat
+import com.sarim.studio.ai.ResearchClaim
 import com.sarim.studio.model.StudioScene
 
 /**
@@ -63,6 +64,29 @@ object AutoMotionScriptComposer {
                 "Verify every factual statement and add citations before publication.",
             ),
             factCheckStatus = FactCheckStatus.NOT_REVIEWED,
+            claims = brief.keyPoints.map(String::trim).filter(String::isNotEmpty).map { point ->
+                val pointTerms = tokens(point)
+                val matchingBeat = beats.maxByOrNull { beat ->
+                    pointTerms.intersect(tokens(beat.narrationText)).size
+                }
+                ResearchClaim(
+                    text = point,
+                    narrationBeatId = matchingBeat?.sceneId?.let { sceneId ->
+                        beats.firstOrNull { it.sceneId == sceneId }?.id
+                    },
+                )
+            },
         )
     }
+
+    private fun tokens(value: String): Set<String> =
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+            .map { token ->
+                when {
+                    token.length > 5 && token.endsWith("ies") -> token.dropLast(3) + "y"
+                    token.length > 4 && token.endsWith("s") -> token.dropLast(1)
+                    else -> token
+                }
+            }.toSet()
 }
