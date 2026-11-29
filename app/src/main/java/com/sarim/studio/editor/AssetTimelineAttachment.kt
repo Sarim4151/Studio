@@ -70,9 +70,12 @@ object AssetTimelineAttachment {
             ))
         }
         updatedScene = updatedScene.copy(durationFrames = max(scene.durationFrames, duration))
+        val updatedScenes = project.scenes.map { if (it.id == scene.id) updatedScene else it }
+        val updatedMasterDuration = updatedScenes.sumOf { it.durationFrames.toLong() }
+            .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
         return project.copy(
-            scenes = project.scenes.map { if (it.id == scene.id) updatedScene else it },
-            durationFrames = max(project.durationFrames, duration),
+            scenes = updatedScenes,
+            durationFrames = updatedMasterDuration,
         )
     }
 }
