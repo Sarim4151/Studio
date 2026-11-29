@@ -37,11 +37,16 @@ class AssetStore(context: Context) {
         mutex.withLock { readIndex().firstOrNull { it.id == id } }
     }
 
-    suspend fun importUri(uri: Uri, provenance: AssetProvenance = AssetProvenance()): AssetRecord =
-        withContext(Dispatchers.IO) {
+    suspend fun importUri(
+        uri: Uri,
+        provenance: AssetProvenance = AssetProvenance(),
+        maxBytes: Long = AssetImportPolicy.DEFAULT_MAX_BYTES,
+    ): AssetRecord = withContext(Dispatchers.IO) {
+            AssetImportPolicy.validateLimit(maxBytes)
             mutex.withLock {
                 val displayName = queryDisplayName(uri) ?: "import-${UUID.randomUUID()}"
                 val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+                AssetImportPolicy.validateDeclaredSize(queryDeclaredSize(uri), maxBytes)
                 val extension = safeExtension(displayName, mimeType)
                 val temporary = File(originals, "${UUID.randomUUID()}.part")
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -54,9 +59,9 @@ class AssetStore(context: Context) {
                             while (true) {
                                 val count = source.read(buffer)
                                 if (count < 0) break
+                                byteCount = AssetImportPolicy.nextByteCount(byteCount, count, maxBytes)
                                 digest.update(buffer, 0, count)
                                 target.write(buffer, 0, count)
-                                byteCount += count
                             }
                         }
                     }
@@ -283,6 +288,11 @@ class AssetStore(context: Context) {
     private fun queryDisplayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    private fun queryDeclaredSize(uri: Uri): Long? =
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
         }
 
     private fun readIndex(): List<AssetRecord> {
