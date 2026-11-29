@@ -98,4 +98,72 @@ class AutoMotionAssetMatchingTest {
         assertEquals(portrait.imageHeight, ranked.first().imageHeight)
     }
 
+
+    @Test fun directorShotDescriptionsAndVisualElementsArePersistedAsSceneHints() {
+        val brief = AutoMotionBrief(
+            topic = "Astronomy",
+            durationSeconds = 30,
+            directorStoryboard = listOf(
+                com.sarim.studio.ai.StoryboardScene(
+                    title = "Deep field",
+                    purpose = "A visual overview",
+                    shots = listOf(
+                        com.sarim.studio.ai.StoryboardShot(
+                            description = "A telescope reveals a distant emission nebula",
+                            visualElements = listOf("Nebula clouds", "Deep field stars"),
+                            durationSeconds = 15f,
+                        ),
+                    ),
+                ),
+                com.sarim.studio.ai.StoryboardScene(
+                    title = "Closing",
+                    purpose = "A final thought",
+                    shots = emptyList(),
+                ),
+            ),
+        )
+
+        val generated = AutoMotionGraphicsGenerator.generateInto(StudioProject(title = "Draft"), brief)
+
+        assertTrue(generated.scenes.first().visualSearchHints.contains("A telescope reveals a distant emission nebula"))
+        assertTrue(generated.scenes.first().visualSearchHints.contains("Nebula clouds"))
+        assertTrue(generated.scenes.last().visualSearchHints.isEmpty())
+    }
+
+    @Test fun shotSpecificCompositionCueCanDriveAssetPlacement() {
+        val brief = AutoMotionBrief(
+            topic = "Astronomy",
+            durationSeconds = 30,
+            directorStoryboard = listOf(
+                com.sarim.studio.ai.StoryboardScene(
+                    title = "Deep field",
+                    purpose = "A visual overview",
+                    shots = listOf(
+                        com.sarim.studio.ai.StoryboardShot(
+                            description = "A telescope reveals a distant emission nebula",
+                            visualElements = listOf("Nebula clouds", "Deep field stars"),
+                            durationSeconds = 15f,
+                        ),
+                    ),
+                ),
+                com.sarim.studio.ai.StoryboardScene(
+                    title = "Closing",
+                    purpose = "A final thought",
+                    shots = emptyList(),
+                ),
+            ),
+        )
+        val generated = AutoMotionGraphicsGenerator.generateInto(StudioProject(title = "Draft"), brief)
+        val updated = AutoMotionGraphicsGenerator.attachAssets(
+            generated,
+            listOf(asset("Nebula deep field"), asset("Unrelated pottery")),
+        )
+
+        assertEquals(
+            "Nebula deep field",
+            updated.scenes.first().images.single().textureRelativePath.substringAfterLast('/').removeSuffix(".png"),
+        )
+        assertTrue(updated.scenes.first().visualSearchHints.any { it.contains("nebula", ignoreCase = true) })
+    }
+
 }
