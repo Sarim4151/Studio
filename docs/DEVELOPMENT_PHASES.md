@@ -5,7 +5,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 ## Phase 0 — Stabilize the baseline (active)
 - [x] Repair identified Kotlin compile-error sources (committed, awaiting build verification).
 - [x] Strengthen export preflight checks for malformed clips.
-- [ ] Continue source-level auditing and patch clear defects without speculative changes.
+- [x] Continue source-level auditing and patch clear defects without speculative changes (found and fixed the unbenchmarked-device policy mismatch; regression test added, execution pending).
 - [ ] Verify compilation and tests when builds become available.
 
 ## Phase 1 — Production pipeline foundation (next / begun)
