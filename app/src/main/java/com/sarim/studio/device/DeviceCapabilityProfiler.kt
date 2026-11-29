@@ -86,7 +86,7 @@ object AdaptiveRenderPolicySelector {
                 append(when {
                     benchmark == null -> "No Studio workload benchmark yet; using a conservative device-based default."
                     benchmarkConstrained -> "Recent Studio workload benchmark indicates a constrained render path."
-                    else -> "Recent Studio workload benchmark is within the balanced performance envelope."
+                    else -> "Recent Studio workload benchmark is within the measured performance envelope."
                 })
             },
         )
