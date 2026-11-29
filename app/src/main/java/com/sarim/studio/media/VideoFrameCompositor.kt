@@ -9,6 +9,8 @@ import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.sarim.studio.model.StudioScene
+import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * Decodes timeline video clips one frame at a time and paints them as the scene's footage
@@ -41,9 +43,21 @@ class VideoFrameCompositor(context: Context) : AutoCloseable {
             val retriever = retrievers.getOrPut(clip.id) {
                 MediaMetadataRetriever().also { it.setDataSource(appContext, uri) }
             }
-            val quarterTurn = (clip.sourceRotationDegrees ?: 0).let { ((it % 360) + 360) % 360 } in setOf(90, 270)
-            val decodeWidth = if (quarterTurn) height else width
-            val decodeHeight = if (quarterTurn) width else height
+            val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
+            val quarterTurn = rotation == 90 || rotation == 270
+            val sourceWidth = clip.sourceWidth?.takeIf { it > 0 }
+                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.takeIf { it > 0 }
+                ?: width
+            val sourceHeight = clip.sourceHeight?.takeIf { it > 0 }
+                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.takeIf { it > 0 }
+                ?: height
+            val orientedWidth = if (quarterTurn) sourceHeight else sourceWidth
+            val orientedHeight = if (quarterTurn) sourceWidth else sourceHeight
+            val coverScale = maxOf(width.toDouble() / orientedWidth, height.toDouble() / orientedHeight)
+            val pixelCapScale = sqrt(4_194_304.0 / (sourceWidth.toDouble() * sourceHeight.toDouble()))
+            val scale = minOf(coverScale, pixelCapScale).coerceAtLeast(0.01)
+            val decodeWidth = ceil(sourceWidth * scale).toInt().coerceAtLeast(1)
+            val decodeHeight = ceil(sourceHeight * scale).toInt().coerceAtLeast(1)
             val frame = retriever.getScaledFrameAtTime(
                 resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
                 MediaMetadataRetriever.OPTION_CLOSEST,
