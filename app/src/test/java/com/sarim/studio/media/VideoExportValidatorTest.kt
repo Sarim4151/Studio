@@ -33,6 +33,28 @@ class VideoExportValidatorTest {
         }
     }
 
+    @Test fun acceptsSourcedVideoClipsOnVideoLayers() {
+        val layer = StudioLayer(id = "video-layer", name = "Footage", kind = LayerKind.VIDEO)
+        val clip = TimelineClip(
+            layerId = layer.id, durationFrames = 24, sourceUri = "content://media/video/1",
+            sourceMimeType = "video/mp4", sourceDurationMs = 5_000L, opacity = 0.8f,
+        )
+        val scene = StudioScene(
+            title = "Footage", durationFrames = 24, layers = listOf(layer),
+            tracks = listOf(TimelineTrack(name = "Footage", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))),
+        )
+        assertTrue(VideoExportValidator.inspect(StudioProject(title = "Video", scenes = listOf(scene))).canExport)
+    }
+
+    @Test fun rejectsSourcedVideoClipsWithoutMatchingVideoLayer() {
+        val clip = TimelineClip(layerId = "missing", durationFrames = 24, sourceUri = "content://media/video/1")
+        val scene = StudioScene(
+            title = "Orphan footage",
+            tracks = listOf(TimelineTrack(name = "Footage", kind = TimelineTrackKind.VIDEO, clips = listOf(clip))),
+        )
+        assertFalse(VideoExportValidator.inspect(StudioProject(title = "Invalid video", scenes = listOf(scene))).canExport)
+    }
+
     @Test fun acceptsGeneratedProceduralVectorTrackClips() {
         val layer = StudioLayer(id = "graphics", name = "Auto Motion Graphics", kind = LayerKind.VECTOR)
         val scene = StudioScene(title = "Generated", layers = listOf(layer),
