@@ -30,6 +30,12 @@ class ResearchSourceSerializationTest {
         assertTrue(!ResearchRepository.isTrustedSource(
             ResearchSource("Credential query", "https://en.wikipedia.org/?curid=123&token=secret", "Unknown"),
         ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Fragment URL", "https://en.wikipedia.org/?curid=123#credentials", "Wikipedia"),
+        ))
+        assertTrue(!ResearchRepository.isTrustedSource(
+            ResearchSource("Oversized URL", "https://en.wikipedia.org/" + "a".repeat(2049), "Wikipedia"),
+        ))
     }
 
     @Test fun researchDiscoveryRejectsOversizedInputsBeforeNetworkAccess() {
