@@ -31,6 +31,18 @@ class DirectorPlanModelsTest {
         assertThrows(IllegalArgumentException::class.java) { ProductionBrief(topic = "Topic", targetDurationSeconds = 0) }
     }
 
+    @Test fun productionBriefPersistsBoundedUserSuppliedKeyPoints() {
+        val brief = ProductionBrief(
+            topic = "Ocean circulation",
+            keyPoints = listOf("Warm currents transport heat", "Cold dense water sinks"),
+        )
+        val restored = Json.decodeFromString<ProductionBrief>(Json.encodeToString(brief))
+        assertEquals(brief, restored)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", keyPoints = List(25) { "Point $it" })
+        }
+    }
+
     @Test fun generatedActionsStartAsProposals() {
         val action = DirectorAction(
             type = DirectorActionType.SEARCH_ASSETS,
