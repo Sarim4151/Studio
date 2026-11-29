@@ -63,6 +63,9 @@ class OpenAiCompatibleDirectorProviderTest {
         assertThrows(IllegalArgumentException::class.java) {
             OpenAiCompatibleDirectorProvider("https://user:secret@director.example/v1/chat/completions", "model")
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleDirectorProvider("https://director.example/v1/chat/completions?api_key=secret", "model")
+        }
     }
 
     @Test
