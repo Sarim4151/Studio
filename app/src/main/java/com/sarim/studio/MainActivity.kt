@@ -2434,16 +2434,25 @@ private fun ProjectEditor(
                             alignedScript, sources,
                         ).copy(
                             researchSources = sources,
-                            claims = generatedScript.claims.map { claim ->
-                                val claimTerms = claim.text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
-                                val beat = alignedScript.narration.map { narration ->
-                                    narration to claimTerms.intersect(
-                                        narration.narrationText.lowercase()
-                                            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet(),
-                                    ).size
-                                }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
-                                claim.copy(narrationBeatId = beat?.id)
-                            },
+                            claims = generatedScript.claims
+                                .filter { it.origin == com.sarim.studio.ai.ResearchClaimOrigin.USER_KEY_POINT }
+                                .map { claim ->
+                                    val claimTerms = claim.text.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+                                        .filter { it.length >= 3 }.toSet()
+                                    val beat = alignedScript.narration.map { narration ->
+                                        narration to claimTerms.intersect(
+                                            narration.narrationText.lowercase()
+                                                .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet(),
+                                        ).size
+                                    }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+                                    claim.copy(narrationBeatId = beat?.id)
+                                } + alignedScript.narration.map { beat ->
+                                    com.sarim.studio.ai.ResearchClaim(
+                                        text = beat.narrationText,
+                                        narrationBeatId = beat.id,
+                                        origin = com.sarim.studio.ai.ResearchClaimOrigin.NARRATION_BEAT,
+                                    )
+                                },
                             factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
                             researchNotes = modelScript.researchNotes + listOfNotNull(
                                 "Research results are source leads only. Each factual claim requires human review against the original source.",
