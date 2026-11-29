@@ -348,9 +348,12 @@ object Phase2DirectorOrchestrator {
             val auditNotes = (generated.productionAuditNotes + warnings + linkedScript.researchNotes)
                 .distinct()
                 .takeLast(200)
-            val finalProject = generated.copy(
+            val baseFinalProject = generated.copy(
                 directorPlan = finalPlan,
                 productionAuditNotes = auditNotes,
+            )
+            val finalProject = baseFinalProject.copy(
+                assetRequirements = ManualAssetAcquisitionEngine.buildMissingRequirements(baseFinalProject),
             )
             val linkedBeatCount = linkedScript.narration.count { it.sourceUrls.isNotEmpty() }
             val statusMessage = "AI director draft created · ${linkedScript.narration.size} beats · ${trustedSources.size} research leads · NOT REVIEWED"

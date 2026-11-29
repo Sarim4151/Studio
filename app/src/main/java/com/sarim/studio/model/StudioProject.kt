@@ -20,6 +20,8 @@ data class StudioProject(
     val directorPlan: DirectorPlan? = null,
     /** Durable production warnings, rejected-asset reasons and explicit fallback disclosures. */
     val productionAuditNotes: List<String> = emptyList(),
+    /** Tracked per-scene visual asset requirements for automatic and manual acquisition. */
+    val assetRequirements: List<SceneAssetRequirement> = emptyList(),
 )
 
 @Serializable

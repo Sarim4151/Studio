@@ -398,6 +398,7 @@ private fun ProjectEditor(
     var showProductionAuditNotes by remember { mutableStateOf(false) }
     var productionAuditNotesForDialog by remember { mutableStateOf<List<String>>(emptyList()) }
     var showAssetBrowser by remember { mutableStateOf(false) }
+    var showMissingAssets by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
@@ -967,6 +968,15 @@ private fun ProjectEditor(
                             color = Color(0xFFE05A52),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Missing Assets",
+                            color = Color(0xFF83D9C4),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
+                                .clickable { showMissingAssets = true }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         if (current.productionAuditNotes.isNotEmpty()) {
                             Text(
@@ -1974,6 +1984,9 @@ private fun ProjectEditor(
             }
             OutlinedButton(onClick = { showAssetBrowser = true }) {
                 Text("Browse online")
+            }
+            OutlinedButton(onClick = { showMissingAssets = true }) {
+                Text("Missing assets")
             }
             OutlinedButton(onClick = { showAssetLibrary = true }) {
                 Text("Asset library")
@@ -3097,6 +3110,15 @@ private fun ProjectEditor(
                                         .distinct().takeLast(200),
                                 )
                             }
+                            generated = generated.copy(
+                                assetRequirements = com.sarim.studio.editor.ManualAssetAcquisitionEngine.buildMissingRequirements(
+                                    project = generated,
+                                    autoAttempted = includeOnlineAssets,
+                                    autoFailureReasonByScene = if (includeOnlineAssets && selectedAssets.isEmpty()) {
+                                        generated.scenes.associate { it.id to "Automatic online image download found no usable asset; manual acquisition available." }
+                                    } else emptyMap(),
+                                ),
+                            )
                             productionAuditNotesForDialog = generated.productionAuditNotes
                             showProductionAuditNotes = generated.productionAuditNotes.isNotEmpty()
                             applyEdit(generated)
@@ -3256,6 +3278,18 @@ private fun ProjectEditor(
             downloadManager = downloadManager,
             onDismiss = { showAssetBrowser = false },
             onDownloadQueued = { pendingCount = downloadManager.pendingDownloadIds().size },
+        )
+    }
+
+    if (showMissingAssets) {
+        MissingAssetsDialog(
+            project = current,
+            assetStore = assetStore,
+            onProjectUpdated = { updated ->
+                applyEdit(updated)
+                scope.launch { assetCount = assetStore.list().size }
+            },
+            onDismiss = { showMissingAssets = false },
         )
     }
 }
