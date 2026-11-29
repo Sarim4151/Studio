@@ -31,7 +31,12 @@ object ResearchRepository {
         topic: String,
         keyPoints: List<String> = emptyList(),
     ): DiscoveryResult = withContext(Dispatchers.IO) {
-        require(topic.isNotBlank())
+        require(topic.isNotBlank() && topic.length <= 240) {
+            "Research topic must be 1–240 characters"
+        }
+        require(keyPoints.size <= 24 && keyPoints.all { it.length <= 160 }) {
+            "Research key points exceed the supported limits"
+        }
         val queries = (listOf(topic) + keyPoints.take(2))
             .map(String::trim).filter(String::isNotBlank).distinct().take(3)
         val collected = linkedMapOf<String, ResearchSource>()
@@ -42,7 +47,7 @@ object ResearchRepository {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                warnings += "Wikipedia discovery for '$query' failed: ${error.message ?: "provider unavailable"}."
+                warnings += "Wikipedia discovery for '$query' failed (${error.javaClass.simpleName})."
                 emptyList()
             }
             encyclopedia.forEach { collected.putIfAbsent(it.sourceUrl, it) }
@@ -51,7 +56,7 @@ object ResearchRepository {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                warnings += "OpenAlex discovery for '$query' failed: ${error.message ?: "provider unavailable"}."
+                warnings += "OpenAlex discovery for '$query' failed (${error.javaClass.simpleName})."
                 emptyList()
             }
             papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
@@ -60,7 +65,7 @@ object ResearchRepository {
         if (trusted.isEmpty() && warnings.isEmpty()) {
             warnings += "Research providers returned no usable source leads for the requested topic."
         }
-        DiscoveryResult(trusted, warnings.distinct().take(12))
+        DiscoveryResult(trusted, warnings.distinct().take(12).map { it.take(240) })
     }
 
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
