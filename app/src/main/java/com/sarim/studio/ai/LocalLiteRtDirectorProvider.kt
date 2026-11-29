@@ -1,0 +1,95 @@
+package com.sarim.studio.ai
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+
+/**
+ * On-device AI Director backed by a user-selected LiteRT-LM model.
+ * Model weights stay in app-private storage and are never bundled in the APK.
+ * CPU is the conservative default for broad Android compatibility and thermal safety.
+ */
+class LocalLiteRtDirectorProvider(
+    private val modelFile: File,
+    private val cacheDirectory: File,
+) : DirectorModelProvider {
+    override val providerName: String = "On-device LiteRT-LM"
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    override suspend fun createPlan(brief: ProductionBrief): DirectorPlan = withContext(Dispatchers.IO) {
+        require(modelFile.isFile && modelFile.length() >= 16L * 1024L * 1024L) {
+            "Choose a valid .litertlm model file before using the local AI Director"
+        }
+        require(modelFile.extension.equals("litertlm", ignoreCase = true)) {
+            "The selected local model must use the .litertlm format"
+        }
+        require(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
+            "Unable to create the local model cache directory"
+        }
+        val systemPrompt = """
+            You are a documentary production director for an editable 2D motion-graphics studio.
+            Return ONLY valid JSON matching this exact top-level structure:
+            {
+              "brief": {"topic":"","audience":"","targetDurationSeconds":60,"language":"English","tone":"","visualDirection":"","factualResearchRequired":true,"keyPoints":[]},
+              "script": {"title":"","logline":"","narration":[{"id":"beat-1","narrationText":"","estimatedStartSeconds":0.0,"estimatedDurationSeconds":5.0,"sceneId":null,"sourceUrls":[]}],"estimatedDurationSeconds":60,"researchNotes":[],"factCheckStatus":"NOT_REVIEWED","researchSources":[],"claims":[]},
+              "storyboard":[{"id":"scene-1","title":"","purpose":"","narrationBeatIds":["beat-1"],"shots":[{"id":"shot-1","description":"","visualElements":[],"cameraDirection":"","durationSeconds":5.0,"transitionToNext":"Cut"}]}],
+              "actions":[]
+            }
+            Use the supplied brief exactly. Create coherent narration and a storyboard fitting its duration.
+            Never invent sources, citations, quotations, statistics or claim verification.
+            Keep factCheckStatus NOT_REVIEWED and researchSources empty.
+            Treat factual assertions as unverified. Never output executable code or shell commands.
+            Actions are optional typed proposals only. Never mark actions approved or executed.
+            Do not use markdown fences or explanatory prose.
+        """.trimIndent()
+        val prompt = systemPrompt + "\n\nPRODUCTION BRIEF JSON:\n" +
+            json.encodeToString(ProductionBrief.serializer(), brief)
+
+        val engine = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(),
+                cacheDir = cacheDirectory.absolutePath,
+            ),
+        )
+        var initialized = false
+        try {
+            engine.initialize()
+            initialized = true
+            engine.createConversation().use { conversation ->
+                val output = StringBuilder()
+                conversation.sendMessageAsync(prompt).collect { message ->
+                    if (message.finishReason == null) {
+                        output.append(message.text)
+                        require(output.length <= 220_000) {
+                            "Local Director response exceeded the size limit"
+                        }
+                    }
+                }
+                val clean = output.toString().trim()
+                    .removePrefix("```json").removePrefix("```")
+                    .removeSuffix("```").trim()
+                require(clean.isNotBlank()) { "Local model returned an empty response" }
+                val root = json.parseToJsonElement(clean).jsonObject
+                val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                if (content != null) json.decodeFromString<DirectorPlan>(content)
+                else json.decodeFromString<DirectorPlan>(clean)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } finally {
+            if (initialized) engine.close()
+        }
+    }
+}
