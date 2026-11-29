@@ -2128,7 +2128,7 @@ private fun ProjectEditor(
                             showAutoGenerator = false
                             Toast.makeText(
                                 context,
-                                "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} images · ${generatedNarrationCount} narration clips" +
+                                "Generated ${generated.scenes.size} scenes · ${generated.scenes.sumOf { it.images.size }} images · ${generatedNarrationCount} narration clips · ${generated.productionAuditNotes.size} production audit notes saved" +
                                     (narrationWarning?.let { " · narration unavailable: $it" } ?: ""),
                                 Toast.LENGTH_LONG,
                             ).show()
