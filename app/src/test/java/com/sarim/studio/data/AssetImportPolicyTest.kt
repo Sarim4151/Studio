@@ -28,6 +28,17 @@ class AssetImportPolicyTest {
         }
     }
 
+    @Test fun stalePartFilesAreSelectedWithoutTouchingRecentOrFinalAssets() {
+        val now = 10L * AssetImportPolicy.STALE_TEMP_FILE_AGE_MS
+        assertEquals(true, AssetImportPolicy.shouldDeleteTemporaryFile(
+            "interrupted.part", now - AssetImportPolicy.STALE_TEMP_FILE_AGE_MS, now
+        ))
+        assertEquals(false, AssetImportPolicy.shouldDeleteTemporaryFile("active.part", now - 1_000L, now))
+        assertEquals(false, AssetImportPolicy.shouldDeleteTemporaryFile("asset.jpg", now - 2_000_000L, now))
+        assertEquals(false, AssetImportPolicy.shouldDeleteTemporaryFile("unknown.part", 0L, now))
+        assertEquals(false, AssetImportPolicy.shouldDeleteTemporaryFile("clock-skew.part", now + 1_000L, now))
+    }
+
     @Test fun configuredLimitCannotExceedHardCeiling() {
         assertThrows(IllegalArgumentException::class.java) {
             AssetImportPolicy.validateLimit(500_000_001L)
