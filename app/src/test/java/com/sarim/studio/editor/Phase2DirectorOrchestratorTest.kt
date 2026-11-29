@@ -350,7 +350,7 @@ class Phase2DirectorOrchestratorTest {
     }
 
     @Test
-    fun failedRetryableActionCanBeReApprovedUpToMaxAttemptsAndPermanentFailureCannot() = runBlocking {
+    fun failedRetryableActionCanBeReApprovedUpToMaxAttemptsAndPermanentFailureCannot(): Unit = runBlocking {
         var calls = 0
         val flakyTool = object : DirectorTool {
             override val type = DirectorActionType.CREATE_SCENE
