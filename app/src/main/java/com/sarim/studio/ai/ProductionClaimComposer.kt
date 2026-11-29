@@ -18,7 +18,7 @@ object ProductionClaimComposer {
                     .maxByOrNull { it.second }?.first
                 claim.copy(narrationBeatId = matchingBeat?.id)
             }
-        val narrationClaims = narration.flatMap(NarrationClaimExtractor::extract)
+        val narrationClaims = narration.flatMap { beat -> NarrationClaimExtractor.extract(beat) }
         return (userClaims + narrationClaims).take(maxClaims)
     }
 
