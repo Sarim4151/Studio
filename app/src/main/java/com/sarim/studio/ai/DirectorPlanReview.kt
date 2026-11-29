@@ -96,6 +96,7 @@ object DirectorPlanReview {
             if (script.claims.size > 224) add("Script contains too many tracked claims")
             if (script.narration.isEmpty()) add("Script has no narration beats")
             if (script.estimatedDurationSeconds !in 1..7200) add("Script duration is outside supported limits")
+            val sourceUrls = script.researchSources.map(ResearchSource::sourceUrl).toSet()
             script.narration.forEachIndexed { index, beat ->
                 if (beat.narrationText.isBlank() || beat.narrationText.length > 5000 || beat.id.isBlank() || beat.id.length > 128) {
                     add("Narration beat ${index + 1} is empty or exceeds the supported limits")
@@ -103,8 +104,7 @@ object DirectorPlanReview {
                 if (beat.sourceUrls.size > 12 || beat.sourceUrls.any { it.length > 2048 }) {
                     add("Narration beat ${index + 1} has too many or oversized source links")
                 }
-                val allowedBeatSources = script.researchSources.map(ResearchSource::sourceUrl).toSet()
-                if (beat.sourceUrls.any { it !in allowedBeatSources }) {
+                if (beat.sourceUrls.any { it !in sourceUrls }) {
                     add("Narration beat ${index + 1} references a source outside the trusted research library")
                 }
                 if (beat.sourceUrls.distinct().size != beat.sourceUrls.size) {
@@ -127,7 +127,6 @@ object DirectorPlanReview {
                     add("Narration beat ${index + 1} extends beyond the estimated script duration")
                 }
             }
-            val sourceUrls = script.researchSources.map(ResearchSource::sourceUrl).toSet()
             script.claims.forEachIndexed { index, claim ->
                 if (claim.text.isBlank() || claim.text.length > 1000 || claim.id.isBlank() || claim.id.length > 128) add("Research claim ${index + 1} is empty or too long")
                 if (claim.citations.size > 20) add("Research claim ${index + 1} has too many citations")
