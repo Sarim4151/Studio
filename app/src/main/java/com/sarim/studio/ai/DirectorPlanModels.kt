@@ -90,6 +90,9 @@ data class StoryboardShot(
 enum class ClaimReviewStatus { NOT_REVIEWED, SUPPORTED, CONTRADICTED, INSUFFICIENT_EVIDENCE }
 
 @Serializable
+enum class ResearchClaimOrigin { USER_KEY_POINT, NARRATION_BEAT }
+
+@Serializable
 data class ClaimCitation(
     val sourceUrl: String,
     /** Optional page, section, table, or short quotation locator entered by the reviewer. */
@@ -105,6 +108,7 @@ data class ResearchClaim(
     val citations: List<ClaimCitation> = emptyList(),
     val reviewStatus: ClaimReviewStatus = ClaimReviewStatus.NOT_REVIEWED,
     val reviewerNote: String = "",
+    val origin: ResearchClaimOrigin = ResearchClaimOrigin.USER_KEY_POINT,
 )
 
 @Serializable
