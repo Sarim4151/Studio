@@ -6,7 +6,7 @@
 - `OpenAiCompatibleDirectorProvider.kt` implements an optional OpenAI Chat Completions-compatible HTTPS provider. Endpoint and model are configured in the AI Director dialog. Generation is explicit; the brief is sent only after the user selects Generate.
 - API keys are entered transiently, are not saved in project data/preferences, and are rejected if they contain control characters or exceed the input bound. Endpoint URLs reject embedded credentials, obvious secret-bearing query parameters and fragments. Remote redirects are disabled. Response size, model name and endpoint length are bounded.
 - A model response is parsed as a structured `DirectorPlan`. `DirectorPlanOrchestrator` binds the original user brief, limits output sizes, validates narration/storyboard/action data and resets every proposed action to `PROPOSED` with approval required.
-- Model narration and storyboard scenes are aligned to editable timeline scene IDs. If the provider omits a script, the deterministic narration/storyboard fallback is used. Visual scene creation remains the deterministic app generator, not arbitrary model code.
+- Model narration and storyboard scenes are aligned to editable timeline scene IDs. Storyboard scene titles, purposes and bounded visual-element cues now direct the editable procedural scene composition. If the provider omits a script, the deterministic narration/storyboard fallback is used. Visual scene creation remains the deterministic app generator, not arbitrary model code.
 - Deterministic generation remains available without a model provider.
 
 ## Research and claim review
