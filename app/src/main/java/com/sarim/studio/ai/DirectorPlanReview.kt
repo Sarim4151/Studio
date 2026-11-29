@@ -86,6 +86,29 @@ object DirectorPlanReview {
                     add("Narration beat ${index + 1} has an invalid duration")
                 }
             }
+            val duplicateClaimIds = script.claims.groupBy(ResearchClaim::id).filterValues { it.size > 1 }.keys
+            if (duplicateClaimIds.isNotEmpty()) add("Script contains duplicate claim IDs")
+            val beatIds = script.narration.map(ScriptBeat::id).toSet()
+            val sourceUrls = script.researchSources.map(ResearchSource::sourceUrl).toSet()
+            script.claims.forEachIndexed { index, claim ->
+                if (claim.text.isBlank()) add("Research claim ${index + 1} is empty")
+                if (claim.narrationBeatId != null && claim.narrationBeatId !in beatIds) {
+                    add("Research claim ${index + 1} references a missing narration beat")
+                }
+                if (claim.reviewStatus == ClaimReviewStatus.SUPPORTED && claim.citations.isEmpty()) {
+                    add("Supported claim ${index + 1} has no explicit citation")
+                }
+                claim.citations.forEach { citation ->
+                    if (!citation.sourceUrl.startsWith("https://", true) || citation.sourceUrl !in sourceUrls) {
+                        add("Research claim ${index + 1} has a citation outside the project research library")
+                    }
+                }
+            }
+            if (script.factCheckStatus == FactCheckStatus.REVIEWED &&
+                (script.claims.isEmpty() || script.claims.any {
+                    it.reviewStatus != ClaimReviewStatus.SUPPORTED || it.citations.isEmpty()
+                })
+            ) add("Script cannot be marked reviewed until every tracked claim is supported and cited")
         }
         plan.storyboard.forEachIndexed { sceneIndex, scene ->
             if (scene.title.isBlank()) add("Storyboard scene ${sceneIndex + 1} has no title")
