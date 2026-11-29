@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
 import android.hardware.display.DisplayManager
+import android.view.Display
 import java.util.Locale
 
 data class CodecCapability(
