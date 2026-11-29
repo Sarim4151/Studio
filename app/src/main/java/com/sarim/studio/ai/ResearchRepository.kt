@@ -19,32 +19,49 @@ import java.net.URL
 object ResearchRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
+    data class DiscoveryResult(
+        val sources: List<ResearchSource>,
+        val warnings: List<String>,
+    )
+
     suspend fun search(topic: String, keyPoints: List<String> = emptyList()): List<ResearchSource> =
-        withContext(Dispatchers.IO) {
-            require(topic.isNotBlank())
-            val queries = (listOf(topic) + keyPoints.take(2))
-                .map(String::trim).filter(String::isNotBlank).distinct().take(3)
-            val collected = linkedMapOf<String, ResearchSource>()
-            queries.forEach { query ->
-                val encyclopedia = try {
-                    wikipedia(query)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                encyclopedia.forEach { collected.putIfAbsent(it.sourceUrl, it) }
-                val papers = try {
-                    openAlex(query)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
+        searchWithDiagnostics(topic, keyPoints).sources
+
+    suspend fun searchWithDiagnostics(
+        topic: String,
+        keyPoints: List<String> = emptyList(),
+    ): DiscoveryResult = withContext(Dispatchers.IO) {
+        require(topic.isNotBlank())
+        val queries = (listOf(topic) + keyPoints.take(2))
+            .map(String::trim).filter(String::isNotBlank).distinct().take(3)
+        val collected = linkedMapOf<String, ResearchSource>()
+        val warnings = mutableListOf<String>()
+        queries.forEach { query ->
+            val encyclopedia = try {
+                wikipedia(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                warnings += "Wikipedia discovery for '$query' failed: ${error.message ?: "provider unavailable"}."
+                emptyList()
             }
-            collected.values.filter(::isTrustedSource).take(12)
+            encyclopedia.forEach { collected.putIfAbsent(it.sourceUrl, it) }
+            val papers = try {
+                openAlex(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                warnings += "OpenAlex discovery for '$query' failed: ${error.message ?: "provider unavailable"}."
+                emptyList()
+            }
+            papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
         }
+        val trusted = collected.values.filter(::isTrustedSource).take(12)
+        if (trusted.isEmpty() && warnings.isEmpty()) {
+            warnings += "Research providers returned no usable source leads for the requested topic."
+        }
+        DiscoveryResult(trusted, warnings.distinct().take(12))
+    }
 
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
     fun linkSourcesToBeats(script: ProductionScript, sources: List<ResearchSource>): ProductionScript {
