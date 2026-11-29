@@ -79,6 +79,7 @@ class OpenAiCompatibleDirectorProvider(
                         Use the supplied brief exactly; do not change its topic, audience, duration, language, tone, visual direction or key points.
                         Create a coherent narration and a storyboard whose scene/shot timing fits the requested total duration.
                         Never invent sources, citations, quotations, statistics or claim verification. Keep factCheckStatus NOT_REVIEWED and researchSources empty.
+                        Populate claims with distinct factual assertions from narration only. Split compound assertions when possible, preserve their meaning, and link each to the narration beat ID. Do not add claims that are not stated by the narration.
                         Treat factual assertions as unverified. Never output executable code, shell commands or arbitrary URLs.
                         Actions are optional typed proposals only; use only declared DirectorActionType enum values and JSON-object parameters.
                         Never mark actions approved, running or succeeded. The application resets all actions to proposed and requires user approval.
