@@ -2409,11 +2409,23 @@ private fun ProjectEditor(
                 directorGenerationStatus = "Connecting to the configured language model…"
                 scope.launch {
                     try {
-                        val provider = com.sarim.studio.ai.OpenAiCompatibleDirectorProvider(
-                            endpoint = endpoint,
-                            model = model,
-                            apiKey = apiKey.ifBlank { null },
-                        )
+                        val provider: com.sarim.studio.ai.DirectorModelProvider =
+                            if (endpoint.equals("litert://local", true)) {
+                                val localPath = context.getSharedPreferences(
+                                    "director_provider", android.content.Context.MODE_PRIVATE,
+                                ).getString("local_model_path", null)
+                                    ?: error("Import a local .litertlm model before generating")
+                                com.sarim.studio.ai.LocalLiteRtDirectorProvider(
+                                    modelFile = java.io.File(localPath),
+                                    cacheDirectory = context.cacheDir,
+                                )
+                            } else {
+                                com.sarim.studio.ai.OpenAiCompatibleDirectorProvider(
+                                    endpoint = endpoint,
+                                    model = model,
+                                    apiKey = apiKey.ifBlank { null },
+                                )
+                            }
                         val modelPlan = com.sarim.studio.ai.DirectorPlanOrchestrator.createDraft(provider, brief)
                         directorGenerationStatus = "Building editable scenes and researching source leads…"
                         val generated = withContext(Dispatchers.Default) {
