@@ -241,12 +241,16 @@ object ResearchRepository {
             val year = item["firstPublicationDate"]?.jsonPrimitive?.contentOrNull
                 ?.take(4)?.toIntOrNull()
             val authors = item["authorString"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val xml = runCatching {
+            val xml = try {
                 getText(
                     "https://www.ebi.ac.uk/europepmc/webservices/rest/$pmcid/fullTextXML",
                     setOf("www.ebi.ac.uk"),
                 )
-            }.getOrDefault("")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
             val fullText = extractArticleText(xml).take(12_000)
             ResearchSource(
                 title = title,
