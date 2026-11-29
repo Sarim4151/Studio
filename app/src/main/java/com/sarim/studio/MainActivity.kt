@@ -2108,13 +2108,21 @@ private fun ProjectEditor(
                                         color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
-                                TextButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
-                                    }.onFailure {
-                                        Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
-                                    }
-                                }) { Text("Open source") }
+                                val trustedSource = com.sarim.studio.ai.ResearchRepository.isTrustedSource(source)
+                                TextButton(
+                                    enabled = trustedSource,
+                                    onClick = {
+                                        if (!com.sarim.studio.ai.ResearchRepository.isTrustedSource(source)) {
+                                            Toast.makeText(context, "Unrecognized research URL blocked", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.sourceUrl)))
+                                            }.onFailure {
+                                                Toast.makeText(context, "Could not open source", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                ) { Text(if (trustedSource) "Open source" else "Untrusted source blocked") }
                             }
                         }
                     }
