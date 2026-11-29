@@ -100,6 +100,8 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(firstSceneText.contains("branching wave function"))
         assertTrue(firstSceneText.contains("Branching wave paths"))
         assertTrue(generated.directorPlan?.storyboard?.first()?.title == "Branching possibilities")
+        assertEquals(generated.scenes.map { it.id }, generated.directorPlan?.storyboard?.map { it.id })
+        assertTrue(com.sarim.studio.ai.DirectorPlanReview.validate(requireNotNull(generated.directorPlan)).isEmpty())
         assertTrue(VideoExportValidator.inspect(generated).canExport)
     }
 
