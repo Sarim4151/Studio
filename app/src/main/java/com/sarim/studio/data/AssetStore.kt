@@ -109,20 +109,20 @@ class AssetStore(context: Context) {
     ): AssetRecord = withContext(Dispatchers.IO) {
         require(maxBytes in 1_000_000L..25_000_000L)
         val remote = URL(asset.downloadUrl)
-        require(remote.protocol.equals("https", ignoreCase = true) && !remote.host.isNullOrBlank()) {
-            "Only HTTPS image assets are accepted"
-        }
         require(asset.mimeType.startsWith("image/", ignoreCase = true)) { "Automatic asset import accepts images only" }
-        val connection = remote.openConnection() as HttpURLConnection
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 25_000
-        connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (automatic motion graphics assets)")
-        connection.setRequestProperty("Accept", "image/*")
+        val connection = openSafeAssetConnection(
+            remote,
+            "StudioAndroid/0.1 (automatic motion graphics assets)",
+            "image/*"
+        )
         val temporary = File(originals, "${UUID.randomUUID()}.part")
         try {
             check(connection.responseCode in 200..299) { "Image provider returned HTTP ${connection.responseCode}" }
             require(connection.url.protocol.equals("https", ignoreCase = true)) { "Image provider redirected to an insecure URL" }
+            val declaredLength = connection.contentLengthLong
+            require(declaredLength <= 0L || declaredLength <= maxBytes) {
+                "Image exceeds the automatic import size limit"
+            }
             val responseMime = connection.contentType?.substringBefore(';')?.trim().orEmpty()
             require(responseMime.isBlank() || responseMime.startsWith("image/", ignoreCase = true) ||
                 responseMime.equals("application/octet-stream", ignoreCase = true)) {
@@ -138,8 +138,7 @@ class AssetStore(context: Context) {
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
-                        byteCount += count
-                        require(byteCount <= maxBytes) { "Image exceeds the automatic import size limit" }
+                        byteCount = AssetImportPolicy.nextByteCount(byteCount, count, maxBytes)
                         digest.update(buffer, 0, count)
                         target.write(buffer, 0, count)
                     }
@@ -202,17 +201,19 @@ class AssetStore(context: Context) {
         require(asset.licenseId == "PEXELS-CONTENT-LICENSE" || asset.licenseId == "PIXABAY-CONTENT-LICENSE")
         require(asset.mimeType.equals("video/mp4", ignoreCase = true))
         val remote = URL(asset.downloadUrl)
-        require(remote.protocol.equals("https", ignoreCase = true) && !remote.host.isNullOrBlank())
-        val connection = remote.openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 45_000
-        connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "StudioAndroid/0.1 (automatic motion graphics footage)")
-        connection.setRequestProperty("Accept", "video/mp4,application/octet-stream")
+        val connection = openSafeAssetConnection(
+            remote,
+            "StudioAndroid/0.1 (automatic motion graphics footage)",
+            "video/mp4,application/octet-stream"
+        )
         val temporary = File(originals, "${UUID.randomUUID()}.part")
         try {
             check(connection.responseCode in 200..299) { "Video provider returned HTTP ${connection.responseCode}" }
             require(connection.url.protocol.equals("https", ignoreCase = true)) { "Video provider redirected to an insecure URL" }
+            val declaredLength = connection.contentLengthLong
+            require(declaredLength <= 0L || declaredLength <= maxBytes) {
+                "Video exceeds the automatic import size limit"
+            }
             val responseMime = connection.contentType?.substringBefore(';')?.trim().orEmpty()
             require(responseMime.isBlank() || responseMime.startsWith("video/", ignoreCase = true) ||
                 responseMime.equals("application/octet-stream", ignoreCase = true)) {
@@ -226,8 +227,7 @@ class AssetStore(context: Context) {
                     while (true) {
                         val count = source.read(buffer)
                         if (count < 0) break
-                        byteCount += count
-                        require(byteCount <= maxBytes) { "Video exceeds the automatic import size limit" }
+                        byteCount = AssetImportPolicy.nextByteCount(byteCount, count, maxBytes)
                         digest.update(buffer, 0, count)
                         target.write(buffer, 0, count)
                     }
@@ -283,6 +283,35 @@ class AssetStore(context: Context) {
         val file = File(root, record.relativePath).canonicalFile
         require(file.path.startsWith(rootPath) && file.isFile) { "Asset file is missing or outside the library" }
         return Uri.fromFile(file)
+    }
+
+    private fun openSafeAssetConnection(
+        initialUrl: URL,
+        userAgent: String,
+        accept: String,
+    ): HttpURLConnection {
+        var currentUrl = initialUrl
+        repeat(AssetRemoteUrlPolicy.MAX_REDIRECTS + 1) { redirectCount ->
+            AssetRemoteUrlPolicy.validate(currentUrl)
+            val connection = currentUrl.openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 45_000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", userAgent)
+            connection.setRequestProperty("Accept", accept)
+            val status = connection.responseCode
+            if (status in setOf(301, 302, 303, 307, 308)) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                check(redirectCount < AssetRemoteUrlPolicy.MAX_REDIRECTS) {
+                    "Asset server exceeded the redirect limit"
+                }
+                currentUrl = AssetRemoteUrlPolicy.resolveRedirect(currentUrl, location)
+            } else {
+                return connection
+            }
+        }
+        error("Asset server exceeded the redirect limit")
     }
 
     private fun queryDisplayName(uri: Uri): String? =
