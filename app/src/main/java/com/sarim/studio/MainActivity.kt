@@ -1842,7 +1842,7 @@ private fun ProjectEditor(
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
                                         .background(Color(0xFF20202B), RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
-                                        .padding(start = 8.dp, end = 2.dp, vertical = 2.dp),
+                                        .padding(start = 8.dp, top = 2.dp, end = 2.dp, bottom = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(Modifier.width(4.dp).height(30.dp).background(laneColor, RoundedCornerShape(3.dp)))
