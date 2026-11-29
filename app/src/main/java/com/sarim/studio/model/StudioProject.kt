@@ -18,6 +18,8 @@ data class StudioProject(
     val continuityProfile: VideoContinuityProfile? = null,
     val renderPlan: MasterRenderPlan? = null,
     val directorPlan: DirectorPlan? = null,
+    /** Durable production warnings, rejected-asset reasons and explicit fallback disclosures. */
+    val productionAuditNotes: List<String> = emptyList(),
 )
 
 @Serializable
