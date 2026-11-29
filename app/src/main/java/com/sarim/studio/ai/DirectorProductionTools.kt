@@ -8,6 +8,7 @@ import com.sarim.studio.model.StudioProject
 import com.sarim.studio.model.StudioScene
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,8 +22,40 @@ object DirectorProductionTools {
         listOf(CreateSceneTool(), AddLayerTool(), SetCameraKeyframeTool()),
     )
 
+    /**
+     * Remaps storyboard scene IDs in director actions (`targetId` and `parametersJson["sceneId"]`)
+     * to the generated editable `StudioScene.id` UUIDs so approved actions target real scenes.
+     */
+    fun remapActionSceneIds(
+        actions: List<DirectorAction>,
+        sceneIdMap: Map<String, String>,
+    ): List<DirectorAction> {
+        if (sceneIdMap.isEmpty() || actions.isEmpty()) return actions
+        return actions.map { action ->
+            val remappedTarget = action.targetId?.let { sceneIdMap[it] ?: it }
+            val remappedParams = runCatching {
+                val obj = Json.parseToJsonElement(action.parametersJson).jsonObject
+                val rawSceneId = obj["sceneId"]?.jsonPrimitive?.contentOrNull
+                val mappedSceneId = rawSceneId?.let { sceneIdMap[it] }
+                if (mappedSceneId != null && mappedSceneId != rawSceneId) {
+                    val updatedMap = obj.toMutableMap()
+                    updatedMap["sceneId"] = JsonPrimitive(mappedSceneId)
+                    JsonObject(updatedMap).toString()
+                } else {
+                    action.parametersJson
+                }
+            }.getOrDefault(action.parametersJson)
+            action.copy(targetId = remappedTarget, parametersJson = remappedParams)
+        }
+    }
+
     private fun params(action: DirectorAction): JsonObject =
         Json.parseToJsonElement(action.parametersJson).jsonObject
+
+    private fun resolveSceneId(action: DirectorAction, data: JsonObject): String =
+        data.string("sceneId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: action.targetId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
 
     private fun JsonObject.string(key: String): String? =
         this[key]?.jsonPrimitive?.contentOrNull
@@ -47,7 +80,7 @@ object DirectorProductionTools {
             if (project.scenes.size >= 120) return ToolValidation(false, "Project already has the maximum number of scenes")
             val totalFrames = project.scenes.sumOf { it.durationFrames.toLong() } + seconds.toLong() * project.framesPerSecond
             if (totalFrames > 7_200L * project.framesPerSecond.coerceAtLeast(1)) return ToolValidation(false, "Scene would exceed the two-hour project limit")
-            return ToolValidation(true)
+            return ToolValidation(true, "Scene '$title' (${seconds}s) validated")
         }
 
         override suspend fun execute(action: DirectorAction, project: StudioProject): StudioProject {
@@ -72,7 +105,7 @@ object DirectorProductionTools {
             val data = runCatching { params(action) }.getOrElse {
                 return ToolValidation(false, "Parameters must be a JSON object")
             }
-            val sceneId = data.string("sceneId").orEmpty()
+            val sceneId = resolveSceneId(action, data)
             val scene = project.scenes.firstOrNull { it.id == sceneId }
                 ?: return ToolValidation(false, "Target scene does not exist")
             val name = data.string("name")?.trim().orEmpty()
@@ -84,12 +117,12 @@ object DirectorProductionTools {
             if (kind == LayerKind.AUDIO) {
                 return ToolValidation(false, "Audio layers require a dedicated audio-track tool and cannot be created by this layer action")
             }
-            return ToolValidation(true)
+            return ToolValidation(true, "Layer '$name' (${kind.name}) validated for scene '${scene.title}'")
         }
 
         override suspend fun execute(action: DirectorAction, project: StudioProject): StudioProject {
             val data = params(action)
-            val sceneId = data.string("sceneId")!!
+            val sceneId = resolveSceneId(action, data)
             val layer = StudioLayer(
                 name = data.string("name")!!.trim(),
                 kind = LayerKind.valueOf(data.string("kind")!!.uppercase()),
@@ -107,7 +140,8 @@ object DirectorProductionTools {
             val data = runCatching { params(action) }.getOrElse {
                 return ToolValidation(false, "Parameters must be a JSON object")
             }
-            val scene = project.scenes.firstOrNull { it.id == data.string("sceneId") }
+            val sceneId = resolveSceneId(action, data)
+            val scene = project.scenes.firstOrNull { it.id == sceneId }
                 ?: return ToolValidation(false, "Target scene does not exist")
             val frame = data.int("frame") ?: return ToolValidation(false, "Camera frame is required")
             if (frame !in 0 until scene.durationFrames) return ToolValidation(false, "Camera frame is outside the scene")
@@ -128,7 +162,7 @@ object DirectorProductionTools {
 
         override suspend fun execute(action: DirectorAction, project: StudioProject): StudioProject {
             val data = params(action)
-            val sceneId = data.string("sceneId")!!
+            val sceneId = resolveSceneId(action, data)
             val frame = data.int("frame")!!
             val keyframe = CameraKeyframe(
                 frame = frame,

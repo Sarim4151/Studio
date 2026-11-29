@@ -28,7 +28,13 @@ class LocalLiteRtDirectorProvider(
     override val providerName: String = "On-device LiteRT-LM"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    override suspend fun createPlan(brief: ProductionBrief): DirectorPlan = withContext(Dispatchers.IO) {
+    override suspend fun createPlan(brief: ProductionBrief): DirectorPlan =
+        createPlan(brief, ResearchContext())
+
+    override suspend fun createPlan(
+        brief: ProductionBrief,
+        researchContext: ResearchContext,
+    ): DirectorPlan = withContext(Dispatchers.IO) {
         require(modelFile.isFile && modelFile.length() >= 16L * 1024L * 1024L) {
             "Choose a valid .litertlm model file before using the local AI Director"
         }
@@ -42,6 +48,23 @@ class LocalLiteRtDirectorProvider(
             "Local Director needs about 3 GB of currently available RAM. Close other apps or use an online/localhost provider."
         }
 
+        val trustedSources = researchContext.sources
+            .filter(ResearchRepository::isTrustedSource)
+            .distinctBy(ResearchSource::sourceUrl)
+            .take(4)
+        val researchSummary = if (trustedSources.isEmpty()) {
+            "RESEARCH CONTEXT (${researchContext.status.name}): No source leads retrieved; avoid unverified specifics."
+        } else {
+            buildString {
+                appendLine("RESEARCH CONTEXT (${researchContext.status.name}):")
+                trustedSources.forEachIndexed { index, source ->
+                    appendLine("${index + 1}. ${source.title.take(160)} [${source.provider.take(60)}] (${source.sourceUrl})")
+                    val excerpt = source.excerpt.ifBlank { source.snippet }.take(300)
+                    if (excerpt.isNotBlank()) appendLine("   $excerpt")
+                }
+            }.trimEnd()
+        }
+
         val systemPrompt = """
             You are a documentary production director for an editable 2D motion-graphics studio.
             Return ONLY valid JSON matching this exact top-level structure:
@@ -51,16 +74,19 @@ class LocalLiteRtDirectorProvider(
               "storyboard":[{"id":"scene-1","title":"","purpose":"","narrationBeatIds":["beat-1"],"shots":[{"id":"shot-1","description":"","visualElements":[],"cameraDirection":"","durationSeconds":5.0,"transitionToNext":"Cut"}]}],
               "actions":[]
             }
-            Use the supplied brief exactly. Create coherent narration and a storyboard fitting its duration.
+            Use the supplied brief exactly. Use the supplied RESEARCH CONTEXT leads to ground narration and storyboard decisions when available.
+            Create coherent narration and a storyboard fitting its duration and covering every beat.
             Never invent sources, citations, quotations, statistics or claim verification.
-            Keep factCheckStatus NOT_REVIEWED and researchSources empty.
+            Keep factCheckStatus NOT_REVIEWED and leave claim citations empty.
             Populate claims with distinct factual assertions from narration only. Split compound assertions when possible, preserve their meaning, and link each to the narration beat ID. Do not add claims that are not stated by the narration.
             Treat factual assertions as unverified. Never output executable code or shell commands.
             Actions are optional typed proposals only. Never mark actions approved or executed.
             Do not use markdown fences or explanatory prose.
         """.trimIndent()
-        val prompt = systemPrompt + "\n\nPRODUCTION BRIEF JSON:\n" +
-            json.encodeToString(ProductionBrief.serializer(), brief)
+        val prompt = systemPrompt +
+            "\n\nPRODUCTION BRIEF JSON:\n" +
+            json.encodeToString(ProductionBrief.serializer(), brief) +
+            "\n\n" + researchSummary
 
         val engine = Engine(
             EngineConfig(

@@ -20,9 +20,32 @@ import java.net.URL
 object ResearchRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
+    enum class DiscoveryStatus {
+        SUCCESS,
+        PARTIAL,
+        EMPTY,
+        FAILED,
+    }
+
     data class DiscoveryResult(
         val sources: List<ResearchSource>,
         val warnings: List<String>,
+        val status: DiscoveryStatus = if (sources.isNotEmpty()) DiscoveryStatus.SUCCESS else DiscoveryStatus.EMPTY,
+        val providerAttempts: Int = 0,
+        val failedProviders: List<String> = emptyList(),
+    )
+
+    data class ClaimEvidenceSummary(
+        val totalClaims: Int,
+        val factualClaims: Int,
+        val speculativeOrInterpretiveClaims: Int,
+        val claimsWithEvidenceLeads: Int,
+        val unsupportedOrUnlinkedFactualClaims: Int,
+        val citedClaims: Int,
+        val supportedClaims: Int,
+        val contradictedClaims: Int,
+        val conflictingClaims: Int,
+        val insufficientEvidenceClaims: Int,
     )
 
     suspend fun search(topic: String, keyPoints: List<String> = emptyList()): List<ResearchSource> =
@@ -31,51 +54,81 @@ object ResearchRepository {
     suspend fun searchWithDiagnostics(
         topic: String,
         keyPoints: List<String> = emptyList(),
+    ): DiscoveryResult = searchWithDiagnostics(
+        topic = topic,
+        keyPoints = keyPoints,
+        retryPolicy = BoundedRetryPolicy(maxAttempts = 2, initialDelayMs = 200L, maxDelayMs = 800L),
+    )
+
+    internal suspend fun searchWithDiagnostics(
+        topic: String,
+        keyPoints: List<String> = emptyList(),
+        retryPolicy: BoundedRetryPolicy = BoundedRetryPolicy(maxAttempts = 2, initialDelayMs = 200L, maxDelayMs = 800L),
+        delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+        providers: List<Pair<String, suspend (String) -> List<ResearchSource>>> = listOf(
+            "Wikipedia" to ::wikipedia,
+            "OpenAlex" to ::openAlex,
+            "Europe PMC" to ::europePmc,
+        ),
     ): DiscoveryResult = withContext(Dispatchers.IO) {
         require(topic.isNotBlank() && topic.length <= 240) {
             "Research topic must be 1–240 characters"
         }
-        require(keyPoints.size <= 24 && keyPoints.all { it.length <= 160 }) {
+        require(keyPoints.size <= 24 && keyPoints.all { it.length <= 180 }) {
             "Research key points exceed the supported limits"
         }
         val queries = (listOf(topic) + keyPoints.take(2))
             .map(String::trim).filter(String::isNotBlank).distinct().take(3)
         val collected = linkedMapOf<String, ResearchSource>()
         val warnings = mutableListOf<String>()
+        val failedProviders = linkedSetOf<String>()
+        var totalProviderCalls = 0
+        var failedProviderCalls = 0
+        var totalAttempts = 0
+
         queries.forEach { query ->
-            val encyclopedia = try {
-                wikipedia(query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                warnings += "Wikipedia discovery for '$query' failed (${error.javaClass.simpleName})."
-                emptyList()
+            providers.forEach { (providerName, fetcher) ->
+                totalProviderCalls++
+                val outcome = Phase2RetryExecutor.execute(
+                    policy = retryPolicy,
+                    delayFn = delayFn,
+                ) {
+                    fetcher(query)
+                }
+                totalAttempts += outcome.attempts
+                if (outcome.succeeded) {
+                    outcome.value.orEmpty().forEach { collected.putIfAbsent(it.sourceUrl, it) }
+                } else {
+                    failedProviderCalls++
+                    failedProviders += providerName
+                    val errorName = outcome.lastError?.javaClass?.simpleName ?: "UnknownError"
+                    val disposition = outcome.classification?.disposition?.name?.lowercase() ?: "failed"
+                    warnings += "$providerName discovery for '$query' failed after ${outcome.attempts} attempt(s) ($errorName, $disposition)."
+                }
             }
-            encyclopedia.forEach { collected.putIfAbsent(it.sourceUrl, it) }
-            val papers = try {
-                openAlex(query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                warnings += "OpenAlex discovery for '$query' failed (${error.javaClass.simpleName})."
-                emptyList()
-            }
-            papers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
-            val openAccessPapers = try {
-                europePmc(query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                warnings += "Europe PMC discovery for '$query' failed (${error.javaClass.simpleName})."
-                emptyList()
-            }
-            openAccessPapers.forEach { collected.putIfAbsent(it.sourceUrl, it) }
         }
+
         val trusted = collected.values.filter(::isTrustedSource).take(12)
+        val status = when {
+            totalProviderCalls > 0 && failedProviderCalls == totalProviderCalls && trusted.isEmpty() ->
+                DiscoveryStatus.FAILED
+            trusted.isNotEmpty() && failedProviderCalls > 0 ->
+                DiscoveryStatus.PARTIAL
+            trusted.isNotEmpty() ->
+                DiscoveryStatus.SUCCESS
+            else ->
+                DiscoveryStatus.EMPTY
+        }
         if (trusted.isEmpty() && warnings.isEmpty()) {
             warnings += "Research providers returned no usable source leads for the requested topic."
         }
-        DiscoveryResult(trusted, warnings.distinct().take(12).map { it.take(240) })
+        DiscoveryResult(
+            sources = trusted,
+            warnings = warnings.distinct().take(12).map { it.take(240) },
+            status = status,
+            providerAttempts = totalAttempts,
+            failedProviders = failedProviders.toList(),
+        )
     }
 
     data class EvidenceComparison(
@@ -114,6 +167,23 @@ object ResearchRepository {
                 ClaimEvidenceMatch(source.sourceUrl, source.title.take(300), comparison.matchedTerms.take(100), comparison.missingTerms.take(100), comparison.coveragePercent.coerceIn(0, 100))
             })
         }
+    }
+
+    /** Summarizes claim-to-evidence readiness for downstream director/workflow decisions. */
+    fun summarizeClaimEvidence(claims: List<ResearchClaim>): ClaimEvidenceSummary {
+        val factual = claims.filter { it.category == ClaimCategory.FACTUAL }
+        return ClaimEvidenceSummary(
+            totalClaims = claims.size,
+            factualClaims = factual.size,
+            speculativeOrInterpretiveClaims = claims.size - factual.size,
+            claimsWithEvidenceLeads = claims.count { it.evidenceMatches.isNotEmpty() },
+            unsupportedOrUnlinkedFactualClaims = factual.count { it.evidenceMatches.isEmpty() && it.citations.isEmpty() },
+            citedClaims = claims.count { it.citations.isNotEmpty() },
+            supportedClaims = claims.count { it.reviewStatus == ClaimReviewStatus.SUPPORTED },
+            contradictedClaims = claims.count { it.reviewStatus == ClaimReviewStatus.CONTRADICTED },
+            conflictingClaims = claims.count { it.reviewStatus == ClaimReviewStatus.CONFLICTING_EVIDENCE },
+            insufficientEvidenceClaims = claims.count { it.reviewStatus == ClaimReviewStatus.INSUFFICIENT_EVIDENCE },
+        )
     }
 
     /** Attach source leads to individual beats using title/snippet overlap, without claiming verification. */
@@ -230,7 +300,6 @@ object ResearchRepository {
             )
         }
     }
-
 
     /**
      * Europe PMC provides full-text XML for open-access PMC articles. Only records explicitly

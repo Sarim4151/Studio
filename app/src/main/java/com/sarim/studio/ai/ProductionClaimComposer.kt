@@ -17,7 +17,11 @@ object ProductionClaimComposer {
                     beat to claimTerms.intersect(tokens(beat.narrationText)).size
                 }.filter { it.second > 0 }
                     .maxByOrNull { it.second }?.first
-                claim.copy(narrationBeatId = matchingBeat?.id)
+                claim.copy(
+                    narrationBeatId = matchingBeat?.id,
+                    citations = emptyList(),
+                    reviewStatus = ClaimReviewStatus.NOT_REVIEWED,
+                )
             }
         val modelClaims = modelExtractedClaims
             .filter { it.text.isNotBlank() && it.text.length <= 1000 }
@@ -35,10 +39,12 @@ object ProductionClaimComposer {
                 if (matchingBeat == null || overlap < minOf(2, candidateTerms.size)) {
                     return@mapNotNull null
                 }
+                val cleanText = candidate.text.trim()
                 ResearchClaim(
-                    text = candidate.text.trim(),
+                    text = cleanText,
                     narrationBeatId = matchingBeat.id,
                     origin = ResearchClaimOrigin.NARRATION_BEAT,
+                    category = NarrationClaimExtractor.classifyClaimCategory(cleanText),
                 )
             }
         val narrationClaims = narration.flatMap { beat -> NarrationClaimExtractor.extract(beat) }

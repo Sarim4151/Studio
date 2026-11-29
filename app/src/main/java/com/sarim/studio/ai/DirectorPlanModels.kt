@@ -87,16 +87,29 @@ data class StoryboardShot(
 )
 
 @Serializable
-enum class ClaimReviewStatus { NOT_REVIEWED, SUPPORTED, CONTRADICTED, INSUFFICIENT_EVIDENCE }
+enum class ClaimReviewStatus {
+    NOT_REVIEWED,
+    SUPPORTED,
+    CONTRADICTED,
+    INSUFFICIENT_EVIDENCE,
+    CONFLICTING_EVIDENCE,
+}
 
 @Serializable
 enum class ResearchClaimOrigin { USER_KEY_POINT, NARRATION_BEAT }
+
+@Serializable
+enum class ClaimCategory { FACTUAL, SPECULATION, INTERPRETATION }
+
+@Serializable
+enum class CitationStance { SUPPORTS, CONTRADICTS, CONTEXT }
 
 @Serializable
 data class ClaimCitation(
     val sourceUrl: String,
     /** Optional page, section, table, or short quotation locator entered by the reviewer. */
     val locator: String = "",
+    val stance: CitationStance = CitationStance.SUPPORTS,
 )
 
 @Serializable
@@ -111,6 +124,8 @@ data class ResearchClaim(
     val origin: ResearchClaimOrigin = ResearchClaimOrigin.USER_KEY_POINT,
     /** Automated lexical evidence candidates; never a fact-check verdict. */
     val evidenceMatches: List<ClaimEvidenceMatch> = emptyList(),
+    /** Distinguishes factual assertions from speculative or interpretive narration. */
+    val category: ClaimCategory = ClaimCategory.FACTUAL,
 )
 
 @Serializable
@@ -144,7 +159,71 @@ data class DirectorAction(
     val status: DirectorActionStatus = DirectorActionStatus.PROPOSED,
     val requiresApproval: Boolean = false,
     val errorMessage: String? = null,
+    val attemptCount: Int = 0,
+    val executedAtEpochMs: Long? = null,
+    val resultSummary: String? = null,
+    val createdEntityId: String? = null,
+    val lastErrorRetryable: Boolean = false,
 )
+
+@Serializable
+enum class Phase2Stage {
+    RESEARCH,
+    DIRECTOR_PLANNING,
+    SCENE_ALIGNMENT,
+    EVIDENCE_LINKING,
+    STORYBOARD_VALIDATION,
+    ACTION_EXECUTION,
+}
+
+@Serializable
+enum class Phase2StageStatus {
+    PENDING,
+    RUNNING,
+    COMPLETED,
+    FAILED_RETRYABLE,
+    FAILED_PERMANENT,
+    FALLBACK_COMPLETED,
+}
+
+@Serializable
+data class Phase2StageRecord(
+    val stage: Phase2Stage,
+    val status: Phase2StageStatus = Phase2StageStatus.PENDING,
+    val attempts: Int = 0,
+    val lastError: String? = null,
+    val updatedAtEpochMs: Long = 0L,
+)
+
+@Serializable
+data class Phase2WorkflowState(
+    val stages: List<Phase2StageRecord> = emptyList(),
+    val researchStatus: String? = null,
+    val usedDeterministicFallback: Boolean = false,
+    val completedActionIds: List<String> = emptyList(),
+    val lastValidationErrorCount: Int = 0,
+    val lastValidationWarningCount: Int = 0,
+) {
+    fun statusOf(stage: Phase2Stage): Phase2StageStatus =
+        stages.firstOrNull { it.stage == stage }?.status ?: Phase2StageStatus.PENDING
+
+    fun withStage(
+        stage: Phase2Stage,
+        status: Phase2StageStatus,
+        attempts: Int = (stages.firstOrNull { it.stage == stage }?.attempts ?: 0),
+        lastError: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Phase2WorkflowState {
+        val record = Phase2StageRecord(
+            stage = stage,
+            status = status,
+            attempts = attempts.coerceAtLeast(0),
+            lastError = lastError?.take(500),
+            updatedAtEpochMs = nowMs,
+        )
+        return copy(stages = stages.filterNot { it.stage == stage } + record)
+    }
+}
 
 /** AI output is a proposal. Execution is delegated to validated app tools, not arbitrary generated code. */
 @Serializable
@@ -155,4 +234,5 @@ data class DirectorPlan(
     val storyboard: List<StoryboardScene> = emptyList(),
     val actions: List<DirectorAction> = emptyList(),
     val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val workflowState: Phase2WorkflowState = Phase2WorkflowState(),
 )

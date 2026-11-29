@@ -58,7 +58,42 @@ class OpenAiCompatibleDirectorProvider(
         }
     }
 
-    override suspend fun createPlan(brief: ProductionBrief): DirectorPlan = withContext(Dispatchers.IO) {
+    override suspend fun createPlan(brief: ProductionBrief): DirectorPlan =
+        createPlan(brief, ResearchContext())
+
+    override suspend fun createPlan(
+        brief: ProductionBrief,
+        researchContext: ResearchContext,
+    ): DirectorPlan = withContext(Dispatchers.IO) {
+        val trustedSources = researchContext.sources
+            .filter(ResearchRepository::isTrustedSource)
+            .distinctBy(ResearchSource::sourceUrl)
+            .take(8)
+        val userContent = if (trustedSources.isEmpty() && researchContext.warnings.isEmpty()) {
+            json.encodeToString(ProductionBrief.serializer(), brief)
+        } else {
+            buildJsonObject {
+                put("brief", json.parseToJsonElement(json.encodeToString(ProductionBrief.serializer(), brief)))
+                put("researchContext", buildJsonObject {
+                    put("status", researchContext.status.name)
+                    put("warnings", buildJsonArray {
+                        researchContext.warnings.take(6).forEach { add(kotlinx.serialization.json.JsonPrimitive(it.take(240))) }
+                    })
+                    put("sources", buildJsonArray {
+                        trustedSources.forEach { source ->
+                            add(buildJsonObject {
+                                put("title", source.title.take(200))
+                                put("provider", source.provider.take(80))
+                                put("sourceUrl", source.sourceUrl.take(512))
+                                source.publishedYear?.let { put("publishedYear", it) }
+                                if (source.snippet.isNotBlank()) put("snippet", source.snippet.take(320))
+                                if (source.excerpt.isNotBlank()) put("excerpt", source.excerpt.take(600))
+                            })
+                        }
+                    })
+                })
+            }.toString()
+        }
         val payload = buildJsonObject {
             put("model", model)
             put("temperature", 0.25)
@@ -77,8 +112,10 @@ class OpenAiCompatibleDirectorProvider(
                           "actions":[]
                         }
                         Use the supplied brief exactly; do not change its topic, audience, duration, language, tone, visual direction or key points.
-                        Create a coherent narration and a storyboard whose scene/shot timing fits the requested total duration.
-                        Never invent sources, citations, quotations, statistics or claim verification. Keep factCheckStatus NOT_REVIEWED and researchSources empty.
+                        When researchContext.sources is provided, use those bounded source leads to inform script narration, scene structure, and storyboard visual choices, and reference only URLs from researchContext.sources in beat sourceUrls.
+                        When researchContext is empty or partial, keep factual language conservative and note missing research in researchNotes rather than fabricating facts.
+                        Create a coherent narration and a storyboard whose scene/shot timing fits the requested total duration and covers every narration beat.
+                        Never invent sources, citations, quotations, statistics or claim verification. Keep factCheckStatus NOT_REVIEWED and leave claim citations empty.
                         Populate claims with distinct factual assertions from narration only. Split compound assertions when possible, preserve their meaning, and link each to the narration beat ID. Do not add claims that are not stated by the narration.
                         Treat factual assertions as unverified. Never output executable code, shell commands or arbitrary URLs.
                         Actions are optional typed proposals only; use only declared DirectorActionType enum values and JSON-object parameters.
@@ -89,7 +126,7 @@ class OpenAiCompatibleDirectorProvider(
                 })
                 add(buildJsonObject {
                     put("role", "user")
-                    put("content", json.encodeToString(ProductionBrief.serializer(), brief))
+                    put("content", userContent)
                 })
             })
         }

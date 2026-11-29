@@ -55,7 +55,7 @@ class ResearchSourceSerializationTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking {
-                ResearchRepository.searchWithDiagnostics("Topic", listOf("P".repeat(161)))
+                ResearchRepository.searchWithDiagnostics("Topic", listOf("P".repeat(181)))
             }
         }
     }

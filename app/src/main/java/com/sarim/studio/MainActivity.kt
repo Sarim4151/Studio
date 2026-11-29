@@ -110,6 +110,8 @@ import com.sarim.studio.data.ProjectEditHistory
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
 import com.sarim.studio.ai.ResearchRepository
+import com.sarim.studio.ai.executeTracked
+import com.sarim.studio.editor.Phase2DirectorOrchestrator
 import com.sarim.studio.editor.TimelineEditor
 import com.sarim.studio.editor.MotionPreset
 import com.sarim.studio.editor.AssetTimelineAttachment
@@ -2362,8 +2364,8 @@ private fun ProjectEditor(
                             ) {
                                 Text(
                                     if (claim.origin == com.sarim.studio.ai.ResearchClaimOrigin.NARRATION_BEAT)
-                                        "NARRATION BEAT · REVIEW THE FULL PASSAGE"
-                                    else "USER-SUPPLIED KEY POINT",
+                                        "NARRATION BEAT · ${claim.category.name} · REVIEW THE FULL PASSAGE"
+                                    else "USER-SUPPLIED KEY POINT · ${claim.category.name}",
                                     color = Color(0xFF83D9C4),
                                     style = MaterialTheme.typography.labelSmall,
                                 )
@@ -2437,9 +2439,13 @@ private fun ProjectEditor(
                                     minLines = 2,
                                     maxLines = 4,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     TextButton(
-                                        enabled = claim.citations.isNotEmpty(),
+                                        enabled = claim.citations.any { it.stance == com.sarim.studio.ai.CitationStance.SUPPORTS } &&
+                                            claim.citations.none { it.stance == com.sarim.studio.ai.CitationStance.CONTRADICTS },
                                         onClick = {
                                             val latest = current.directorPlan?.script ?: return@TextButton
                                             val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
@@ -2457,6 +2463,14 @@ private fun ProjectEditor(
                                         val plan = current.directorPlan ?: return@TextButton
                                         applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
                                     }) { Text("Contradicted") }
+                                    TextButton(onClick = {
+                                        val latest = current.directorPlan?.script ?: return@TextButton
+                                        val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
+                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.CONFLICTING_EVIDENCE, reviewerNote,
+                                        )
+                                        val plan = current.directorPlan ?: return@TextButton
+                                        applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
+                                    }) { Text("Conflicting") }
                                     TextButton(onClick = {
                                         val latest = current.directorPlan?.script ?: return@TextButton
                                         val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
@@ -2495,6 +2509,20 @@ private fun ProjectEditor(
                                     color = Color(0xFFFFC66D), style = MaterialTheme.typography.labelSmall,
                                 )
                                 Text(action.parametersJson, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                action.resultSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                                    Text(
+                                        "Result · $summary",
+                                        color = Color(0xFF83D9C4),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                action.errorMessage?.takeIf { it.isNotBlank() }?.let { errMsg ->
+                                    Text(
+                                        "Error · $errMsg",
+                                        color = Color(0xFFFF8A80),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                                 if (action.status == com.sarim.studio.ai.DirectorActionStatus.APPROVED &&
                                     directorTools.toolFor(action.type) == null
                                 ) {
@@ -2513,25 +2541,18 @@ private fun ProjectEditor(
                                             executingDirectorActionId = action.id
                                             try {
                                                 val plan = current.directorPlan ?: return@launch
-                                                val updatedProject = directorTools.execute(action, current)
-                                                val updatedPlan = plan.copy(actions = plan.actions.map {
-                                                    if (it.id == action.id) it.copy(
-                                                        status = com.sarim.studio.ai.DirectorActionStatus.SUCCEEDED,
-                                                        errorMessage = null,
-                                                    ) else it
-                                                })
-                                                applyEdit(updatedProject.copy(directorPlan = updatedPlan))
+                                                val result = directorTools.executeTracked(plan, action.id, current)
+                                                applyEdit(result.project)
+                                                if (!result.validation.accepted) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Director action failed · ${result.validation.message ?: "Validation rejected"}",
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                }
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
                                             } catch (error: Exception) {
-                                                val plan = current.directorPlan ?: return@launch
-                                                val updatedPlan = plan.copy(actions = plan.actions.map {
-                                                    if (it.id == action.id) it.copy(
-                                                        status = com.sarim.studio.ai.DirectorActionStatus.FAILED,
-                                                        errorMessage = error.message?.take(240),
-                                                    ) else it
-                                                })
-                                                applyEdit(current.copy(directorPlan = updatedPlan))
                                                 Toast.makeText(context, "Director action failed · ${error.message}", Toast.LENGTH_LONG).show()
                                             } finally {
                                                 if (executingDirectorActionId == action.id) {
@@ -2540,6 +2561,20 @@ private fun ProjectEditor(
                                             }
                                         }
                                     }) { Text(if (executingDirectorActionId == action.id) "Executing…" else "Execute approved action") }
+                                } else if (action.status == com.sarim.studio.ai.DirectorActionStatus.FAILED &&
+                                    action.lastErrorRetryable &&
+                                    action.attemptCount < 3
+                                ) {
+                                    TextButton(onClick = {
+                                        val plan = current.directorPlan ?: return@TextButton
+                                        runCatching {
+                                            com.sarim.studio.ai.DirectorPlanReview.retryFailedAction(plan, action.id)
+                                        }.onSuccess { retried ->
+                                            applyEdit(current.copy(directorPlan = retried))
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "Cannot retry action", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }) { Text("Re-approve for retry (${action.attemptCount}/3)") }
                                 } else if (action.status == com.sarim.studio.ai.DirectorActionStatus.PROPOSED) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
@@ -2859,10 +2894,10 @@ private fun ProjectEditor(
             onGeneratePlan = { brief, endpoint, model, apiKey ->
                 showDirector = false
                 isGeneratingDirector = true
-                directorGenerationStatus = "Connecting to the configured language model…"
+                directorGenerationStatus = "Starting Phase 2 research-to-director pipeline…"
                 scope.launch {
                     try {
-                        val provider: com.sarim.studio.ai.DirectorModelProvider =
+                        val provider: com.sarim.studio.ai.DirectorModelProvider? = runCatching {
                             if (endpoint.equals("litert://local", true)) {
                                 val localPath = context.getSharedPreferences(
                                     "director_provider", android.content.Context.MODE_PRIVATE,
@@ -2885,132 +2920,22 @@ private fun ProjectEditor(
                                     apiKey = apiKey.ifBlank { null },
                                 )
                             }
-                        val modelPlan = com.sarim.studio.ai.DirectorPlanOrchestrator.createDraft(provider, brief)
-                        directorGenerationStatus = "Building editable scenes and researching source leads…"
-                        val generated = withContext(Dispatchers.Default) {
-                            AutoMotionGraphicsGenerator.generateInto(
-                                current,
-                                AutoMotionBrief(
-                                    topic = brief.topic,
-                                    keyPoints = brief.keyPoints,
-                                    durationSeconds = brief.targetDurationSeconds,
-                                    directorStoryboard = modelPlan.storyboard,
-                                ),
-                            )
-                        }
-                        val generatedScript = requireNotNull(generated.directorPlan?.script)
-                        val rawModelScript = modelPlan.script ?: generatedScript
-                        val alignedScript = rawModelScript.copy(
-                            narration = rawModelScript.narration.mapIndexed { index, beat ->
-                                val sceneIndex = (index.toLong() * generated.scenes.size /
-                                    rawModelScript.narration.size.coerceAtLeast(1)).toInt()
-                                    .coerceIn(0, generated.scenes.lastIndex)
-                                beat.copy(sceneId = generated.scenes[sceneIndex].id)
-                            },
-                        )
-                        val researchResult = try {
-                            Result.success(
-                                com.sarim.studio.ai.ResearchRepository.searchWithDiagnostics(brief.topic, brief.keyPoints),
-                            )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            Result.failure(error)
-                        }
-                        val discovery = researchResult.getOrDefault(
-                            com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
-                                sources = emptyList(),
-                                warnings = listOf(
-                                    "Research discovery failed (${researchResult.exceptionOrNull()?.javaClass?.simpleName ?: "provider unavailable"}).",
-                                ),
-                            ),
-                        )
-                        val sources = discovery.sources
-                        val linkedScript = com.sarim.studio.ai.ResearchRepository.linkSourcesToBeats(
-                            alignedScript, sources,
-                        ).copy(
-                            researchSources = sources,
-                            claims = com.sarim.studio.ai.ProductionClaimComposer.compose(
-                                generatedScript.claims,
-                                alignedScript.narration,
-                                rawModelScript.claims,
-                            ),
-                            factCheckStatus = com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED,
-                            researchNotes = rawModelScript.researchNotes + listOfNotNull(
-                                "Research results are source leads only. Each factual claim requires human review against the original source.",
-                                "User key points and narration assertions are tracked as separate review candidates. Semicolon-separated clauses are split; conjunction-based compound assertions may still need manual splitting.",
-                                if (sources.isEmpty()) "No research leads were retrieved; the generated script remains NOT_REVIEWED." else null,
-                            ) + discovery.warnings,
-                        )
-                        val fallbackStoryboard = requireNotNull(generated.directorPlan).storyboard
-                        val storyboard = fallbackStoryboard.mapIndexed { index, fallback ->
-                            val candidate = if (modelPlan.script == null || modelPlan.storyboard.isEmpty()) {
-                                fallback
-                            } else {
-                                val sourceIndex = (index.toLong() * modelPlan.storyboard.size /
-                                    fallbackStoryboard.size.coerceAtLeast(1)).toInt()
-                                    .coerceIn(0, modelPlan.storyboard.lastIndex)
-                                modelPlan.storyboard[sourceIndex]
-                            }
-                            val scene = generated.scenes[index]
-                            val seconds = scene.durationFrames.toFloat() / generated.framesPerSecond
-                            candidate.copy(
-                                id = scene.id,
-                                shots = if (candidate.shots.isEmpty()) fallback.shots else candidate.shots.mapIndexed { shotIndex, shot ->
-                                    shot.copy(
-                                        id = "${scene.id}-shot-${shotIndex + 1}",
-                                        durationSeconds = seconds / candidate.shots.size,
-                                    )
-                                },
-                            )
-                        }
-                        val finalPlan = modelPlan.copy(
+                        }.getOrNull()
+                        val outcome = Phase2DirectorOrchestrator.orchestrate(
+                            project = current,
                             brief = brief,
-                            script = linkedScript,
-                            storyboard = storyboard,
+                            provider = provider,
+                            onProgress = { status -> directorGenerationStatus = status },
                         )
-                        val planErrors = com.sarim.studio.ai.DirectorPlanReview.validate(finalPlan)
-                        require(planErrors.isEmpty()) {
-                            "Aligned director plan failed validation: ${planErrors.take(5).joinToString("; ")}"
-                        }
-                        applyEdit(generated.copy(directorPlan = finalPlan))
-                        Toast.makeText(
-                            context,
-                            "AI director draft created · ${linkedScript.narration.size} beats · ${sources.size} research leads · NOT REVIEWED",
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        applyEdit(outcome.project)
+                        directorGenerationStatus = outcome.statusMessage
+                        Toast.makeText(context, outcome.statusMessage, Toast.LENGTH_LONG).show()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        val failureMessage = "AI Director unavailable · ${error.message ?: "Unknown error"}. Creating a deterministic draft instead…"
-                        directorGenerationStatus = failureMessage
-                        try {
-                            val fallback = ResearchAssistedProductionPipeline.prepare(
-                                current,
-                                AutoMotionBrief(
-                                    topic = brief.topic,
-                                    keyPoints = brief.keyPoints,
-                                    durationSeconds = brief.targetDurationSeconds,
-                                ),
-                            )
-                            val fallbackProject = fallback.project.copy(
-                                productionAuditNotes = (fallback.project.productionAuditNotes +
-                                    "AI Director provider failed (${error.javaClass.simpleName}); deterministic director fallback was used. All factual claims remain NOT_REVIEWED.")
-                                    .distinct().takeLast(200),
-                            )
-                            applyEdit(fallbackProject)
-                            Toast.makeText(
-                                context,
-                                "AI unavailable · deterministic draft created · ${fallback.discoveredSources} research leads · NOT REVIEWED",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (fallbackError: Exception) {
-                            val finalMessage = "Director and deterministic fallback failed · ${fallbackError.message ?: "Unknown error"}"
-                            directorGenerationStatus = finalMessage
-                            Toast.makeText(context, finalMessage, Toast.LENGTH_LONG).show()
-                        }
+                        val finalMessage = "Director and deterministic fallback failed · ${error.message ?: "Unknown error"}"
+                        directorGenerationStatus = finalMessage
+                        Toast.makeText(context, finalMessage, Toast.LENGTH_LONG).show()
                     } finally {
                         isGeneratingDirector = false
                     }

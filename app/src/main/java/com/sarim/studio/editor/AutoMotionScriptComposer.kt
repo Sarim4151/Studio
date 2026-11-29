@@ -67,14 +67,13 @@ object AutoMotionScriptComposer {
             factCheckStatus = FactCheckStatus.NOT_REVIEWED,
             claims = brief.keyPoints.map(String::trim).filter(String::isNotEmpty).map { point ->
                 val pointTerms = tokens(point)
-                val matchingBeat = beats.maxByOrNull { beat ->
-                    pointTerms.intersect(tokens(beat.narrationText)).size
-                }
+                val matchingBeat = beats.map { beat ->
+                    beat to pointTerms.intersect(tokens(beat.narrationText)).size
+                }.filter { it.second > 0 }
+                    .maxByOrNull { it.second }?.first
                 ResearchClaim(
                     text = point,
-                    narrationBeatId = matchingBeat?.sceneId?.let { sceneId ->
-                        beats.firstOrNull { it.sceneId == sceneId }?.id
-                    },
+                    narrationBeatId = matchingBeat?.id,
                     origin = ResearchClaimOrigin.USER_KEY_POINT,
                 )
             },
