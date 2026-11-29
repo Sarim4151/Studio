@@ -98,7 +98,7 @@ object DeviceCapabilityProfiler {
         val availableRam = memory.availMem.coerceAtLeast(0L)
         val totalRam = memory.totalMem.coerceAtLeast(0L)
         val severeThermal = thermalStatus >= if (Build.VERSION.SDK_INT >= 29) PowerManager.THERMAL_STATUS_SEVERE else Int.MAX_VALUE
-        val constrained = memory.lowMemory || availableRam < 1_200L * 1024L * 1024L || severeThermal
+        val constrained = memory.lowMemory || availableRam < 1_536L * 1024L * 1024L || severeThermal
         val policy = AdaptiveRenderPolicy(
             tier = if (constrained) "Conservative" else "Balanced",
             previewLongEdgePx = if (constrained) 960 else 1280,
