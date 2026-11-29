@@ -34,7 +34,7 @@ class OpenAiCompatibleDirectorProvider(
     init {
         require(endpoint.length <= 2048) { "Director endpoint is too long" }
         require(model.isNotBlank() && model.length <= 160) { "Enter a valid model name" }
-        require(apiKey == null || (apiKey.length <= 4096 && apiKey.none(Char::isISOControl))) {
+        require(apiKey == null || (apiKey.length <= 4096 && apiKey.none { it.isISOControl() })) {
             "API key contains unsupported control characters or is too long"
         }
         val uri = URI(endpoint)
