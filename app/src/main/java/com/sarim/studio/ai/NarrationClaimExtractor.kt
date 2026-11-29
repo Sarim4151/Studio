@@ -16,6 +16,7 @@ object NarrationClaimExtractor {
         val protected = protectNonTerminalPeriods(normalized)
         val sentences = protected
             .split(Regex("(?<=[.!?])\\s+"))
+            .flatMap { sentence -> sentence.split(Regex("(?<=;)\\s+")) }
             .map { it.replace(PERIOD_SENTINEL, '.').trim().trim('"', '\'', '“', '”') }
             .filter { sentence ->
                 sentence.endsWith("?").not() &&
