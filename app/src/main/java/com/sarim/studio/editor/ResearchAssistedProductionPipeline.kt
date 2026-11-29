@@ -66,7 +66,7 @@ object ResearchAssistedProductionPipeline {
                     "Discovered ${sources.size} source leads. Beat links are keyword-relevance hints, not claim verification.",
                     "Review the original source pages, verify each factual claim, and add claim-level citations before publication.",
                 )
-            },
+            } + discovery.warnings,
         )
         val updatedPlan = basePlan.copy(script = researchedScript)
         val updatedProject = generated.copy(
