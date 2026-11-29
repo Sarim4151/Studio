@@ -77,6 +77,14 @@ class TimelineMediaResolverTest {
         assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 1, 24).isEmpty())
     }
 
+    @Test fun skipsNonFiniteAndNonPositivePlaybackRates() {
+        val validSource = "content://video/rate"
+        listOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -1f).forEach { rate ->
+            val clip = TimelineClip(layerId = "layer", durationFrames = 60, sourceUri = validSource, playbackRate = rate)
+            assertTrue(TimelineMediaResolver.activeVideoClips(sceneWith(clip), 1, 24).isEmpty())
+        }
+    }
+
     @Test fun rejectsInvalidFrameRate() {
         assertThrows(IllegalArgumentException::class.java) {
             TimelineMediaResolver.activeVideoClips(sceneWith(TimelineClip(layerId = "layer")), 0, 0)
