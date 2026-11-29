@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @Composable
 fun AssetLibraryDialog(
@@ -41,6 +43,7 @@ fun AssetLibraryDialog(
     var message by remember { mutableStateOf("Loading your imported assets…") }
     var filter by remember { mutableStateOf("ALL") }
     var referencedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var projectScanSucceeded by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<AssetRecord?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(assetStore) {
@@ -51,6 +54,7 @@ fun AssetLibraryDialog(
         }.onSuccess { (loadedAssets, usedIds) ->
             assets = loadedAssets
             referencedIds = usedIds
+            projectScanSucceeded = true
             message = if (loadedAssets.isEmpty()) "No assets imported yet. Browse online or import files first." else "${loadedAssets.size} assets in your library."
         }.onFailure { message = "Could not safely inspect projects and assets: ${it.message}. Deletion is disabled until the scan succeeds." }
     }
@@ -98,7 +102,7 @@ fun AssetLibraryDialog(
                                 ) { Text(if (asset.type == AssetType.AUDIO) "Add audio track" else if (asset.type == AssetType.VIDEO) "Add video track" else "Add image layer") }
                                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                     TextButton(
-                                        enabled = asset.id !in referencedIds,
+                                        enabled = projectScanSucceeded && asset.id !in referencedIds,
                                         onClick = { deleteTarget = asset },
                                     ) { Text(if (asset.id in referencedIds) "Used by project" else "Delete unused asset") }
                                 }
@@ -131,6 +135,7 @@ fun AssetLibraryDialog(
                                     AssetStore.AssetDeleteResult.IN_USE -> {
                                         referencedIds = runCatching { assetStore.referencedAssetIds() }
                                             .getOrDefault(referencedIds + deleting.id)
+                                        projectScanSucceeded = true
                                         message = "This asset is used by a saved project and was kept."
                                     }
                                     AssetStore.AssetDeleteResult.NOT_FOUND -> message = "Asset was already removed."
