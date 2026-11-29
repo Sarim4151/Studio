@@ -32,7 +32,7 @@ class AutoMotionVideoAttachmentTest {
             scene.tracks.filter { it.kind == TimelineTrackKind.VIDEO }.flatMap { it.clips }
         }
         assertEquals(1, videoClips.size)
-        assertEquals("orbital motion telescope footage", videoClips.single().assetId)
+        assertEquals("Orbital motion telescope footage", videoClips.single().assetId)
         assertEquals("video/mp4", videoClips.single().sourceMimeType)
         assertTrue(videoClips.single().sourceUri!!.startsWith("file:"))
     }
