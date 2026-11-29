@@ -103,6 +103,45 @@ class DirectorPlanReviewTest {
     }
 
     @Test
+    fun rejectsUntrustedResearchUrlsAndBlankModelIdentifiers() {
+        val plan = samplePlan().copy(
+            script = ProductionScript(
+                title = "Test",
+                logline = "Draft",
+                narration = listOf(ScriptBeat(
+                    id = "",
+                    narrationText = "A narration beat",
+                    estimatedStartSeconds = 0f,
+                    estimatedDurationSeconds = 2f,
+                )),
+                estimatedDurationSeconds = 10,
+                researchSources = listOf(ResearchSource(
+                    title = "Lookalike source",
+                    sourceUrl = "https://en.wikipedia.org.attacker.example/page",
+                    provider = "Unknown",
+                )),
+                claims = listOf(ResearchClaim(id = "", text = "A tracked claim")),
+            ),
+            storyboard = listOf(StoryboardScene(
+                id = "",
+                title = "Opening",
+                purpose = "Introduce the subject",
+                shots = listOf(StoryboardShot(
+                    id = "",
+                    description = "A visual",
+                    durationSeconds = 2f,
+                )),
+            )),
+        )
+        val errors = DirectorPlanReview.validate(plan)
+        assertTrue(errors.any { it.contains("untrusted URL") })
+        assertTrue(errors.any { it.contains("narration beat 1") })
+        assertTrue(errors.any { it.contains("claim 1") })
+        assertTrue(errors.any { it.contains("scene 1") })
+        assertTrue(errors.any { it.contains("shot 1") })
+    }
+
+    @Test
     fun claimCannotBeMarkedSupportedWithoutAnExplicitCitation() {
         val script = ProductionScript(
             title = "Stars",
