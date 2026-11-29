@@ -73,15 +73,16 @@ object AutoMotionAssetPlanner {
             }
             onAudit("Skipped online image '${asset.title}': $reason.")
         }
-        val candidates = rawCandidates.filter { asset ->
+        val scoredCandidates = rawCandidates.filter { asset ->
             asset.mimeType.startsWith("image/", ignoreCase = true) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-        }.distinctBy { it.downloadUrl }
-            .map { asset -> asset to relevance(asset.title, brief) }
-            .filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }
-            .take(maxAssets)
+        }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
+        scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
+            onAudit("Skipped online image '${asset.title}': no topic or key-point title match.")
+        }
+        val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }.take(maxAssets)
 
         val imported = candidates.mapNotNull { (asset, _) ->
             try {
@@ -137,17 +138,18 @@ object AutoMotionAssetPlanner {
         }.forEach { asset ->
             onAudit("Skipped online footage '${asset.title}': unsupported media format, provider or licence.")
         }
-        val candidates = rawCandidates.filter { asset ->
+        val scoredCandidates = rawCandidates.filter { asset ->
             asset.assetType.equals("Video", ignoreCase = true) &&
                 asset.mimeType.equals("video/mp4", ignoreCase = true) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                 asset.provider in setOf("Pexels", "Pixabay") &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
-        }.distinctBy { it.downloadUrl }
-            .map { asset -> asset to relevance(asset.title, brief) }
-            .filter { (_, score) -> score > 0 }
-            .sortedByDescending { (_, score) -> score }
-            .take(maxAssets)
+        }.distinctBy { it.downloadUrl }.map { asset -> asset to relevance(asset.title, brief) }
+        scoredCandidates.filter { (_, score) -> score <= 0 }.forEach { (asset, _) ->
+            onAudit("Skipped online footage '${asset.title}': no topic or key-point title match.")
+        }
+        val candidates = scoredCandidates.filter { (_, score) -> score > 0 }
+            .sortedByDescending { (_, score) -> score }.take(maxAssets)
         val imported = candidates.mapNotNull { (asset, _) ->
             try {
                 assetStore.importRemoteVideoAsset(asset)
