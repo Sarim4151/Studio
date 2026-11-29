@@ -13,11 +13,14 @@ data class ProductionBrief(
     val tone: String = "Clear, engaging documentary",
     val visualDirection: String = "Cinematic 2D motion graphics",
     val factualResearchRequired: Boolean = true,
+    val keyPoints: List<String> = emptyList(),
 ) {
     init {
         require(topic.isNotBlank()) { "A production topic is required" }
         require(targetDurationSeconds in 15..7200) { "Duration must be between 15 seconds and 2 hours" }
         require(language.isNotBlank())
+        require(keyPoints.size <= 24) { "Use no more than 24 key points" }
+        require(keyPoints.none { it.length > 180 }) { "Each key point must be 180 characters or fewer" }
     }
 }
 
