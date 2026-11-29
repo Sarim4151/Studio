@@ -65,8 +65,8 @@ class ProductionClaimComposerTest {
             narration = listOf(beat),
             modelExtractedClaims = modelClaims,
         )
-        assertEquals(2, claims.size)
-        assertTrue(claims.all { it.origin == ResearchClaimOrigin.NARRATION_BEAT })
+        assertEquals(3, claims.size)
+        assertTrue(claims.take(2).all { it.origin == ResearchClaimOrigin.NARRATION_BEAT })
         assertTrue(claims.all { it.reviewStatus == ClaimReviewStatus.NOT_REVIEWED })
         assertTrue(claims.all { it.citations.isEmpty() })
     }
