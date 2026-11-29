@@ -69,9 +69,17 @@ class OpenAiCompatibleDirectorProviderTest {
     }
 
     @Test
-    fun rejectsCleartextLoopbackEndpointsToo() {
+    fun allowsOnlyLocalhostHttpForOnDeviceModelServers() {
+        val provider = OpenAiCompatibleDirectorProvider(
+            "http://localhost:11434/v1/chat/completions",
+            "local-model",
+        )
+        assertEquals("Local model · local-model", provider.providerName)
         assertThrows(IllegalArgumentException::class.java) {
             OpenAiCompatibleDirectorProvider("http://127.0.0.1:11434/v1/chat/completions", "local-model")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleDirectorProvider("http://192.168.1.10:11434/v1/chat/completions", "local-model")
         }
     }
 }
