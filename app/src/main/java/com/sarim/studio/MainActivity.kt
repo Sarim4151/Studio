@@ -2452,8 +2452,11 @@ private fun ProjectEditor(
                             val seconds = scene.durationFrames.toFloat() / generated.framesPerSecond
                             candidate.copy(
                                 id = scene.id,
-                                shots = if (candidate.shots.isEmpty()) fallback.shots else candidate.shots.map {
-                                    it.copy(durationSeconds = seconds / candidate.shots.size)
+                                shots = if (candidate.shots.isEmpty()) fallback.shots else candidate.shots.mapIndexed { shotIndex, shot ->
+                                    shot.copy(
+                                        id = "${scene.id}-shot-${shotIndex + 1}",
+                                        durationSeconds = seconds / candidate.shots.size,
+                                    )
                                 },
                             )
                         }
@@ -2462,6 +2465,10 @@ private fun ProjectEditor(
                             script = linkedScript,
                             storyboard = storyboard,
                         )
+                        val planErrors = com.sarim.studio.ai.DirectorPlanReview.validate(finalPlan)
+                        require(planErrors.isEmpty()) {
+                            "Aligned director plan failed validation: ${planErrors.take(5).joinToString("; ")}"
+                        }
                         applyEdit(generated.copy(directorPlan = finalPlan))
                         Toast.makeText(
                             context,
