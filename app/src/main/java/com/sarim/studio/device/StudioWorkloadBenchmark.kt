@@ -116,8 +116,9 @@ object StudioWorkloadBenchmark {
             val canvasFps = canvasFrames * 1_000_000_000.0 / renderElapsed
 
             val yuvStart = System.nanoTime()
-            repeat(canvasFrames.coerceAtLeast(1)) {
+            for (index in 0 until canvasFrames.coerceAtLeast(1)) {
                 currentCoroutineContext().ensureActive()
+                if (shouldStopForThermal(power)) { thermalStop = true; break }
                 bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
                 Yuv420Converter.convertInto(
                     pixels, WIDTH, HEIGHT, Yuv420Converter.Layout.SEMI_PLANAR,
