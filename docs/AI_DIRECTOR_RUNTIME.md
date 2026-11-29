@@ -1,31 +1,32 @@
 # AI director runtime
 
-## Current implementation
+## Connected generation
 
-- `DirectorPlanModels.kt` contains the persistable production brief, bounded user key points, script, claim-level citation/review records, storyboard and proposed-action schema.
-- `OpenAiCompatibleDirectorProvider.kt` implements an optional OpenAI Chat Completions-compatible HTTPS provider. Endpoint and model are configured in the AI Director dialog. The user explicitly starts generation; the brief is sent only to that endpoint. API keys are transient and are not persisted in project data or preferences.
-- A model response is parsed as a structured `DirectorPlan`, then `DirectorPlanOrchestrator` binds the requested brief, limits payload sizes, validates the plan, and resets every model action to `PROPOSED` with user approval required.
-- Generated narration and storyboard are aligned to editable scene IDs. Deterministic visual generation remains the fallback for timeline scene creation and offline operation.
-- `DirectorPlanReview` validates bounded JSON-object action payloads, narration timing, storyboard shots, claim IDs, citation membership and review-state consistency.
-- `DirectorToolRegistry` refuses to validate or execute unapproved actions and refuses unregistered action types. No production tools are registered or exposed in the UI yet.
+- `DirectorPlanModels.kt` contains the persistable production brief, bounded user key points, script, claim-level citation/review records, storyboard and typed action-proposal schema.
+- `OpenAiCompatibleDirectorProvider.kt` implements an optional OpenAI Chat Completions-compatible HTTPS provider. Endpoint and model are configured in the AI Director dialog. Generation is explicit; the brief is sent only after the user selects Generate.
+- API keys are entered transiently, are not saved in project data/preferences, and are rejected if they contain control characters or exceed the input bound. Endpoint URLs reject embedded credentials, obvious secret-bearing query parameters and fragments. Remote redirects are disabled. Response size, model name and endpoint length are bounded.
+- A model response is parsed as a structured `DirectorPlan`. `DirectorPlanOrchestrator` binds the original user brief, limits output sizes, validates narration/storyboard/action data and resets every proposed action to `PROPOSED` with approval required.
+- Model narration and storyboard scenes are aligned to editable timeline scene IDs. If the provider omits a script, the deterministic narration/storyboard fallback is used. Visual scene creation remains the deterministic app generator, not arbitrary model code.
+- Deterministic generation remains available without a model provider.
 
 ## Research and claim review
 
-- Key points supplied in the brief become individual `ResearchClaim` records.
-- Source discovery from Wikipedia and OpenAlex produces source leads and beat-level relevance hints only.
-- A reviewer must explicitly attach a source from the project's research library to a claim, open and inspect the original page, and mark it supported, contradicted or insufficient. A supported claim requires at least one explicit citation.
-- The overall script status becomes REVIEWED only when every tracked claim is supported and cited; contradicted claims set NEEDS_REVISION.
-- Model-generated factual assertions beyond user-supplied key points are not automatically extracted into claim records and must still be checked separately.
+- Key points supplied in the brief become individual `ResearchClaim` records and are linked to the closest matching narration beat when a non-zero text overlap exists.
+- Wikipedia lead extracts (bounded to 1,800 characters) and OpenAlex abstracts (bounded to 1,800 characters) are retrieved with timestamps. Search responses are size-bounded, HTTPS-only, restricted to known provider hosts and do not follow redirects.
+- Beat/source associations are relevance hints only. They are not citations and do not establish that a source supports a claim.
+- The narration draft UI lets a reviewer attach a source from the project's research library, enter a page/section/table/paragraph locator, add reviewer notes, open the original source and mark a claim supported, contradicted or insufficient.
+- A claim cannot be marked supported without an explicit citation. The overall script becomes `REVIEWED` only when every tracked claim is supported and cited; a contradicted claim sets `NEEDS_REVISION`.
+- Source citations and beat-level relevance links are separate. Model-generated source records and claims are not trusted: generation replaces model research records with the app's discovered source set and uses only user-supplied key points as explicit claim records.
+- Additional factual assertions in model-generated narration are not automatically extracted into claim records and must still be reviewed separately.
+
+## Action proposals and execution boundary
+
+- Model actions are typed proposals with bounded JSON-object parameters and rationale. The orchestrator discards model-supplied approval/execution states and forces `PROPOSED` plus `requiresApproval=true`.
+- The narration draft UI exposes Approve proposal and Reject controls. The UI explicitly says approval records the user's decision only; it does not execute an action.
+- `DirectorToolRegistry` accepts only app-registered tools, refuses unapproved actions and validates before execution. No concrete production tools are currently registered, so proposals cannot perform project mutations.
 
 ## Provider and privacy constraints
 
-- Studio does not require a paid API and does not bundle a hosted inference endpoint. Users may configure any compatible provider they are entitled to use.
-- Remote endpoints must use HTTPS. Redirects are not followed, response bodies are bounded, and the API key is not written to disk.
+- Studio does not require a paid API and does not bundle a hosted inference endpoint. Users may configure a compatible provider they are entitled to use. A free hosted endpoint is not guaranteed.
 - Manual editing and deterministic generation remain available without a model provider.
-
-## Remaining work
-
-- Full source-page ingestion, exact page/section citation locators, and stronger claim-to-source evidence review.
-- Automatic extraction of additional factual claims from model narration, without confusing explanatory prose with verifiable claims.
-- A concrete allow-listed production tool set and UI for reviewing, approving, rejecting and executing action proposals.
-- Provider integration, compilation, test and Android-device verification. Tests have been added but not run because the build billing restriction is active.
+- Compilation, test execution, provider integration and Android-device behaviour remain unverified while the build billing restriction is active. Regression tests have been added but not run.
