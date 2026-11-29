@@ -235,7 +235,7 @@ object ResearchRepository {
             val openAccess = item["isOpenAccess"]?.jsonPrimitive?.contentOrNull
                 ?.equals("Y", true) == true
             if (title.isBlank() || !openAccess || !pmcid.matches(Regex("(?i)PMC[0-9]+"))) {
-                return@mapNotNull null
+                return@mapIndexedNotNull null
             }
             val doi = item["doi"]?.jsonPrimitive?.contentOrNull
             val year = item["firstPublicationDate"]?.jsonPrimitive?.contentOrNull
