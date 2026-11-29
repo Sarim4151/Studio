@@ -138,6 +138,49 @@ class AutoMotionGraphicsGeneratorTest {
         assertTrue(attached.scenes.none { it.images.isNotEmpty() })
     }
 
+    @Test fun researchAssistedPipelinePersistsSourceLeadsWithoutClaimingVerification() = kotlinx.coroutines.runBlocking {
+        val result = ResearchAssistedProductionPipeline.prepare(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief(
+                topic = "Many-Worlds Interpretation",
+                keyPoints = listOf("The wave function does not collapse in the Everett interpretation"),
+                durationSeconds = 60,
+            ),
+        ) { _, _ ->
+            listOf(
+                com.sarim.studio.ai.ResearchSource(
+                    title = "Many-worlds interpretation",
+                    sourceUrl = "https://en.wikipedia.org/?curid=123",
+                    provider = "Wikipedia",
+                    snippet = "The many-worlds interpretation is an interpretation of quantum mechanics.",
+                ),
+                com.sarim.studio.ai.ResearchSource(
+                    title = "Unsafe source",
+                    sourceUrl = "http://example.com/paper",
+                    provider = "Unknown",
+                ),
+            )
+        }
+        val script = requireNotNull(result.project.directorPlan?.script)
+        assertEquals(1, result.discoveredSources)
+        assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
+        assertTrue(script.researchSources.all { it.sourceUrl.startsWith("https://") })
+        assertTrue(script.narration.any { it.sourceUrls.isNotEmpty() })
+        assertTrue(script.researchNotes.any { it.contains("not claim verification") })
+    }
+
+    @Test fun researchAssistedPipelineKeepsDraftUsableWhenResearchIsUnavailable() = kotlinx.coroutines.runBlocking {
+        val result = ResearchAssistedProductionPipeline.prepare(
+            StudioProject(title = "Draft"),
+            AutoMotionBrief("Orbital mechanics", durationSeconds = 30),
+        ) { _, _ -> throw IllegalStateException("offline") }
+        val script = requireNotNull(result.project.directorPlan?.script)
+        assertEquals(0, result.discoveredSources)
+        assertEquals(com.sarim.studio.ai.FactCheckStatus.NOT_REVIEWED, script.factCheckStatus)
+        assertTrue(result.warnings.any { it.contains("unavailable") })
+        assertTrue(script.narration.isNotEmpty())
+    }
+
     @Test fun infographicPresetBuildsAnimatedBarsFromSuppliedValues() {
         val generated = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
