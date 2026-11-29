@@ -87,9 +87,11 @@ object ResearchRepository {
     }
 
     internal fun isTrustedSource(source: ResearchSource): Boolean {
+        if (source.sourceUrl.length !in 1..2048) return false
         val uri = runCatching { URI(source.sourceUrl) }.getOrNull() ?: return false
         val host = uri.host?.lowercase() ?: return false
-        return uri.scheme.equals("https", true) && uri.userInfo == null &&
+        return uri.scheme.equals("https", true) && !uri.isOpaque &&
+            uri.userInfo == null && uri.fragment == null &&
             (uri.port == -1 || uri.port == 443) &&
             !uri.query.orEmpty().contains(Regex("(?i)(^|[&;])(key|api[_-]?key|token|access[_-]?token|secret|password)=")) &&
             host in setOf("en.wikipedia.org", "doi.org", "api.openalex.org", "openalex.org")
