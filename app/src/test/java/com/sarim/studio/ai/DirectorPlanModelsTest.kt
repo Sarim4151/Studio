@@ -46,6 +46,24 @@ class DirectorPlanModelsTest {
         }
     }
 
+    @Test fun productionBriefBoundsAllProviderInputFields() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "T".repeat(241))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", audience = "A".repeat(121))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", language = "L".repeat(65))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", tone = "T".repeat(161))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProductionBrief(topic = "Topic", visualDirection = "V".repeat(241))
+        }
+    }
+
     @Test fun generatedActionsStartAsProposals() {
         val action = DirectorAction(
             type = DirectorActionType.SEARCH_ASSETS,
