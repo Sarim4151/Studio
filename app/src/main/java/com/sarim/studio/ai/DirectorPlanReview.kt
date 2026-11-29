@@ -103,6 +103,13 @@ object DirectorPlanReview {
                 if (beat.sourceUrls.size > 12 || beat.sourceUrls.any { it.length > 2048 }) {
                     add("Narration beat ${index + 1} has too many or oversized source links")
                 }
+                val allowedBeatSources = script.researchSources.map(ResearchSource::sourceUrl).toSet()
+                if (beat.sourceUrls.any { it !in allowedBeatSources }) {
+                    add("Narration beat ${index + 1} references a source outside the trusted research library")
+                }
+                if (beat.sourceUrls.distinct().size != beat.sourceUrls.size) {
+                    add("Narration beat ${index + 1} contains duplicate source links")
+                }
                 if (!beat.estimatedStartSeconds.isFinite() || beat.estimatedStartSeconds < 0f) {
                     add("Narration beat ${index + 1} has an invalid start time")
                 }
