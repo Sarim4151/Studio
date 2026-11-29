@@ -60,7 +60,7 @@ object DirectorProductionTools {
             val scenes = project.scenes + scene
             return project.copy(
                 scenes = scenes,
-                durationFrames = scenes.sumOf { it.durationFrames },
+                durationFrames = maxOf(project.durationFrames, scenes.sumOf { it.durationFrames }),
             )
         }
     }
