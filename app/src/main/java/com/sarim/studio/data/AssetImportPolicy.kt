@@ -6,8 +6,22 @@ package com.sarim.studio.data
  */
 internal object AssetImportPolicy {
     const val DEFAULT_MAX_BYTES = 250_000_000L
+    const val STALE_TEMP_FILE_AGE_MS = 24L * 60L * 60L * 1000L
     private const val MIN_MAX_BYTES = 1_000_000L
     private const val ABSOLUTE_MAX_BYTES = 500_000_000L
+
+    fun shouldDeleteTemporaryFile(
+        fileName: String,
+        lastModifiedEpochMs: Long,
+        nowEpochMs: Long,
+        staleAfterMs: Long = STALE_TEMP_FILE_AGE_MS,
+    ): Boolean {
+        if (!fileName.endsWith(".part", ignoreCase = true) || lastModifiedEpochMs <= 0L || staleAfterMs <= 0L) {
+            return false
+        }
+        val ageMs = nowEpochMs - lastModifiedEpochMs
+        return ageMs >= staleAfterMs && ageMs >= 0L
+    }
 
     fun validateLimit(maxBytes: Long) {
         require(maxBytes in MIN_MAX_BYTES..ABSOLUTE_MAX_BYTES) {
