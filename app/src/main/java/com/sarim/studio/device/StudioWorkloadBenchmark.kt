@@ -12,6 +12,9 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.PowerManager
 import com.sarim.studio.media.Yuv420Converter
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.render.ProceduralGraphicRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -56,7 +59,28 @@ object StudioWorkloadBenchmark {
         val power = context.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val renderer = ProceduralGraphicRenderer(context.applicationContext.filesDir.resolve("assets"))
+        val elements = (0 until 42).map { index ->
+            GraphicElement(
+                kind = when (index % 4) {
+                    0 -> GraphicElementKind.ROUNDED_RECTANGLE
+                    1 -> GraphicElementKind.ELLIPSE
+                    2 -> GraphicElementKind.LINE
+                    else -> GraphicElementKind.TEXT
+                },
+                x = ((index * 19) % 80) / 100f,
+                y = ((index * 13) % 80) / 100f,
+                width = 0.12f + (index % 5) * 0.025f,
+                height = 0.08f + (index % 4) * 0.02f,
+                startX = 0.05f,
+                startY = 0.1f,
+                endX = 0.9f,
+                endY = 0.85f,
+                colorArgb = Color.rgb((index * 37) % 255, (index * 67) % 255, (index * 97) % 255),
+                text = "Studio $index",
+                textSize = 0.025f,
+            )
+        }
         val pixels = IntArray(WIDTH * HEIGHT)
         val yuv = ByteArray(WIDTH * HEIGHT * 3 / 2)
         var thermalStop = false
@@ -71,15 +95,14 @@ object StudioWorkloadBenchmark {
                 currentCoroutineContext().ensureActive()
                 if (shouldStopForThermal(power)) { thermalStop = true; break }
                 canvas.drawColor(Color.rgb(8, 12, 24))
-                for (item in 0 until 72) {
-                    val x = ((item * 47 + frame * 13) % WIDTH).toFloat()
-                    val y = ((item * 29 + frame * 7) % HEIGHT).toFloat()
-                    paint.color = Color.argb(180, (item * 31) % 255, (item * 53) % 255, (item * 17) % 255)
-                    paint.strokeWidth = 1.5f + (item % 4)
-                    canvas.drawCircle(x, y, 4f + (item % 15), paint)
-                    canvas.drawLine(x, y, (x + 90f).coerceAtMost(WIDTH.toFloat()), (y + 45f).coerceAtMost(HEIGHT.toFloat()), paint)
-                }
-                canvas.drawText("Studio preview benchmark $frame", 18f, 28f, paint)
+                renderer.render(
+                    canvas = canvas,
+                    elements = elements,
+                    width = WIDTH,
+                    height = HEIGHT,
+                    timeSeconds = frame.toFloat() / FPS,
+                    frame = frame.toFloat(),
+                )
                 canvasFrames++
             }
             val renderElapsed = (System.nanoTime() - renderStart).coerceAtLeast(1L)
