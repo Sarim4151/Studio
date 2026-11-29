@@ -1951,6 +1951,12 @@ private fun ProjectEditor(
                             )
                         }
                         items(script?.claims.orEmpty(), key = { it.id }) { claim ->
+                            var citationLocator by remember(claim.id, claim.citations) {
+                                mutableStateOf(claim.citations.firstOrNull()?.locator.orEmpty())
+                            }
+                            var reviewerNote by remember(claim.id, claim.reviewerNote) {
+                                mutableStateOf(claim.reviewerNote)
+                            }
                             Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .background(Color(0xFF20202A), RoundedCornerShape(10.dp))
@@ -1971,6 +1977,13 @@ private fun ProjectEditor(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
+                                OutlinedTextField(
+                                    value = citationLocator,
+                                    onValueChange = { citationLocator = it.take(240) },
+                                    label = { Text("Citation locator · page, section, table or paragraph") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
                                 Text("Attach a source from this project's research library:")
                                 script?.researchSources.orEmpty().forEach { source ->
                                     TextButton(
@@ -1978,20 +1991,28 @@ private fun ProjectEditor(
                                         onClick = {
                                             val latest = current.directorPlan?.script ?: return@TextButton
                                             val updatedScript = com.sarim.studio.ai.DirectorPlanReview.attachClaimCitation(
-                                                latest, claim.id, source.sourceUrl,
+                                                latest, claim.id, source.sourceUrl, citationLocator,
                                             )
                                             val plan = current.directorPlan ?: return@TextButton
                                             applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
                                         },
                                     ) { Text("＋ Cite: ${source.title}", style = MaterialTheme.typography.labelSmall) }
                                 }
+                                OutlinedTextField(
+                                    value = reviewerNote,
+                                    onValueChange = { reviewerNote = it.take(1000) },
+                                    label = { Text("Reviewer notes") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = 2,
+                                    maxLines = 4,
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     TextButton(
                                         enabled = claim.citations.isNotEmpty(),
                                         onClick = {
                                             val latest = current.directorPlan?.script ?: return@TextButton
                                             val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
-                                                latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.SUPPORTED,
+                                                latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.SUPPORTED, reviewerNote,
                                             )
                                             val plan = current.directorPlan ?: return@TextButton
                                             applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
@@ -2000,7 +2021,7 @@ private fun ProjectEditor(
                                     TextButton(onClick = {
                                         val latest = current.directorPlan?.script ?: return@TextButton
                                         val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
-                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.CONTRADICTED,
+                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.CONTRADICTED, reviewerNote,
                                         )
                                         val plan = current.directorPlan ?: return@TextButton
                                         applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
@@ -2008,7 +2029,7 @@ private fun ProjectEditor(
                                     TextButton(onClick = {
                                         val latest = current.directorPlan?.script ?: return@TextButton
                                         val updatedScript = com.sarim.studio.ai.DirectorPlanReview.setClaimReviewStatus(
-                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.INSUFFICIENT_EVIDENCE,
+                                            latest, claim.id, com.sarim.studio.ai.ClaimReviewStatus.INSUFFICIENT_EVIDENCE, reviewerNote,
                                         )
                                         val plan = current.directorPlan ?: return@TextButton
                                         applyEdit(current.copy(directorPlan = plan.copy(script = updatedScript)))
