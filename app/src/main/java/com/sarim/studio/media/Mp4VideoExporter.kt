@@ -194,11 +194,13 @@ object Mp4VideoExporter {
                 }
                 val localFrame = (frameIndex - sceneStart).coerceAtLeast(0)
                 bitmap.eraseColor(Color.BLACK)
-                videoCompositor.drawBackground(canvas, scene, localFrame, fps, width, height)
                 renderer.render(
                     canvas = canvas,
                     elements = scene.graphics,
                     images = scene.images,
+                    underlayAfterBackground = {
+                        videoCompositor.drawBackground(canvas, scene, localFrame, fps, width, height)
+                    },
                     width = width,
                     height = height,
                     timeSeconds = localFrame.toFloat() / fps,
