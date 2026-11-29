@@ -73,6 +73,6 @@ class DirectorProductionToolsTest {
         val updated = registry.execute(action, project)
         val keyframe = updated.scenes.single().camera.keyframes.single()
         assertEquals(48, keyframe.frame)
-        assertEquals(1.4f, keyframe.zoom)
+        assertEquals(1.4f, keyframe.zoom, 0.001f)
     }
 }
