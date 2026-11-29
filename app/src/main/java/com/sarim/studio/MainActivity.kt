@@ -2416,14 +2416,20 @@ private fun ProjectEditor(
                         )
                         val researchResult = try {
                             Result.success(
-                                com.sarim.studio.ai.ResearchRepository.search(brief.topic, brief.keyPoints),
+                                com.sarim.studio.ai.ResearchRepository.searchWithDiagnostics(brief.topic, brief.keyPoints),
                             )
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
                             Result.failure(error)
                         }
-                        val sources = researchResult.getOrDefault(emptyList())
+                        val discovery = researchResult.getOrDefault(
+                            com.sarim.studio.ai.ResearchRepository.DiscoveryResult(
+                                sources = emptyList(),
+                                warnings = listOf("Research discovery failed: ${researchResult.exceptionOrNull()?.message ?: "provider unavailable"}."),
+                            ),
+                        )
+                        val sources = discovery.sources
                         val linkedScript = com.sarim.studio.ai.ResearchRepository.linkSourcesToBeats(
                             alignedScript, sources,
                         ).copy(
@@ -2442,9 +2448,8 @@ private fun ProjectEditor(
                             researchNotes = modelScript.researchNotes + listOfNotNull(
                                 "Research results are source leads only. Each factual claim requires human review against the original source.",
                                 "Only user-supplied key points are tracked as explicit claims. Review additional factual assertions in the model-generated narration separately.",
-                                researchResult.exceptionOrNull()?.let { "Research discovery failed: ${it.message ?: "provider unavailable"}." },
                                 if (sources.isEmpty()) "No research leads were retrieved; the generated script remains NOT_REVIEWED." else null,
-                            ),
+                            ) + discovery.warnings,
                         )
                         val fallbackStoryboard = requireNotNull(generated.directorPlan).storyboard
                         val storyboard = fallbackStoryboard.mapIndexed { index, fallback ->
