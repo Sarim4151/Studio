@@ -52,7 +52,7 @@ object ResearchRepository {
         val linked = script.narration.map { beat ->
             val terms = tokens(beat.narrationText).toSet()
             val matches = sources.map { source ->
-                val sourceTerms = tokens("${source.title} ${source.snippet}").toSet()
+                val sourceTerms = tokens("${source.title} ${source.snippet} ${source.excerpt}").toSet()
                 val overlap = terms.intersect(sourceTerms)
                 source to overlap.size
             }.filter { (source, score) ->
@@ -80,7 +80,7 @@ object ResearchRepository {
             "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&utf8=1&srlimit=4",
         ).jsonObject
         val results = root["query"]?.jsonObject?.get("search")?.jsonArray ?: return emptyList()
-        return results.mapNotNull { element ->
+        val candidates = results.mapNotNull { element ->
             val item = element.jsonObject
             val title = item["title"]?.jsonPrimitive?.content ?: return@mapNotNull null
             val pageId = item["pageid"]?.jsonPrimitive?.content ?: return@mapNotNull null
@@ -93,16 +93,35 @@ object ResearchRepository {
                 sourceUrl = "https://en.wikipedia.org/?curid=$pageId",
                 provider = "Wikipedia",
                 snippet = snippet.take(600),
-            )
+            ) to pageId
+        }
+        if (candidates.isEmpty()) return emptyList()
+        val pageIds = URLEncoder.encode(candidates.joinToString("|") { it.second }, Charsets.UTF_8.name())
+        val extracts = runCatching {
+            val pageRoot = getJson(
+                "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=1&exchars=4000&pageids=$pageIds&format=json",
+            ).jsonObject
+            val pages = pageRoot["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching emptyMap()
+            pages.values.mapNotNull { page ->
+                val item = page.jsonObject
+                val id = item["pageid"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val excerpt = item["extract"]?.jsonPrimitive?.content.orEmpty()
+                id to excerpt
+            }.toMap()
+        }.getOrDefault(emptyMap())
+        val retrievedAt = System.currentTimeMillis()
+        return candidates.map { (source, id) ->
+            source.copy(excerpt = extracts[id].orEmpty().take(1800), retrievedAtEpochMs = retrievedAt)
         }
     }
 
     private fun openAlex(query: String): List<ResearchSource> {
         val encoded = URLEncoder.encode(query, Charsets.UTF_8.name())
         val root = getJson(
-            "https://api.openalex.org/works?search=$encoded&per-page=4&select=id,doi,title,publication_year,authorships",
+            "https://api.openalex.org/works?search=$encoded&per-page=4&select=id,doi,title,publication_year,authorships,abstract_inverted_index",
         ).jsonObject
         val results = root["results"]?.jsonArray ?: return emptyList()
+        val retrievedAt = System.currentTimeMillis()
         return results.mapNotNull { element ->
             val item = element.jsonObject
             val title = item["title"]?.jsonPrimitive?.content?.trim().orEmpty()
@@ -112,6 +131,15 @@ object ResearchRepository {
             val year = item["publication_year"]?.jsonPrimitive?.content?.toIntOrNull()
             val authors = item["authorships"]?.jsonArray.orEmpty().take(3).mapNotNull { author ->
                 author.jsonObject["author"]?.jsonObject?.get("display_name")?.jsonPrimitive?.content
+            }
+            val abstractIndex = runCatching { item["abstract_inverted_index"]?.jsonObject }.getOrNull()
+            val abstractWords = mutableMapOf<Int, String>()
+            abstractIndex?.forEach { (word, positions) ->
+                runCatching {
+                    positions.jsonArray.forEach { position ->
+                        position.jsonPrimitive.content.toIntOrNull()?.let { abstractWords[it] = word }
+                    }
+                }
             }
             ResearchSource(
                 title = title,
@@ -123,6 +151,8 @@ object ResearchRepository {
                 },
                 publishedYear = year,
                 doi = doi,
+                excerpt = abstractWords.toSortedMap().values.joinToString(" ").take(1800),
+                retrievedAtEpochMs = retrievedAt,
             )
         }
     }
