@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.sarim.studio.data.AssetDownloadManager
 import com.sarim.studio.data.AssetProviderCatalog
@@ -120,11 +123,21 @@ fun AssetBrowserDialog(
                     items(results, key = { "${it.provider}:${it.id}" }) { asset ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(asset.title, style = MaterialTheme.typography.titleSmall)
-                                Text("${asset.provider}  ·  ${asset.assetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    AsyncImage(
+                                        model = asset.previewUrl.takeIf { it.startsWith("https://", ignoreCase = true) },
+                                        contentDescription = "Preview of ${asset.title}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(88.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(asset.title, style = MaterialTheme.typography.titleSmall)
+                                        Text("${asset.provider}  ·  ${asset.assetType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                                 Text("By: ${asset.creator.ifBlank { "Creator not supplied" }}", style = MaterialTheme.typography.bodySmall)
                                 Text("Rights: ${asset.licenseId}", style = MaterialTheme.typography.bodySmall)
-                                Text("Format: ${asset.mimeType}", style = MaterialTheme.typography.bodySmall)
                                 if (asset.restrictions.isNotBlank()) {
                                     Text(asset.restrictions, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }

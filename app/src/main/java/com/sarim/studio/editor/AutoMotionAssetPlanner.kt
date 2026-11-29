@@ -47,7 +47,7 @@ object AutoMotionAssetPlanner {
         require(maxAssets in 1..6)
         val providers = AssetProviderCatalog.providers.filter { it.providerName in allowedProviders && it.isConfigured }
         if (providers.isEmpty()) audit("No supported online image provider is configured; the production will retain procedural visuals.")
-        val queries = (listOf(brief.topic) + brief.keyPoints.take(2))
+        val queries = (listOf(brief.topic) + brief.keyPoints.take(4))
             .map(String::trim).filter(String::isNotEmpty).distinct()
         val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
@@ -207,12 +207,27 @@ object AutoMotionAssetPlanner {
             normalized.contains("creativecommons.org/licenses/by-sa/")
     }
 
-    private fun relevance(title: String, brief: AutoMotionBrief): Int {
-        val wanted = (listOf(brief.topic) + brief.keyPoints)
-            .flatMap(::tokens).toSet()
-        if (wanted.isEmpty()) return 0
-        return tokens(title).count { it in wanted }
+    internal fun relevance(title: String, brief: AutoMotionBrief): Int {
+        val titleTokens = tokens(title).toSet()
+        val topicTokens = tokens(brief.topic).toSet()
+        val keyPointTokens = brief.keyPoints.flatMap(::tokens).toSet()
+        if (titleTokens.isEmpty() || (topicTokens.isEmpty() && keyPointTokens.isEmpty())) return 0
+
+        // Weight topic matches above supporting key-point matches, then reward exact phrases.
+        var score = topicTokens.count { it in titleTokens } * 4
+        score += keyPointTokens.count { it in titleTokens } * 2
+        val normalizedTitle = normalizePhrase(title)
+        val normalizedTopic = normalizePhrase(brief.topic)
+        if (normalizedTopic.length >= 4 && normalizedTitle.contains(normalizedTopic)) score += 10
+        brief.keyPoints.forEach { point ->
+            val phrase = normalizePhrase(point)
+            if (phrase.length >= 5 && normalizedTitle.contains(phrase)) score += 6
+        }
+        return score
     }
+
+    private fun normalizePhrase(value: String): String =
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }.joinToString(" ")
 
     private fun tokens(value: String): List<String> =
         value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))

@@ -37,6 +37,29 @@ class AutoMotionAssetMatchingTest {
         assertTrue(updated.scenes[1].images.single().textureRelativePath.contains("Quantum"))
     }
 
+    @Test fun assetRankingPrefersExactTopicAndKeyPointCoverage() {
+        val brief = AutoMotionBrief(
+            topic = "Quantum mechanics",
+            keyPoints = listOf("Wave function", "Many worlds interpretation"),
+            durationSeconds = 60,
+        )
+        val strong = AutoMotionAssetPlanner.relevance(
+            "Quantum mechanics wave function many worlds interpretation",
+            brief,
+        )
+        val weak = AutoMotionAssetPlanner.relevance("Quantum experiment", brief)
+        assertTrue("A result covering the topic and key points should rank higher", strong > weak)
+    }
+
+    @Test fun assetRankingCanMatchLaterKeyPoints() {
+        val brief = AutoMotionBrief(
+            topic = "Science",
+            keyPoints = listOf("Gravity", "Electromagnetism", "Quantum entanglement", "Wave function"),
+            durationSeconds = 60,
+        )
+        assertTrue(AutoMotionAssetPlanner.relevance("Wave function diagram", brief) > 0)
+    }
+
     @Test fun unrelatedImageIsNotInsertedAsDecorativeFiller() {
         val project = AutoMotionGraphicsGenerator.generateInto(
             StudioProject(title = "Draft"),
