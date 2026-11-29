@@ -157,6 +157,22 @@ import kotlinx.coroutines.delay
 
 private data class AudioPreviewRequest(val uri: String, val positionMs: Long, val playbackRate: Float, val volume: Float)
 
+private class AdaptivePreviewBitmapHolder {
+    private var bitmap: Bitmap? = null
+    fun obtain(width: Int, height: Int): Bitmap {
+        val current = bitmap
+        if (current == null || current.width != width || current.height != height || current.isRecycled) {
+            current?.recycle()
+            return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap = it }
+        }
+        return current
+    }
+    fun release() {
+        bitmap?.takeUnless { it.isRecycled }?.recycle()
+        bitmap = null
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -336,6 +352,13 @@ private fun ProjectEditor(
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
     var renderPolicy by remember(context) { mutableStateOf(DeviceCapabilityProfiler.currentRenderPolicy(context)) }
+    val previewBitmapHolder = remember(project.id) { AdaptivePreviewBitmapHolder() }
+    val previewBitmapPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    }
+    DisposableEffect(previewBitmapHolder) {
+        onDispose { previewBitmapHolder.release() }
+    }
     val previewFps = minOf(current.framesPerSecond.coerceIn(1, 240), renderPolicy.previewFrameRate)
     val renderer = remember(context) { ProceduralGraphicRenderer(context.filesDir.resolve("assets")) }
     val scope = rememberCoroutineScope()
@@ -925,8 +948,19 @@ private fun ProjectEditor(
                         },
                 ) {
                     drawIntoCanvas { composeCanvas ->
+                        val viewWidth = size.width.toInt().coerceAtLeast(1)
+                        val viewHeight = size.height.toInt().coerceAtLeast(1)
+                        val previewScale = minOf(
+                            1f,
+                            renderPolicy.previewLongEdgePx.toFloat() / maxOf(viewWidth, viewHeight).toFloat(),
+                        )
+                        val renderWidth = (viewWidth * previewScale).toInt().coerceAtLeast(1)
+                        val renderHeight = (viewHeight * previewScale).toInt().coerceAtLeast(1)
+                        val previewBitmap = previewBitmapHolder.obtain(renderWidth, renderHeight)
+                        previewBitmap.eraseColor(android.graphics.Color.BLACK)
+                        val previewCanvas = android.graphics.Canvas(previewBitmap)
                         renderer.render(
-                            canvas = composeCanvas.nativeCanvas,
+                            canvas = previewCanvas,
                             elements = previewScene?.graphics.orEmpty(),
                             images = previewScene?.images.orEmpty(),
                             particleEmitters = previewScene?.particleEmitters.orEmpty(),
@@ -937,8 +971,8 @@ private fun ProjectEditor(
                                 CameraPose(cameraOffsetXDraft, cameraOffsetYDraft, cameraZoomDraft, cameraRotationDraft) else null,
                             effects = previewScene?.effects.orEmpty(),
                             frame = previewFrame,
-                            width = size.width.toInt(),
-                            height = size.height.toInt(),
+                            width = renderWidth,
+                            height = renderHeight,
                             timeSeconds = previewFrame / current.framesPerSecond.coerceAtLeast(1),
                             ikTargetOverride = if (previewScene?.id == firstScene?.id) draggedIkTarget?.let { it.x to it.y } else null,
                             meshEditMeshId = if (previewScene?.id == firstScene?.id) sampleArmMesh?.id else null,
@@ -946,6 +980,12 @@ private fun ProjectEditor(
                             meshVertexOverride = if (previewScene?.id == firstScene?.id) draggedMeshVertex?.let { index ->
                                 draggedMeshVertexPosition?.let { index to (it.x to it.y) }
                             } else null,
+                        )
+                        composeCanvas.nativeCanvas.drawBitmap(
+                            previewBitmap,
+                            null,
+                            android.graphics.RectF(0f, 0f, size.width, size.height),
+                            previewBitmapPaint,
                         )
                     }
                 }
