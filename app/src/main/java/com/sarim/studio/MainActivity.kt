@@ -2441,6 +2441,7 @@ private fun ProjectEditor(
                                 ).getString("local_model_path", null)
                                     ?: error("Import a local .litertlm model before generating")
                                 com.sarim.studio.ai.LocalLiteRtDirectorProvider(
+                                    context = context.applicationContext,
                                     modelFile = java.io.File(localPath),
                                     cacheDirectory = context.cacheDir,
                                 )
@@ -2870,10 +2871,20 @@ private fun DirectorBriefDialog(
                     }
                 }
                 item {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                Uri.parse("https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"),
+                            ))
+                        }.onFailure {
+                            android.widget.Toast.makeText(context, "Unable to open model download", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("Download recommended Qwen3 0.6B model · about 586 MB") }
                     OutlinedButton(
                         onClick = { localModelPicker.launch(arrayOf("*/*")) },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (localModelPath.isBlank()) "＋ Import local .litertlm model" else "Change local model · imported") }
+                    ) { Text(if (localModelPath.isBlank()) "＋ Import downloaded .litertlm model" else "Change local model · imported") }
                     if (localModelPath.isNotBlank()) {
                         Text("Local model ready · ${java.io.File(localModelPath).length() / (1024L * 1024L)} MB", color = Color(0xFF83D9C4), style = MaterialTheme.typography.bodySmall)
                     }
