@@ -2,6 +2,61 @@ package com.sarim.studio.ai
 
 /** Pure review operations. A plan can be edited/reviewed without ever executing model output. */
 object DirectorPlanReview {
+    /** Attach an explicit source citation; candidate beat links are never promoted automatically. */
+    fun attachClaimCitation(
+        script: ProductionScript,
+        claimId: String,
+        sourceUrl: String,
+        locator: String = "",
+    ): ProductionScript {
+        require(sourceUrl.startsWith("https://", ignoreCase = true)) { "Citation URLs must use HTTPS" }
+        require(script.researchSources.any { it.sourceUrl == sourceUrl }) { "Citation source is not in this project's research library" }
+        require(script.claims.any { it.id == claimId }) { "Claim not found" }
+        val claims = script.claims.map { claim ->
+            if (claim.id != claimId) claim else claim.copy(
+                citations = (claim.citations.filterNot { it.sourceUrl == sourceUrl } +
+                    ClaimCitation(sourceUrl, locator.trim().take(240))),
+                reviewStatus = ClaimReviewStatus.NOT_REVIEWED,
+            )
+        }
+        return withClaimReviewStatus(script.copy(claims = claims))
+    }
+
+    fun setClaimReviewStatus(
+        script: ProductionScript,
+        claimId: String,
+        status: ClaimReviewStatus,
+        reviewerNote: String = "",
+    ): ProductionScript {
+        require(script.claims.any { it.id == claimId }) { "Claim not found" }
+        if (status == ClaimReviewStatus.SUPPORTED) {
+            require(script.claims.first { it.id == claimId }.citations.isNotEmpty()) {
+                "A claim needs at least one explicit citation before it can be marked supported"
+            }
+        }
+        val claims = script.claims.map { claim ->
+            if (claim.id == claimId) claim.copy(
+                reviewStatus = status,
+                reviewerNote = reviewerNote.trim().take(1000),
+            ) else claim
+        }
+        return withClaimReviewStatus(script.copy(claims = claims))
+    }
+
+    fun withClaimReviewStatus(script: ProductionScript): ProductionScript {
+        val status = when {
+            script.claims.isEmpty() -> FactCheckStatus.NOT_REVIEWED
+            script.claims.all {
+                it.reviewStatus == ClaimReviewStatus.SUPPORTED && it.citations.isNotEmpty()
+            } -> FactCheckStatus.REVIEWED
+            script.claims.any {
+                it.reviewStatus != ClaimReviewStatus.NOT_REVIEWED || it.citations.isNotEmpty()
+            } -> FactCheckStatus.IN_PROGRESS
+            else -> FactCheckStatus.NOT_REVIEWED
+        }
+        return script.copy(factCheckStatus = status)
+    }
+
     fun approveAction(plan: DirectorPlan, actionId: String): DirectorPlan =
         updateAction(plan, actionId) { action ->
             require(action.status == DirectorActionStatus.PROPOSED) { "Only proposed actions can be approved" }
