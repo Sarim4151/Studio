@@ -1,3 +1,5 @@
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 package com.sarim.studio.ai
 
 /** Pure review operations. A plan can be edited/reviewed without ever executing model output. */
@@ -119,11 +121,15 @@ object DirectorPlanReview {
                 }
             }
         }
+        if (plan.actions.size > 100) add("Plan contains too many actions")
         val duplicateIds = plan.actions.groupBy(DirectorAction::id).filterValues { it.size > 1 }.keys
         if (duplicateIds.isNotEmpty()) add("Plan contains duplicate action IDs")
         plan.actions.forEachIndexed { index, action ->
             if (action.parametersJson.isBlank()) add("Action ${index + 1} has no parameter payload")
-            if (action.rationale.isBlank()) add("Action ${index + 1} has no rationale")
+            else if (action.parametersJson.length > 16_384 ||
+                runCatching { Json.parseToJsonElement(action.parametersJson).jsonObject }.isFailure
+            ) add("Action ${index + 1} has an invalid or oversized JSON object payload")
+            if (action.rationale.isBlank() || action.rationale.length > 500) add("Action ${index + 1} has an invalid rationale")
         }
     }
 
