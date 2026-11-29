@@ -77,6 +77,7 @@ class AdaptiveRenderPolicySelectorTest {
             canvasFramesPerSecond = 45.0,
             yuvFramesPerSecond = 32.0,
             encoderFramesPerSecond = 38.0,
+            decoderFramesPerSecond = 36.0,
             encoderName = "test.hardware.encoder",
             encodedFrames = 42,
             elapsedMs = 2_000,
