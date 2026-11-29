@@ -183,6 +183,14 @@ object SegmentedRenderCoordinator {
             stitched.totalFrames, stitched.framesPerSecond)) {
             "Final stitched MP4 failed validation"
         }
+        // Keep intermediates if rendering or stitching fails so the next run can resume.
+        // Once the final file is verified, remove the temporary segment outputs and checkpoint.
+        manifest.segments.forEach { segment ->
+            segment.outputUri.takeIf { it.isNotBlank() }?.let { uri ->
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri)) }
+            }
+        }
+        runCatching { checkpointFile.delete() }
         SegmentedRenderResult(
             stitched.uri, stitched.totalFrames, stitched.framesPerSecond,
             manifest.segments.size, resumed,
