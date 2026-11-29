@@ -54,7 +54,8 @@ object AutoMotionAssetPlanner {
                         provider.search(query, limit = 3)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        onAudit("Provider ${provider.providerName} image search failed: ${error.message ?: "provider error"}.")
                         emptyList()
                     }
                 }
@@ -122,7 +123,8 @@ object AutoMotionAssetPlanner {
                         provider.search(query, limit = 4)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        onAudit("Provider ${provider.providerName} footage search failed: ${error.message ?: "provider error"}.")
                         emptyList()
                     }
                 }
