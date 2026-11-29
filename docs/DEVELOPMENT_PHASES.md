@@ -45,6 +45,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 ## Phase 6 — Rendering, long-form and recovery
 - [x] Add sequential MediaMetadataRetriever-based video-frame decoding and composite sourced VIDEO clips between the first/background graphic and scene foreground during MP4 rendering; use bounded aspect-preserving decode sizes, recycle each frame immediately, and release inactive decoders (source-level implementation only; device verification pending).
 - [ ] Interleave video footage with individual image/vector/character layers using a unified z-ordered layer stack.
+- [x] Keep decoder instances isolated by track-plus-clip identity and preserve deterministic scene track draw order (regression test added; verification pending).
 - [ ] Segment rendering, resume/retry, integrity checks, final stitch and mux.
 - [ ] Thermal/memory-aware rendering and progress reporting.
 - [ ] Export QA and cleanup of temporary files.
@@ -57,7 +58,7 @@ The phases are an implementation sequence, not claims of completion. Each phase 
 ## Known base limitations (do not present as complete)
 - The automatic script is a deterministic narration draft, not yet a genuine model-directed research script.
 - Research links are relevance hints based on text overlap; claims are never automatically fact-checked or marked reviewed.
-- Sourced VIDEO timeline clips are now decoded and composited as full-scene footage between the first/background graphic and scene foreground content in MP4 export. The renderer does not yet interleave video with individual layers, apply clip keyframes/transforms, or offer per-layer z-order; unsupported clip types still block export. This first compositor path has not been device-tested.
+- Sourced VIDEO timeline clips are now decoded and composited as full-scene footage between the first/background graphic and scene foreground content in MP4 export. Overlapping video tracks are currently painted in scene track-list order, and decoder state is isolated by track-plus-clip identity. The renderer does not yet interleave video with individual image/vector/character layers, apply clip keyframes/transforms, or offer a unified per-layer z-order; unsupported clip types still block export. This first compositor path has not been device-tested.
 - Short-form single-file export does not mux narration/audio. Narrated automatic exports are routed through segmented AAC mixing and stitching.
 - Device builds and regression tests remain unverified until the billing restriction is lifted.
 
