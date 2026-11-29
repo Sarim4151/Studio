@@ -2553,9 +2553,33 @@ private fun ProjectEditor(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        val failureMessage = "Director unavailable · ${error.message ?: "Unknown error"}"
+                        val failureMessage = "AI Director unavailable · ${error.message ?: "Unknown error"}. Creating a deterministic draft instead…"
                         directorGenerationStatus = failureMessage
-                        Toast.makeText(context, failureMessage, Toast.LENGTH_LONG).show()
+                        try {
+                            val fallback = ResearchAssistedProductionPipeline.prepare(
+                                current,
+                                AutoMotionBrief(
+                                    topic = brief.topic,
+                                    keyPoints = brief.keyPoints,
+                                    durationSeconds = brief.targetDurationSeconds,
+                                ),
+                            )
+                            val fallbackProject = fallback.project.copy(
+                                productionAuditNotes = (fallback.project.productionAuditNotes +
+                                    "AI Director provider failed (${error.javaClass.simpleName}); deterministic director fallback was used. All factual claims remain NOT_REVIEWED.")
+                                    .distinct().takeLast(200),
+                            )
+                            applyEdit(fallbackProject)
+                            Toast.makeText(
+                                context,
+                                "AI unavailable · deterministic draft created · ${fallback.discoveredSources} research leads · NOT REVIEWED",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } catch (fallbackError: Exception) {
+                            val finalMessage = "Director and deterministic fallback failed · ${fallbackError.message ?: "Unknown error"}"
+                            directorGenerationStatus = finalMessage
+                            Toast.makeText(context, finalMessage, Toast.LENGTH_LONG).show()
+                        }
                     } finally {
                         isGeneratingDirector = false
                     }
