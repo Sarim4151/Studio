@@ -55,6 +55,10 @@ class ProductionClaimComposerTest {
                 text = "Tidal friction slows Earth's rotation.",
                 narrationBeatId = "beat-1",
             ),
+            ResearchClaim(
+                text = "Unrelated quantum particles exceed cosmic expansion.",
+                narrationBeatId = "beat-1",
+            ),
         )
         val claims = ProductionClaimComposer.compose(
             generatedClaims = emptyList(),
