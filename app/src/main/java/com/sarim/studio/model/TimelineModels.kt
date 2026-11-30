@@ -70,7 +70,25 @@ data class ClipColorGrade(
 
 @Serializable
 enum class ClipTransitionType {
-    NONE, CROSS_DISSOLVE, FADE_BLACK, WIPE_LEFT, WIPE_RIGHT, SLIDE_LEFT, ZOOM_DISSOLVE
+    NONE, CROSS_DISSOLVE, FADE_BLACK, WIPE_LEFT, WIPE_RIGHT, SLIDE_LEFT, ZOOM_DISSOLVE,
+    SLIDE_RIGHT, SLIDE_UP, SLIDE_DOWN, ROTATE_IN, CIRCLE_REVEAL, WIPE_UP, GLITCH_CUT, FLASH_WHITE
+}
+
+@Serializable
+enum class ClipVisualEffectType {
+    NONE, GLITCH, BLUR_SOFT, LIGHT_LEAK, FILM_GRAIN, VIGNETTE, CHROMATIC_SPLIT
+}
+
+@Serializable
+data class ClipVisualEffect(
+    val type: ClipVisualEffectType = ClipVisualEffectType.NONE,
+    val intensity: Float = 0.5f,
+    val speed: Float = 1f,
+) {
+    init {
+        require(intensity.isFinite() && intensity in 0f..1f)
+        require(speed.isFinite() && speed in 0.1f..4f)
+    }
 }
 
 @Serializable
@@ -148,6 +166,7 @@ data class TimelineClip(
     val parentClipId: String? = null,
     val groupId: String? = null,
     val parallaxDepth: Float = 1f,
+    val visualEffect: ClipVisualEffect = ClipVisualEffect(),
 )
 
 @Serializable

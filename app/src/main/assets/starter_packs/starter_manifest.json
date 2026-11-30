@@ -1,0 +1,28 @@
+{
+  "packId": "studio-core-starter",
+  "title": "Studio Core Starter Pack",
+  "description": "Original built-in transitions, VFX, LUTs, motion graphics, character rigs, and CC0 starter audio.",
+  "version": "1.0.0",
+  "minStudioVersion": 5,
+  "creator": "Sarim Studio",
+  "sourceUrl": "https://github.com/Sarim4151/Studio",
+  "licenseId": "Apache-2.0",
+  "licenseTerms": "Apache 2.0 / CC0-1.0 for synthesized starter audio.",
+  "attributionText": "Sarim Studio Core Starter Pack (Apache-2.0 / CC0-1.0)",
+  "bundled": true,
+  "assets": [
+    {
+      "id": "starter_callout_spark",
+      "name": "Starter Callout Spark",
+      "category": "MOTION_GRAPHICS",
+      "subcategory": "Callouts",
+      "description": "Editable highlight callout badge from the bundled starter pack",
+      "tags": ["starter", "callout", "motion graphics"],
+      "creator": "Sarim Studio",
+      "licenseId": "Apache-2.0",
+      "attributionText": "Sarim Studio Core Starter Pack",
+      "bundled": true,
+      "installed": true
+    }
+  ]
+}

@@ -3078,10 +3078,22 @@ private fun ProjectEditor(
     }
 
     if (showAssetLibrary) {
+        val targetScene = previewScene ?: current.scenes.firstOrNull()
         AssetLibraryDialog(
             assetStore = assetStore,
             onDismiss = { showAssetLibrary = false },
             onAddToTimeline = { record -> showAssetLibrary = false; addLibraryAsset(record) },
+            activeScene = targetScene,
+            selectedTrackId = selectedTimelineTrackId,
+            selectedClipId = selectedTimelineClipId,
+            currentFrame = safeFrame.toInt(),
+            fps = current.fps,
+            onSceneUpdated = { updatedScene, msg ->
+                if (targetScene != null) {
+                    applyEdit(current.copy(scenes = current.scenes.map { if (it.id == targetScene.id) updatedScene else it }))
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
         )
     }
 

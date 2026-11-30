@@ -20,6 +20,8 @@ import com.sarim.studio.model.ClipColorGrade
 import com.sarim.studio.model.ClipCrop
 import com.sarim.studio.model.ClipMaskShape
 import com.sarim.studio.model.ClipTransitionType
+import com.sarim.studio.model.ClipVisualEffect
+import com.sarim.studio.model.ClipVisualEffectType
 import com.sarim.studio.model.StudioScene
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -189,7 +191,8 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
         val t = resolved.transitionProgress.coerceIn(0f, 1f)
         val transitionType = clip.transitionIn.type
         val effectiveOpacity = when (transitionType) {
-            ClipTransitionType.CROSS_DISSOLVE, ClipTransitionType.FADE_BLACK, ClipTransitionType.ZOOM_DISSOLVE ->
+            ClipTransitionType.CROSS_DISSOLVE, ClipTransitionType.FADE_BLACK,
+            ClipTransitionType.ZOOM_DISSOLVE, ClipTransitionType.FLASH_WHITE ->
                 resolved.opacity * t
             else -> resolved.opacity
         }
@@ -225,8 +228,23 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
             drawWidth * 0.5f, drawHeight * 0.5f,
         )
 
-        val extraSlideX = if (transitionType == ClipTransitionType.SLIDE_LEFT) (1f - t) * width else 0f
-        val extraZoom = if (transitionType == ClipTransitionType.ZOOM_DISSOLVE) 1.12f - 0.12f * t else 1f
+        val extraSlideX = when (transitionType) {
+            ClipTransitionType.SLIDE_LEFT -> (1f - t) * width
+            ClipTransitionType.SLIDE_RIGHT -> -(1f - t) * width
+            ClipTransitionType.GLITCH_CUT -> if (t < 0.85f) (((t * 37f).toInt() % 3) - 1) * width * 0.04f * (1f - t) else 0f
+            else -> 0f
+        }
+        val extraSlideY = when (transitionType) {
+            ClipTransitionType.SLIDE_UP -> (1f - t) * height
+            ClipTransitionType.SLIDE_DOWN -> -(1f - t) * height
+            else -> 0f
+        }
+        val extraZoom = when (transitionType) {
+            ClipTransitionType.ZOOM_DISSOLVE -> 1.12f - 0.12f * t
+            ClipTransitionType.ROTATE_IN -> 0.82f + 0.18f * t
+            else -> 1f
+        }
+        val extraRotate = if (transitionType == ClipTransitionType.ROTATE_IN) (1f - t) * -28f else 0f
         val flipSX = if (clip.flipHorizontal) -1f else 1f
         val flipSY = if (clip.flipVertical) -1f else 1f
 
@@ -240,23 +258,89 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                 canvas.clipRect(0f, 0f, width * t, height.toFloat())
             } else if (transitionType == ClipTransitionType.WIPE_RIGHT && t < 1f) {
                 canvas.clipRect(width * (1f - t), 0f, width.toFloat(), height.toFloat())
+            } else if (transitionType == ClipTransitionType.WIPE_UP && t < 1f) {
+                canvas.clipRect(0f, height * (1f - t), width.toFloat(), height.toFloat())
+            } else if (transitionType == ClipTransitionType.CIRCLE_REVEAL && t < 1f) {
+                val maxR = kotlin.math.hypot(width.toDouble(), height.toDouble()).toFloat() * 0.6f
+                val revealPath = Path().apply { addCircle(width * 0.5f, height * 0.5f, (maxR * t).coerceAtLeast(1f), Path.Direction.CW) }
+                canvas.clipPath(revealPath)
             }
             canvas.translate(
                 width * 0.5f + resolved.positionX * width + extraSlideX,
-                height * 0.5f + resolved.positionY * height,
+                height * 0.5f + resolved.positionY * height + extraSlideY,
             )
             canvas.scale(
                 resolved.scaleX.coerceIn(0.01f, 10f) * flipSX * extraZoom,
                 resolved.scaleY.coerceIn(0.01f, 10f) * flipSY * extraZoom,
             )
-            canvas.rotate(rotation.toFloat() + resolved.rotationDegrees)
+            canvas.rotate(rotation.toFloat() + resolved.rotationDegrees + extraRotate)
             applyMaskClip(canvas, destination, clip.maskShape)
             canvas.drawBitmap(bitmap, source, destination, paint)
+            drawVisualEffectOverlay(canvas, destination, clip.visualEffect, resolved.localFrame)
+            if (transitionType == ClipTransitionType.FLASH_WHITE && t < 0.6f) {
+                val flashPaint = Paint().apply {
+                    color = android.graphics.Color.argb(((1f - t / 0.6f) * 190f).toInt().coerceIn(0, 255), 255, 255, 255)
+                }
+                canvas.drawRect(destination, flashPaint)
+            }
         } finally {
             canvas.restoreToCount(save)
             paint.alpha = 255
             paint.colorFilter = null
             paint.xfermode = null
+        }
+    }
+
+    private fun drawVisualEffectOverlay(
+        canvas: Canvas,
+        bounds: RectF,
+        effect: ClipVisualEffect,
+        localFrame: Int,
+    ) {
+        if (effect.type == ClipVisualEffectType.NONE || effect.intensity <= 0.01f) return
+        val intensity = effect.intensity.coerceIn(0f, 1f)
+        val fxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (effect.type) {
+            ClipVisualEffectType.VIGNETTE -> {
+                fxPaint.style = Paint.Style.STROKE
+                fxPaint.strokeWidth = min(bounds.width(), bounds.height()) * 0.22f
+                fxPaint.color = android.graphics.Color.argb((intensity * 150f).toInt().coerceIn(0, 220), 8, 10, 18)
+                canvas.drawRect(bounds, fxPaint)
+            }
+            ClipVisualEffectType.LIGHT_LEAK -> {
+                fxPaint.color = android.graphics.Color.argb((intensity * 95f).toInt().coerceIn(0, 180), 255, 168, 76)
+                val cx = bounds.left + bounds.width() * (0.2f + 0.15f * kotlin.math.sin(localFrame * 0.08 * effect.speed).toFloat())
+                canvas.drawCircle(cx, bounds.top + bounds.height() * 0.2f, bounds.width() * 0.35f, fxPaint)
+            }
+            ClipVisualEffectType.GLITCH -> {
+                val bands = 4
+                val phase = (localFrame * effect.speed).toInt()
+                fxPaint.color = android.graphics.Color.argb((intensity * 110f).toInt().coerceIn(0, 180), 56, 220, 255)
+                for (b in 0 until bands) {
+                    val y = bounds.top + (((phase * 31 + b * 73) % 100) / 100f) * bounds.height()
+                    canvas.drawRect(bounds.left, y, bounds.right, (y + bounds.height() * 0.03f).coerceAtMost(bounds.bottom), fxPaint)
+                }
+            }
+            ClipVisualEffectType.FILM_GRAIN -> {
+                fxPaint.color = android.graphics.Color.argb((intensity * 65f).toInt().coerceIn(0, 140), 230, 225, 215)
+                val seed = localFrame * 17
+                for (i in 0 until 18) {
+                    val gx = bounds.left + (((seed + i * 53) % 97) / 97f) * bounds.width()
+                    val gy = bounds.top + (((seed + i * 89) % 83) / 83f) * bounds.height()
+                    canvas.drawCircle(gx, gy, 2.2f, fxPaint)
+                }
+            }
+            ClipVisualEffectType.CHROMATIC_SPLIT -> {
+                fxPaint.style = Paint.Style.STROKE
+                fxPaint.strokeWidth = 6f * intensity + 2f
+                fxPaint.color = android.graphics.Color.argb((intensity * 120f).toInt(), 255, 60, 110)
+                canvas.drawRect(bounds.left + 4f, bounds.top, bounds.right, bounds.bottom, fxPaint)
+            }
+            ClipVisualEffectType.BLUR_SOFT -> {
+                fxPaint.color = android.graphics.Color.argb((intensity * 55f).toInt(), 240, 245, 255)
+                canvas.drawRect(bounds, fxPaint)
+            }
+            ClipVisualEffectType.NONE -> Unit
         }
     }
 
@@ -307,6 +391,11 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                 "COOL" -> { warmth -= 0.25f; contrast *= 1.05f }
                 "NOIR" -> { saturation = 0f; contrast *= 1.28f }
                 "CINEMATIC" -> { contrast *= 1.18f; saturation *= 0.88f; warmth += 0.08f }
+                "TEAL_ORANGE" -> { contrast *= 1.22f; saturation *= 1.16f; warmth += 0.14f }
+                "MATTE_FILM" -> { brightness += 0.05f; contrast *= 0.88f; saturation *= 0.82f }
+                "CYBER_NEON" -> { contrast *= 1.32f; saturation *= 1.42f; warmth -= 0.18f }
+                "MYTHIC_GOLD" -> { contrast *= 1.24f; saturation *= 0.94f; warmth += 0.34f }
+                "ARCTIC_BLUE" -> { contrast *= 1.10f; saturation *= 0.90f; warmth -= 0.32f }
             }
             if (brightness == 0f && contrast == 1f && saturation == 1f && warmth == 0f) return null
             val satMatrix = ColorMatrix().apply { setSaturation(saturation.coerceIn(0f, 3f)) }
