@@ -154,7 +154,7 @@ class Unified2dAnimationEngineTest {
             topic = "How Robot Birds Fly",
             targetDurationSeconds = 16,
             visualDirection = "robot bird flight with diagrams and particles",
-            keyPoints = listOf("Character bird explains lift chart", "Frame-by-frame wing sketch orbit", "Real sky footage"),
+            keyPoints = listOf("Character bird explains flight", "Animated lift chart comparison", "Frame-by-frame wing sketch orbit", "Real sky footage"),
             factualResearchRequired = true,
         )
         val assets = listOf(
