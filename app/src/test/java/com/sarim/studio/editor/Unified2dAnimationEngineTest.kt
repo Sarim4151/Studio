@@ -152,7 +152,7 @@ class Unified2dAnimationEngineTest {
         val project = StudioProject(title = "Unified Demo", framesPerSecond = 24)
         val brief = ProductionBrief(
             topic = "How Robot Birds Fly",
-            targetDurationSeconds = 12,
+            targetDurationSeconds = 16,
             visualDirection = "robot bird flight with diagrams and particles",
             keyPoints = listOf("Character bird explains lift chart", "Frame-by-frame wing sketch orbit", "Real sky footage"),
             factualResearchRequired = true,
