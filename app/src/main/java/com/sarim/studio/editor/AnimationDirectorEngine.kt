@@ -51,7 +51,7 @@ object AnimationDirectorEngine {
             }
         } else {
             val pts = brief.keyPoints.ifEmpty { listOf(brief.topic) }
-            pts.mapIndexed { idx, pt -> "Scene ${idx + 1}" to "$pt ${brief.visualDirection}" }
+            pts.mapIndexed { idx, pt -> "Scene ${idx + 1}" to if (brief.keyPoints.isEmpty()) "$pt ${brief.visualDirection}" else pt }
         }
         return sources.mapIndexed { idx, (title, rawText) ->
             val lower = rawText.lowercase()
