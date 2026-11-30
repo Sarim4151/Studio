@@ -9,6 +9,9 @@ import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.BezierMotionPoint
+import com.sarim.studio.model.BoneInfluence
+import com.sarim.studio.model.CharacterMesh
+import com.sarim.studio.model.CharacterMeshVertex
 import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.DrawingStroke
@@ -287,11 +290,12 @@ class Unified2dAnimationEngineTest {
             vertices = listOf(
                 CharacterMeshVertex(0.5f, 0.5f, listOf(BoneInfluence(upperArm.id, 0.5f), BoneInfluence(hand.id, 0.5f))),
                 CharacterMeshVertex(0.6f, 0.55f, listOf(BoneInfluence(hand.id, 1f))),
+                CharacterMeshVertex(0.55f, 0.45f, listOf(BoneInfluence(upperArm.id, 1f))),
             ),
-            triangleIndices = emptyList(),
+            triangleIndices = listOf(0, 1, 2),
         )
         val deformed = KinetiFrameRigBridge.deformCharacterMeshWithKinetiFrame(posed, mesh, 12f)
-        assertEquals(4, deformed.size)
+        assertEquals(6, deformed.size)
         assertTrue(deformed.all { it.isFinite() })
     }
 

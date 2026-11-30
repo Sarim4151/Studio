@@ -2,7 +2,7 @@ package com.sarim.studio.editor
 
 import com.donnclab.kinetiframe.core.actor.artwork.ArtworkSkin
 import com.donnclab.kinetiframe.core.actor.artwork.SkinAffine
-import com.donnclab.kinetiframe.core.actor.artwork.SkinBoneInfluence
+import com.donnclab.kinetiframe.core.actor.artwork.SkinBone
 import com.donnclab.kinetiframe.core.actor.artwork.SkinGrid
 import com.donnclab.kinetiframe.core.actor.artwork.SkinMesh
 import com.donnclab.kinetiframe.core.actor.artwork.SkinSourceSize
@@ -226,7 +226,7 @@ object KinetiFrameRigBridge {
         val boneIndex = distinctBoneIds.withIndex().associate { it.value to it.index }
         val skinBones = distinctBoneIds.map { boneId ->
             val (rs, re) = restJoints[boneId] ?: (Point2.Zero to Point2(0f, -0.1f))
-            SkinBoneInfluence(boneId = boneId, bindWorld = toAffine(rs, re))
+            SkinBone(boneId = boneId, bindWorld = toAffine(rs, re))
         }
         val skinVertices = mesh.vertices.map { v ->
             val weights = FloatArray(distinctBoneIds.size)
@@ -240,7 +240,7 @@ object KinetiFrameRigBridge {
             } else {
                 weights[0] = 1f
             }
-            SkinVertex(x = v.x, y = v.y, weights = weights)
+            SkinVertex(x = v.x, y = v.y, weights = weights.toList())
         }
         val artworkSkin = ArtworkSkin(
             source = SkinSourceSize(1, 1),
