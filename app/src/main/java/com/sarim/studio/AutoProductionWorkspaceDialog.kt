@@ -36,6 +36,10 @@ import com.sarim.studio.ai.CustomAiConfigStore
 import com.sarim.studio.ai.DirectorModelProvider
 import com.sarim.studio.ai.ReferenceKnowledgeStore
 import com.sarim.studio.ai.SavedCustomAiConfig
+import com.sarim.studio.ai.TopicAwareModelRouter
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import com.sarim.studio.ai.GeminiKeyManager
 import com.sarim.studio.ai.OpenAiCompatibleDirectorProvider
 import com.sarim.studio.audio.production.GeminiNativeTtsProvider
@@ -105,6 +109,8 @@ fun AutoProductionWorkspaceDialog(
     var previewQuality by remember { mutableStateOf(PreviewQualityPreset.BALANCED_540P) }
     var includeSubtitles by remember { mutableStateOf(true) }
     var includeAutoVoiceover by remember { mutableStateOf(true) }
+    var autoSelectBestModel by remember { mutableStateOf(true) }
+    var autoPngCutout by remember { mutableStateOf(true) }
     var useCustomLlmApi by remember { mutableStateOf(initialSavedAi.useCustomLlm) }
     var customLlmEndpoint by remember { mutableStateOf(initialSavedAi.llmEndpoint) }
     var customLlmModel by remember { mutableStateOf(initialSavedAi.llmModel) }
@@ -183,11 +189,18 @@ fun AutoProductionWorkspaceDialog(
             )
             if (customLlmApiKey.isNotBlank()) customAiStore.saveCustomLlmKey(customLlmApiKey)
             if (customTtsApiKey.isNotBlank()) customAiStore.saveCustomTtsKey(customTtsApiKey)
+            val routedDecision = TopicAwareModelRouter.selectBestModel(
+                endpointUrl = if (useCustomLlmApi) customLlmEndpoint else "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                topic = "${cfg.title} ${cfg.description}",
+                genre = cfg.genre,
+                scriptLengthChars = cfg.script.length,
+            )
+            val resolvedModel = if (autoSelectBestModel) routedDecision.selectedModel else customLlmModel.trim().ifBlank { routedDecision.selectedModel }
             val activeDirectorProvider = if (useCustomLlmApi && customLlmEndpoint.isNotBlank()) {
                 runCatching {
                     OpenAiCompatibleDirectorProvider(
                         endpoint = customLlmEndpoint.trim(),
-                        model = customLlmModel.trim().ifBlank { "openrouter/free" },
+                        model = resolvedModel,
                         apiKey = customLlmApiKey.trim().ifBlank { null },
                         knowledgeContextProvider = { b ->
                             ReferenceKnowledgeStore(context).retrieveRelevantExcerpts("${b.topic} ${b.visualDirection} ${b.keyPoints.joinToString(" ")}")
@@ -216,6 +229,9 @@ fun AutoProductionWorkspaceDialog(
                 uriResolver = { rec -> assetStore.uriFor(rec).toString() },
                 packManager = packManager,
                 existingCheckpoint = cpStart,
+                pngCutoutDir = File(context.filesDir, "png_cutouts"),
+                fileResolver = { rec -> File(File(context.filesDir, "assets"), rec.relativePath).takeIf { it.isFile } },
+                autoConvertImagesToPng = autoPngCutout,
             )
             val finalProject: StudioProject
             val finalStatus: String
@@ -262,7 +278,17 @@ fun AutoProductionWorkspaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("AI Automatic Production Studio (Phase 6)") },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("AI Production Studio", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Multi-model Director · Auto PNG Cutout · Full FX, LUTs & Voice",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()),
@@ -299,6 +325,32 @@ fun AutoProductionWorkspaceDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Subtitles & Captions")
                     Switch(checked = includeSubtitles, onCheckedChange = { includeSubtitles = it })
+                }
+                val liveRoute = remember(useCustomLlmApi, customLlmEndpoint, title, description, genre, scriptText) {
+                    TopicAwareModelRouter.selectBestModel(
+                        endpointUrl = if (useCustomLlmApi) customLlmEndpoint else "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                        topic = "$title $description",
+                        genre = genre,
+                        scriptLengthChars = scriptText.length,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Smart Model Router · ${liveRoute.selectedModel}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(liveRoute.rationale, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Auto-pick Best Model for Topic", style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = autoSelectBestModel, onCheckedChange = { autoSelectBestModel = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Auto PNG Cutout (Seamless Blend)", style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = autoPngCutout, onCheckedChange = { autoPngCutout = it })
+                        }
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Use Custom AI LLM API (Any Provider)")

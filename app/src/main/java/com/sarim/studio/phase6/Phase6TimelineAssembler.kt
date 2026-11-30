@@ -13,8 +13,13 @@ import com.sarim.studio.model.AiEditDecision
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AudioClipMixSettings
 import com.sarim.studio.model.CameraKeyframe
+import com.sarim.studio.media.TransparentPngCompositor
+import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.ClipColorGrade
 import com.sarim.studio.model.ClipTransition
+import com.sarim.studio.model.ClipVisualEffect
+import com.sarim.studio.model.ClipVisualEffectType
+import java.io.File
 import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.DrawingStroke
@@ -50,6 +55,9 @@ object Phase6TimelineAssembler {
         packManager: AssetPackManager? = null,
         pcmForLipSync: FloatArray? = null,
         existingCheckpoint: ProductionCheckpointState? = null,
+        pngCutoutDir: File? = null,
+        fileResolver: ((AssetRecord) -> File?)? = null,
+        autoConvertImagesToPng: Boolean = true,
     ): AutoProductionResult {
         val validation = Phase6AiDirector.validateEditPlan(plan)
         require(validation.valid) { "Invalid edit plan: ${validation.errors.joinToString("; ")}" }
@@ -82,6 +90,9 @@ object Phase6TimelineAssembler {
                 uriResolver = uriResolver,
                 catalog = catalog,
                 pcmForLipSync = pcmForLipSync,
+                pngCutoutDir = pngCutoutDir,
+                fileResolver = fileResolver,
+                autoConvertImagesToPng = autoConvertImagesToPng,
             )
             assembledScenes += sceneResult.first
             requirements += sceneResult.second
@@ -130,6 +141,9 @@ object Phase6TimelineAssembler {
         uriResolver: (AssetRecord) -> String,
         catalog: List<com.sarim.studio.library.LibraryAssetMetadata>,
         pcmForLipSync: FloatArray?,
+        pngCutoutDir: File? = null,
+        fileResolver: ((AssetRecord) -> File?)? = null,
+        autoConvertImagesToPng: Boolean = true,
     ): Triple<StudioScene, List<SceneAssetRequirement>, List<AiEditDecision>> {
         val totalSceneFrames = (plannedScene.totalDurationSeconds * fps).toInt().coerceAtLeast(fps * 2)
 
@@ -162,20 +176,59 @@ object Phase6TimelineAssembler {
             val shotFrames = (shot.durationSeconds * fps).toInt().coerceAtLeast(fps)
             val matchedRecord = shot.selectedAssetIds.firstOrNull()?.let { assetsById[it] }
 
+            val genreVfx = when (config.genre) {
+                ProductionFormatGenre.STORYTELLING -> ClipVisualEffect(ClipVisualEffectType.VIGNETTE, 0.55f)
+                ProductionFormatGenre.DOCUMENTARY -> ClipVisualEffect(ClipVisualEffectType.FILM_GRAIN, 0.35f)
+                ProductionFormatGenre.MUSIC_VIDEO -> ClipVisualEffect(ClipVisualEffectType.CHROMATIC_SPLIT, 0.5f)
+                ProductionFormatGenre.PROMOTIONAL, ProductionFormatGenre.CINEMATIC -> ClipVisualEffect(ClipVisualEffectType.LIGHT_LEAK, 0.4f)
+                else -> ClipVisualEffect(ClipVisualEffectType.VIGNETTE, 0.25f)
+            }
+
+            // Ensure rich atmospheric backdrop so transparent PNGs, rigs, and motion graphics integrate seamlessly
+            if (cursorFrame == 0 && scene.graphics.isEmpty()) {
+                val bgId = when (config.genre) {
+                    ProductionFormatGenre.STORYTELLING, ProductionFormatGenre.DOCUMENTARY -> "ov_bg_warm"
+                    ProductionFormatGenre.EXPLAINER, ProductionFormatGenre.EDUCATIONAL -> "ov_bg_space"
+                    else -> "ov_bg_midnight"
+                }
+                catalog.firstOrNull { it.id == bgId }?.let { bgAsset ->
+                    scene = UnifiedAssetRegistry.applyAsset(scene, bgAsset, null, null, 0, fps).first
+                }
+            }
+
             if (matchedRecord != null) {
+                // Auto-convert opaque images into soft-feathered transparent PNG cutouts so they blend naturally
+                var effectiveUri = uriResolver(matchedRecord)
+                var effectiveMime = matchedRecord.mimeType
+                if (autoConvertImagesToPng && matchedRecord.type == AssetType.IMAGE && pngCutoutDir != null && fileResolver != null) {
+                    val srcFile = fileResolver(matchedRecord)
+                    if (srcFile != null && srcFile.isFile) {
+                        runCatching {
+                            val cutout = TransparentPngCompositor.ensureTransparentPng(srcFile, pngCutoutDir)
+                            effectiveUri = cutout.pngFile.toURI().toString()
+                            effectiveMime = "image/png"
+                            decisions += AiEditDecision(
+                                category = "PNG Cutout",
+                                summary = "Auto-converted '${matchedRecord.title}' to transparent PNG for seamless background integration",
+                                sceneId = scene.id,
+                            )
+                        }
+                    }
+                }
                 val clip = TimelineClip(
                     id = "clip_${shot.shotId}",
                     layerId = videoLayer.id,
                     startFrame = cursorFrame,
                     durationFrames = shotFrames,
-                    sourceUri = uriResolver(matchedRecord),
-                    sourceMimeType = matchedRecord.mimeType,
+                    sourceUri = effectiveUri,
+                    sourceMimeType = effectiveMime,
                     sourceDurationMs = matchedRecord.durationMs.takeIf { it > 0L },
                     sourceWidth = matchedRecord.imageWidth.takeIf { it > 0 },
                     sourceHeight = matchedRecord.imageHeight.takeIf { it > 0 },
                     assetId = matchedRecord.id,
                     transitionIn = ClipTransition(shot.transitionType, shot.transitionDurationFrames.coerceIn(0, shotFrames / 2)),
                     colorGrade = ClipColorGrade(preset = shot.lutPreset),
+                    visualEffect = genreVfx,
                 )
                 val vTrackId = scene.tracks.first { it.kind == TimelineTrackKind.VIDEO }.id
                 scene = scene.copy(
@@ -255,15 +308,32 @@ object Phase6TimelineAssembler {
                     decisions += AiEditDecision(category = "Frame-by-Frame", summary = "Generated $frameCount progressive sketch frames", sceneId = scene.id)
                 }
                 SceneModality.HYBRID, SceneModality.VIDEO_FOOTAGE -> {
-                    if (config.animationIntensity == AnimationIntensity.DYNAMIC && scene.particleEmitters.isEmpty()) {
-                        scene = scene.copy(
-                            particleEmitters = scene.particleEmitters + ParticleEmitter(
-                                name = "AI Ambient Motes",
-                                startSeconds = cursorFrame.toFloat() / fps,
-                                durationSeconds = shot.durationSeconds,
-                                emissionRate = 10f,
-                            ),
-                        )
+                    // Add mood-matched particles + Lottie vector accent + lower third so scenes never look plain
+                    if (scene.particleEmitters.isEmpty()) {
+                        val particleId = when {
+                            "myth" in config.title.lowercase() || "fire" in config.title.lowercase() || config.genre == ProductionFormatGenre.STORYTELLING -> "pt_embers"
+                            "snow" in config.title.lowercase() || "ice" in config.title.lowercase() -> "pt_snow"
+                            config.genre == ProductionFormatGenre.PROMOTIONAL || config.genre == ProductionFormatGenre.SOCIAL_MEDIA -> "pt_sparks"
+                            else -> "pt_dust_motes"
+                        }
+                        catalog.firstOrNull { it.id == particleId }?.let { ptAsset ->
+                            scene = UnifiedAssetRegistry.applyAsset(
+                                scene, ptAsset, null, null, cursorFrame, fps,
+                                AssetApplyParams(durationSeconds = shot.durationSeconds.coerceAtLeast(2f), intensity = 0.55f * config.animationIntensity.multiplier.coerceAtMost(1f)),
+                            ).first
+                        }
+                    }
+                    if (cursorFrame == 0) {
+                        val lottieId = if (config.genre == ProductionFormatGenre.EXPLAINER) "lot_orbit" else "lot_spark"
+                        catalog.firstOrNull { it.id == lottieId }?.let { lotAsset ->
+                            scene = UnifiedAssetRegistry.applyAsset(scene, lotAsset, null, null, 0, fps).first
+                        }
+                        catalog.firstOrNull { it.id == "txt_lower_third" }?.let { ltAsset ->
+                            scene = UnifiedAssetRegistry.applyAsset(
+                                scene, ltAsset, null, null, 0, fps,
+                                AssetApplyParams(customText = plannedScene.title.take(32)),
+                            ).first
+                        }
                     }
                 }
             }

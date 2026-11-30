@@ -314,4 +314,47 @@ class Phase6AutoProductionTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun transparentPngCompositorRemovesOpaqueBorderAndPreservesCenterSubject() {
+        val w = 16
+        val h = 16
+        val white = 0xFFFFFFFF.toInt()
+        val redSubject = 0xFFE03030.toInt()
+        val pixels = IntArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            if (x in 5..10 && y in 5..10) redSubject else white
+        }
+        val (out, transparentRatio) = com.sarim.studio.media.TransparentPngCompositor.removeBackgroundToAlphaArgb(pixels, w, h)
+        assertTrue(transparentRatio > 0.5f)
+        // Corner pixel became transparent
+        assertEquals(0, (out[0] ushr 24) and 0xFF)
+        // Center subject pixel remained fully opaque
+        assertEquals(255, (out[8 * w + 8] ushr 24) and 0xFF)
+    }
+
+    @Test
+    fun topicAwareModelRouterSelectsOptimalModelByTopicAndGateway() {
+        val sciGemini = com.sarim.studio.ai.TopicAwareModelRouter.selectBestModel(
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            "Quantum Physics Black Holes",
+            ProductionFormatGenre.EXPLAINER,
+        )
+        assertEquals("gemini-2.5-pro", sciGemini.selectedModel)
+
+        val shortGroq = com.sarim.studio.ai.TopicAwareModelRouter.selectBestModel(
+            "https://api.groq.com/openai/v1/chat/completions",
+            "Quick Coffee Promo",
+            ProductionFormatGenre.SOCIAL_MEDIA,
+        )
+        assertEquals("llama-3.1-8b-instant", shortGroq.selectedModel)
+
+        val openRouter = com.sarim.studio.ai.TopicAwareModelRouter.selectBestModel(
+            "https://openrouter.ai/api/v1/chat/completions",
+            "Ancient Greek Mythology",
+            ProductionFormatGenre.DOCUMENTARY,
+        )
+        assertEquals("openrouter/free", openRouter.selectedModel)
+    }
 }

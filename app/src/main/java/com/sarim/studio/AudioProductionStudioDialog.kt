@@ -3,6 +3,7 @@ package com.sarim.studio
 import android.media.MediaPlayer
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -123,7 +124,17 @@ fun AudioProductionStudioDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Audio, Narration & Voice Studio") },
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Voice & Audio Studio", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Gemini Free TTS · Custom APIs · Multi-Take Mic · DSP · SRT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()),
