@@ -156,7 +156,9 @@ object KinetiFrameRigBridge {
         val frames = (0 until totalFrames step step).toList() + listOf((totalFrames - 1).coerceAtLeast(1))
 
         val rightHand = rig.bones.firstOrNull { it.role == RigBoneRole.RIGHT_ARM_LOWER }
+            ?: rig.bones.firstOrNull { it.role == RigBoneRole.RIGHT_ARM_UPPER && it.parentId != null }
         val leftHand = rig.bones.firstOrNull { it.role == RigBoneRole.LEFT_ARM_LOWER }
+            ?: rig.bones.firstOrNull { it.role == RigBoneRole.LEFT_ARM_UPPER && it.parentId != null }
         val rightWing = rig.bones.firstOrNull { it.role == RigBoneRole.RIGHT_WING }
         val leftWing = rig.bones.firstOrNull { it.role == RigBoneRole.LEFT_WING }
 

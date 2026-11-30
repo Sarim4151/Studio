@@ -272,7 +272,7 @@ class Unified2dAnimationEngineTest {
 
     @Test
     fun kinetiFrameIkAndDualQuaternionSkinningIntegrateWithStudioRigs() {
-        val robot = CharacterAnimationEngine.createRobotRig("IK Bot")
+        val robot = CharacterAnimationEngine.createTaviRig("IK Bot")
         val hand = robot.bones.first { it.role == RigBoneRole.RIGHT_ARM_LOWER }
         val posed = KinetiFrameRigBridge.solveChainIkAtFrame(
             rig = robot,
