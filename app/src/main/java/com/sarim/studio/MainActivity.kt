@@ -401,7 +401,6 @@ private fun ProjectEditor(
     var showMissingAssets by remember { mutableStateOf(false) }
     var showMultitrackEditor by remember { mutableStateOf(false) }
     var showAiAutoEdit by remember { mutableStateOf(false) }
-    val autosaveStore = remember(context) { ProjectStore(context.applicationContext) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
@@ -417,6 +416,7 @@ private fun ProjectEditor(
     var pendingSingleExportProject by remember { mutableStateOf<StudioProject?>(null) }
     var pendingArtworkAsset by remember(project.id) { mutableStateOf<AssetRecord?>(null) }
     val context = LocalContext.current
+    val autosaveStore = remember(context) { ProjectStore(context.applicationContext) }
     var renderPolicy by remember(context) { mutableStateOf(DeviceCapabilityProfiler.currentRenderPolicy(context)) }
     val previewBitmapHolder = remember(project.id) { AdaptivePreviewBitmapHolder() }
     val previewBitmapPaint = remember {

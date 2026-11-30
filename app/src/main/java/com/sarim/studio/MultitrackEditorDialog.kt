@@ -535,10 +535,11 @@ fun MultitrackEditorDialog(
                                     }) { Text(if (selectedClip.freezeFrameSourceMs != null) "Unfreeze" else "Freeze") }
                                     if (selectedTrack.kind == TimelineTrackKind.VIDEO && !selectedClip.sourceUri.isNullOrBlank()) {
                                         OutlinedButton(onClick = {
+                                            val clipUri = selectedClip.sourceUri ?: return@OutlinedButton
                                             scope.launch {
                                                 runCatching {
                                                     val outFile = File(context.cacheDir, "extracted_${System.currentTimeMillis()}.m4a")
-                                                    VideoAudioExtractor.extractAudioTrackToM4a(context, Uri.parse(selectedClip.sourceUri), outFile)
+                                                    VideoAudioExtractor.extractAudioTrackToM4a(context, Uri.parse(clipUri), outFile)
                                                     val imported = assetStore.importUri(Uri.fromFile(outFile))
                                                     val uri = assetStore.uriFor(imported).toString()
                                                     updateScene { s ->

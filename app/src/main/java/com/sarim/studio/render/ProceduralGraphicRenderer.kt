@@ -312,7 +312,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                     TextAlignment.LEFT -> Paint.Align.LEFT
                 }
                 val animProgress = if (linked && element.timelineDurationFrames > 0) {
-                    val localF = (frame - element.timelineStartFrame).coerceAtLeast(0f)
+                    val localF = localFrame.coerceAtLeast(0f)
                     val animSpan = minOf(18f, element.timelineDurationFrames.toFloat().coerceAtLeast(1f))
                     (localF / animSpan).coerceIn(0f, 1f)
                 } else 1f
