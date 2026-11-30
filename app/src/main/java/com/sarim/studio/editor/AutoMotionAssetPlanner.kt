@@ -214,10 +214,17 @@ object AutoMotionAssetPlanner {
         val auditLock = Any()
         fun audit(message: String) = synchronized(auditLock) { onAudit(message) }
         require(maxAssets in 1..6)
+        val videoProviderNames = setOf(
+            "Pixabay",
+            "Pexels",
+            "Internet Archive Video",
+            "NASA Image and Video Library",
+            "Wikimedia Commons",
+        )
         val providers = AssetProviderCatalog.providers.filter {
-            it.providerName in setOf("Pixabay", "Pexels") && it.isConfigured
+            it.providerName in videoProviderNames && it.isConfigured
         }
-        if (providers.isEmpty()) audit("No Pixabay or Pexels video provider is configured; procedural motion backgrounds remain the fallback.")
+        if (providers.isEmpty()) audit("No online video provider is available; procedural motion backgrounds remain the fallback.")
         val queries = buildSceneQueries(brief, scenes, maxQueries = 4)
         val rawCandidates = providers.flatMap { provider ->
             queries.map { query ->
@@ -239,8 +246,11 @@ object AutoMotionAssetPlanner {
             asset.assetType.equals("Video", ignoreCase = true) &&
                 asset.mimeType.equals("video/mp4", ignoreCase = true) &&
                 asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
-                asset.provider in setOf("Pixabay", "Pexels") &&
-                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+                asset.provider in videoProviderNames &&
+                (
+                    isAutoUsableOpenLicense(asset.licenseId, asset.provider) ||
+                        (asset.provider == "NASA Image and Video Library" && asset.licenseId == "NASA-MEDIA-TERMS-REVIEW")
+                )
         }
         val ranked = rankRemoteCandidates(eligible, brief, targetAspectRatio, isVideo = true)
 

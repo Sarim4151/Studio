@@ -338,8 +338,18 @@ class AssetStore(context: Context) {
     ): AssetRecord = withContext(Dispatchers.IO) {
         require(maxBytes in 5_000_000L..150_000_000L)
         require(asset.assetType.equals("Video", ignoreCase = true))
-        require(asset.provider == "Pexels" || asset.provider == "Pixabay")
-        require(asset.licenseId == "PEXELS-CONTENT-LICENSE" || asset.licenseId == "PIXABAY-CONTENT-LICENSE")
+        val allowedVideoProviders = setOf(
+            "Pexels",
+            "Pixabay",
+            "Internet Archive Video",
+            "NASA Image and Video Library",
+            "Wikimedia Commons",
+        )
+        require(asset.provider in allowedVideoProviders) { "Unsupported video provider: ${asset.provider}" }
+        val isPermittedVideoLicense =
+            com.sarim.studio.editor.AutoMotionAssetPlanner.isAutoUsableOpenLicense(asset.licenseId, asset.provider) ||
+                (asset.provider == "NASA Image and Video Library" && asset.licenseId == "NASA-MEDIA-TERMS-REVIEW")
+        require(isPermittedVideoLicense) { "Video licence '${asset.licenseId}' is not eligible for automatic download" }
         require(asset.mimeType.equals("video/mp4", ignoreCase = true))
         mutex.withLock {
             readIndex().firstOrNull { existing ->
@@ -409,6 +419,28 @@ class AssetStore(context: Context) {
                 val destination = File(originals, destinationName)
                 if (destination.exists()) temporary.delete()
                 else check(temporary.renameTo(destination)) { "Could not store downloaded footage" }
+                var resolvedWidth = asset.width.coerceAtLeast(0)
+                var resolvedHeight = asset.height.coerceAtLeast(0)
+                var resolvedDurationMs = asset.durationMs.coerceAtLeast(0L)
+                if (resolvedWidth == 0 || resolvedHeight == 0 || resolvedDurationMs == 0L) {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(destination.absolutePath)
+                        if (resolvedWidth == 0) {
+                            resolvedWidth = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        }
+                        if (resolvedHeight == 0) {
+                            resolvedHeight = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        }
+                        if (resolvedDurationMs == 0L) {
+                            resolvedDurationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        }
+                    } catch (_: Exception) {
+                        // Keep header-validated MP4 even if optional metadata extraction fails
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                }
                 val record = AssetRecord(
                     id = UUID.randomUUID().toString(),
                     title = asset.title,
@@ -424,10 +456,10 @@ class AssetStore(context: Context) {
                     licenseUrl = asset.licenseUrl,
                     attribution = asset.attribution,
                     restrictions = asset.restrictions,
-                    imageWidth = asset.width.coerceAtLeast(0),
-                    imageHeight = asset.height.coerceAtLeast(0),
+                    imageWidth = resolvedWidth,
+                    imageHeight = resolvedHeight,
                     description = asset.description.take(400),
-                    durationMs = asset.durationMs.coerceAtLeast(0L),
+                    durationMs = resolvedDurationMs,
                     thumbnailUrl = asset.previewUrl.take(512),
                     downloadStatus = "COMPLETED",
                     validationStatus = "VALIDATED",

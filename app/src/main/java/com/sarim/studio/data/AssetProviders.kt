@@ -109,14 +109,24 @@ class WikimediaCommonsProvider(
         page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank()) { "Search query cannot be blank" }
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
         val safePage = page.coerceAtLeast(1)
         val cacheKey = if (safePage == 1) query else "$query#p$safePage"
-        cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 50)) }
-        val url = buildSearchUrl(query, limit, safePage)
-        val root = jsonFetcher(url)
-        val results = parseResponse(root)
-        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.IMAGE)
+        cache?.get(providerName, cacheKey, filter)?.let { return it.take(limit.coerceIn(1, 50)) }
+        val images = if (filter == AssetMediaFilter.IMAGE || filter == AssetMediaFilter.ALL) {
+            parseResponse(jsonFetcher(buildSearchUrl(query, limit, safePage)))
+        } else emptyList()
+        val videos = if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.ALL) {
+            try {
+                parseVideoResponse(jsonFetcher(buildVideoSearchUrl(query, limit, safePage)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (filter == AssetMediaFilter.VIDEO) throw error
+                emptyList()
+            }
+        } else emptyList()
+        val results = (images + videos).distinctBy { it.downloadUrl }
+        cache?.put(providerName, cacheKey, results, filter = filter)
         return results
     }
 
@@ -125,6 +135,66 @@ class WikimediaCommonsProvider(
         return "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
             "&gsrsearch=${encode(query)}&gsrnamespace=6&gsrlimit=$count&gsroffset=${((page.coerceAtLeast(1) - 1) * count)}" +
             "&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Cextmetadata&iiurlwidth=1600&format=json&formatversion=2"
+    }
+
+    internal fun buildVideoSearchUrl(query: String, limit: Int, page: Int = 1): String {
+        val count = limit.coerceIn(1, 50)
+        return "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+            "&gsrsearch=${encode("$query filetype:video")}&gsrnamespace=6&gsrlimit=$count&gsroffset=${((page.coerceAtLeast(1) - 1) * count)}" +
+            "&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Cextmetadata&iiurlwidth=960&format=json&formatversion=2"
+    }
+
+    internal fun parseVideoResponse(root: JsonElement): List<RemoteAssetResult> {
+        val pages = (root as? JsonObject)
+            ?.get("query")?.let { it as? JsonObject }
+            ?.get("pages")?.let { it as? JsonArray }
+            ?: return emptyList()
+        return pages.mapNotNull { page ->
+            runCatching {
+                val obj = page as? JsonObject ?: return@runCatching null
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (title.isBlank()) return@runCatching null
+                val info = (obj["imageinfo"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return@runCatching null
+                val mime = info["mime"]?.jsonPrimitive?.contentOrNull?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                val fullUrl = info["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (mime != "video/mp4" && !fullUrl.substringBefore('?').lowercase().endsWith(".mp4")) return@runCatching null
+                if (!RasterImageFilter.isValidHttpsUrl(fullUrl)) return@runCatching null
+                val fileSize = info["size"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
+                if (fileSize > 45_000_000L) return@runCatching null
+                val thumbUrl = info["thumburl"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    .takeIf { RasterImageFilter.isValidHttpsUrl(it) }.orEmpty()
+                val width = info["width"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0
+                val height = info["height"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0
+                val durationSec = info["duration"]?.jsonPrimitive?.doubleOrNull?.coerceAtLeast(0.0) ?: 0.0
+                val ext = info["extmetadata"] as? JsonObject
+                val artist = stripHtml(ext?.get("Artist")?.let { it as? JsonObject }?.get("value")?.jsonPrimitive?.contentOrNull.orEmpty())
+                val license = stripHtml(ext?.get("LicenseShortName")?.let { it as? JsonObject }?.get("value")?.jsonPrimitive?.contentOrNull.orEmpty())
+                    .ifBlank { "UNKNOWN" }
+                val licenseUrl = ext?.get("LicenseUrl")?.let { it as? JsonObject }?.get("value")?.jsonPrimitive?.contentOrNull.orEmpty()
+                val description = stripHtml(ext?.get("ImageDescription")?.let { it as? JsonObject }?.get("value")?.jsonPrimitive?.contentOrNull.orEmpty())
+                    .take(300)
+                RemoteAssetResult(
+                    id = title,
+                    title = title.removePrefix("File:").substringBeforeLast('.').replace('_', ' ').trim(),
+                    provider = providerName,
+                    previewUrl = thumbUrl,
+                    downloadUrl = fullUrl,
+                    sourcePageUrl = "https://commons.wikimedia.org/wiki/${encode(title.replace(' ', '_'))}",
+                    mimeType = "video/mp4",
+                    creator = artist,
+                    licenseId = license,
+                    licenseUrl = licenseUrl,
+                    attribution = listOf(artist, "Wikimedia Commons").filter(String::isNotBlank).joinToString(" · "),
+                    restrictions = if (license == "UNKNOWN") "Verify licence on Wikimedia Commons before use." else "Verify attribution and share-alike obligations on Wikimedia Commons.",
+                    assetType = "Video",
+                    width = width,
+                    height = height,
+                    durationMs = (durationSec * 1000.0).toLong(),
+                    fileSizeBytes = fileSize,
+                    description = description,
+                )
+            }.getOrNull()
+        }
     }
 
     internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
@@ -214,18 +284,118 @@ class NasaImagesProvider(
         query: String,
         limit: Int,
         filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank()) { "Search query cannot be blank" }
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
-        cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 50)) }
-        val root = jsonFetcher(buildSearchUrl(query, limit))
-        val results = parseResponse(root)
-        cache?.put(providerName, query, results, filter = AssetMediaFilter.IMAGE)
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, filter)?.let { return it.take(limit.coerceIn(1, 50)) }
+        val images = if (filter == AssetMediaFilter.IMAGE || filter == AssetMediaFilter.ALL) {
+            parseResponse(jsonFetcher(buildSearchUrl(query, limit, "image", safePage)))
+        } else emptyList()
+        val videos = if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.ALL) {
+            try {
+                val videoLimit = if (filter == AssetMediaFilter.ALL) limit.coerceIn(1, 4) else limit.coerceIn(1, 6)
+                val videoRoot = jsonFetcher(buildSearchUrl(query, videoLimit, "video", safePage))
+                resolveVideoItems(videoRoot, maxItems = videoLimit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (filter == AssetMediaFilter.VIDEO) throw error
+                emptyList()
+            }
+        } else emptyList()
+        val results = images + videos
+        cache?.put(providerName, cacheKey, results, filter = filter)
         return results
     }
 
-    internal fun buildSearchUrl(query: String, limit: Int): String =
-        "https://images-api.nasa.gov/search?q=${encode(query)}&media_type=image&page_size=${limit.coerceIn(1, 50)}"
+    internal fun buildSearchUrl(query: String, limit: Int, mediaType: String = "image", page: Int = 1): String =
+        "https://images-api.nasa.gov/search?q=${encode(query)}&media_type=${encode(mediaType)}&page_size=${limit.coerceIn(1, 50)}&page=${page.coerceAtLeast(1)}"
+
+    internal suspend fun resolveVideoItems(root: JsonElement, maxItems: Int = 6): List<RemoteAssetResult> {
+        val items = (root as? JsonObject)
+            ?.get("collection")?.let { it as? JsonObject }
+            ?.get("items")?.let { it as? JsonArray }
+            ?: return emptyList()
+        val resolved = mutableListOf<RemoteAssetResult>()
+        for (item in items.take(maxItems.coerceIn(1, 8))) {
+            val entry = item as? JsonObject ?: continue
+            val data = (entry["data"] as? JsonArray)?.firstOrNull() as? JsonObject ?: continue
+            val id = data["nasa_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (id.isBlank()) continue
+            val collectionHref = entry["href"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.replace("http://images-assets.nasa.gov/", "https://images-assets.nasa.gov/")
+                .orEmpty()
+            if (!RasterImageFilter.isValidHttpsUrl(collectionHref)) continue
+            val manifest = try {
+                jsonFetcher(collectionHref)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
+            val mp4Url = selectBestNasaMp4Url(manifest) ?: continue
+            val title = data["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { id }
+            val preview = (entry["links"] as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }
+                .firstOrNull { it["render"]?.jsonPrimitive?.contentOrNull == "image" || it["rel"]?.jsonPrimitive?.contentOrNull == "preview" }
+                ?.get("href")?.jsonPrimitive?.contentOrNull?.trim()
+                ?.replace("http://images-assets.nasa.gov/", "https://images-assets.nasa.gov/")
+                ?.takeIf { RasterImageFilter.isValidHttpsUrl(it) }
+                ?: (entry["links"] as? JsonArray)?.firstOrNull()
+                    ?.let { it as? JsonObject }
+                    ?.get("href")?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.replace("http://images-assets.nasa.gov/", "https://images-assets.nasa.gov/")
+                    ?.takeIf { RasterImageFilter.isValidHttpsUrl(it) }
+                    .orEmpty()
+            val center = data["center"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val description = data["description"]?.jsonPrimitive?.contentOrNull.orEmpty().take(400)
+            val keywords = (data["keywords"] as? JsonArray).orEmpty()
+                .mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+                .take(12)
+            resolved += RemoteAssetResult(
+                id = "video-$id",
+                title = title,
+                provider = providerName,
+                previewUrl = preview,
+                downloadUrl = mp4Url,
+                sourcePageUrl = "https://images.nasa.gov/details/${encode(id)}",
+                mimeType = "video/mp4",
+                creator = center.ifBlank { "NASA" },
+                licenseId = "NASA-MEDIA-TERMS-REVIEW",
+                licenseUrl = "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+                attribution = if (center.isNotBlank()) "NASA / $center" else "NASA",
+                restrictions = "Review NASA media usage guidelines and any item-specific credit or third-party copyright notices before publication.",
+                assetType = "Video",
+                description = description,
+                tags = keywords,
+            )
+        }
+        return resolved
+    }
+
+    internal fun selectBestNasaMp4Url(manifest: JsonElement): String? {
+        val urls = (manifest as? JsonArray).orEmpty()
+            .mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            .map { it.replace("http://images-assets.nasa.gov/", "https://images-assets.nasa.gov/") }
+            .filter { url ->
+                RasterImageFilter.isValidHttpsUrl(url) &&
+                    url.substringBefore('?').lowercase().endsWith(".mp4")
+            }
+        if (urls.isEmpty()) return null
+        return urls.firstOrNull { it.contains("~medium.mp4", ignoreCase = true) }
+            ?: urls.firstOrNull { it.contains("~small.mp4", ignoreCase = true) }
+            ?: urls.firstOrNull { it.contains("~mobile.mp4", ignoreCase = true) }
+            ?: urls.firstOrNull { it.contains("~orig.mp4", ignoreCase = true) }
+            ?: urls.first()
+    }
 
     internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
         val items = (root as? JsonObject)
@@ -983,6 +1153,176 @@ class FreesoundProvider(private val apiKey: () -> String?) : AssetProvider {
     }
 }
 
+/**
+ * Internet Archive open-licence video adapter (Public Domain & Creative Commons MP4 clips).
+ * Works completely free with zero API keys across science, nature, history, and general topics.
+ */
+class InternetArchiveVideoProvider(
+    private val cache: AssetSearchCache? = null,
+    private val jsonFetcher: suspend (String) -> JsonElement = { url -> AssetHttpClient.getJsonElement(url) },
+) : AssetProvider {
+    override val providerName: String = "Internet Archive Video"
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> =
+        search(query, limit, AssetMediaFilter.VIDEO)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
+    ): List<RemoteAssetResult> {
+        require(query.isNotBlank()) { "Search query cannot be blank" }
+        if (filter == AssetMediaFilter.IMAGE) return emptyList()
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.VIDEO)?.let { return it.take(limit.coerceIn(1, 10)) }
+        val maxItems = limit.coerceIn(1, 6)
+        val searchRoot = jsonFetcher(buildSearchUrl(query, maxItems, safePage))
+        val docs = (searchRoot as? JsonObject)
+            ?.get("response")?.let { it as? JsonObject }
+            ?.get("docs")?.let { it as? JsonArray }
+            ?: return emptyList()
+        val results = mutableListOf<RemoteAssetResult>()
+        for (docElem in docs.take(maxItems)) {
+            val doc = docElem as? JsonObject ?: continue
+            val identifier = doc["identifier"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (identifier.isBlank()) continue
+            val title = doc["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { identifier }
+            val creator = when (val c = doc["creator"]) {
+                is JsonArray -> c.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }.joinToString(", ")
+                else -> c?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            }
+            val rawLicenseUrl = doc["licenseurl"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val normalizedLicense = normalizeArchiveLicense(rawLicenseUrl)
+            val description = when (val d = doc["description"]) {
+                is JsonArray -> d.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }.joinToString(" ")
+                else -> d?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            }.let { stripHtml(it).take(320) }
+
+            val filesRoot = try {
+                jsonFetcher(buildFilesUrl(identifier))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
+            val selectedMp4 = selectBestArchiveMp4(filesRoot) ?: continue
+            val encodedFile = selectedMp4.name.split('/').joinToString("/") { encode(it).replace("+", "%20") }
+            val downloadUrl = "https://archive.org/download/${encode(identifier)}/$encodedFile"
+            if (!RasterImageFilter.isValidHttpsUrl(downloadUrl)) continue
+            results += RemoteAssetResult(
+                id = identifier,
+                title = title,
+                provider = providerName,
+                previewUrl = "https://archive.org/services/img/${encode(identifier)}",
+                downloadUrl = downloadUrl,
+                sourcePageUrl = "https://archive.org/details/${encode(identifier)}",
+                mimeType = "video/mp4",
+                creator = creator,
+                licenseId = normalizedLicense,
+                licenseUrl = rawLicenseUrl,
+                attribution = listOf(creator, "Internet Archive").filter(String::isNotBlank).joinToString(" · "),
+                restrictions = if (normalizedLicense.contains("NC") || normalizedLicense.contains("ND")) {
+                    "Verify Internet Archive Creative Commons restrictions before commercial or derivative reuse."
+                } else {
+                    "Open-licence video from Internet Archive. Retain creator attribution where required."
+                },
+                assetType = "Video",
+                width = selectedMp4.width,
+                height = selectedMp4.height,
+                durationMs = selectedMp4.durationMs,
+                fileSizeBytes = selectedMp4.sizeBytes,
+                description = description,
+            )
+        }
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.VIDEO)
+        return results
+    }
+
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String {
+        val fullQuery = "($query) AND mediatype:movies AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"
+        return "https://archive.org/advancedsearch.php?q=${encode(fullQuery)}" +
+            "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl&fl[]=description" +
+            "&rows=${limit.coerceIn(1, 10)}&page=${page.coerceAtLeast(1)}&output=json"
+    }
+
+    internal fun buildFilesUrl(identifier: String): String =
+        "https://archive.org/metadata/${encode(identifier)}/files"
+
+    internal data class ArchiveVideoFile(
+        val name: String,
+        val sizeBytes: Long,
+        val width: Int,
+        val height: Int,
+        val durationMs: Long,
+    )
+
+    internal fun selectBestArchiveMp4(filesRoot: JsonElement, maxBytes: Long = 45_000_000L): ArchiveVideoFile? {
+        val array = (filesRoot as? JsonObject)?.get("result")?.let { it as? JsonArray }
+            ?: (filesRoot as? JsonArray)
+            ?: return null
+        val candidates = array.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (!name.lowercase().endsWith(".mp4")) return@mapNotNull null
+            val size = obj["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+                ?: obj["size"]?.jsonPrimitive?.longOrNull
+                ?: 0L
+            if (size <= 0L || size > maxBytes) return@mapNotNull null
+            val width = obj["width"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                ?: obj["width"]?.jsonPrimitive?.intOrNull
+                ?: 0
+            val height = obj["height"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                ?: obj["height"]?.jsonPrimitive?.intOrNull
+                ?: 0
+            val durationMs = parseArchiveDurationMs(obj["length"]?.jsonPrimitive?.contentOrNull)
+            ArchiveVideoFile(name, size, width, height, durationMs)
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.sortedWith(
+            compareByDescending<ArchiveVideoFile> { !it.name.lowercase().contains("_512kb") }
+                .thenByDescending { it.width in 640..1920 }
+                .thenBy { it.sizeBytes },
+        ).first()
+    }
+
+    internal fun parseArchiveDurationMs(raw: String?): Long {
+        val text = raw?.trim().orEmpty()
+        if (text.isBlank()) return 0L
+        text.toDoubleOrNull()?.let { return (it.coerceAtLeast(0.0) * 1000.0).toLong() }
+        val parts = text.split(':').mapNotNull { it.toDoubleOrNull() }
+        val seconds = when (parts.size) {
+            2 -> parts[0] * 60.0 + parts[1]
+            3 -> parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+            else -> 0.0
+        }
+        return (seconds.coerceAtLeast(0.0) * 1000.0).toLong()
+    }
+
+    internal fun normalizeArchiveLicense(licenseUrl: String): String {
+        val lower = licenseUrl.lowercase().trim()
+        return when {
+            lower.contains("publicdomain/zero") || lower.contains("/cc0") -> "CC0-1.0"
+            lower.contains("publicdomain/mark") || lower.contains("publicdomain") -> "PUBLIC-DOMAIN"
+            lower.contains("/by-nc-nd") -> "CC-BY-NC-ND"
+            lower.contains("/by-nc-sa") -> "CC-BY-NC-SA"
+            lower.contains("/by-nc") -> "CC-BY-NC"
+            lower.contains("/by-nd") -> "CC-BY-ND"
+            lower.contains("/by-sa") -> "CC-BY-SA-4.0"
+            lower.contains("/by/") -> "CC-BY-4.0"
+            lower.isBlank() -> "UNKNOWN"
+            else -> licenseUrl
+        }
+    }
+}
+
 /** Registry for official stock APIs and open asset catalogues. */
 object AssetProviderCatalog {
     @Volatile private var appContext: android.content.Context? = null
@@ -1007,6 +1347,7 @@ object AssetProviderCatalog {
             return listOf(
                 PixabayProvider({ apiKey("Pixabay") }, cache = cache),
                 PexelsProvider({ apiKey("Pexels") }, cache = cache),
+                InternetArchiveVideoProvider(cache = cache),
                 WikimediaCommonsProvider(cache = cache),
                 OpenverseImagesProvider(cache = cache),
                 NasaImagesProvider(cache = cache),
@@ -1079,6 +1420,9 @@ class PolyHavenProvider : AssetProvider {
 }
 
 private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
+
+private fun stripHtml(value: String): String =
+    value.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
 
 private fun selectBestPolyHavenFile(root: JsonObject, type: String): Pair<String, String>? {
     data class Candidate(val url: String, val mime: String, val path: String)

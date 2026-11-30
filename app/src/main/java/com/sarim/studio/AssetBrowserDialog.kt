@@ -50,8 +50,9 @@ fun AssetBrowserDialog(
     val providers = remember { AssetProviderCatalog.providers }
     var query by remember { mutableStateOf("") }
     var selectedProvider by remember { mutableStateOf("all") }
+    var mediaFilter by remember { mutableStateOf(AssetMediaFilter.ALL) }
     var results by remember { mutableStateOf<List<RemoteAssetResult>>(emptyList()) }
-    var message by remember { mutableStateOf("Search stock photos, video clips and open-media catalogues.") }
+    var message by remember { mutableStateOf("Search free videos, clips, stock photos and open-media catalogues (no API key needed for Internet Archive, NASA, Wikimedia, Openverse & Museums).") }
     var searching by remember { mutableStateOf(false) }
     var currentPage by remember { mutableStateOf(1) }
     var canLoadMore by remember { mutableStateOf(false) }
@@ -80,7 +81,7 @@ fun AssetBrowserDialog(
             val failures = mutableListOf<String>()
             // Query sources one at a time to respect provider rate limits and keep phone networking modest.
             for (source in sources) {
-                runCatching { source.search(query, limit = 8, filter = AssetMediaFilter.ALL, page = page) }
+                runCatching { source.search(query, limit = 8, filter = mediaFilter, page = page) }
                     .onSuccess { merged += it }
                     .onFailure { failures += "${source.providerName}: ${it.message ?: "unavailable"}" }
             }
@@ -95,7 +96,7 @@ fun AssetBrowserDialog(
             canLoadMore = addedCount > 0
             message = buildString {
                 append("${results.size} results from ${sources.size} available sources (page $page)")
-                if (missingKeys.isNotEmpty()) append(" · API key needed: ${missingKeys.joinToString { it.providerName }}")
+                if (missingKeys.isNotEmpty()) append(" · Optional key: ${missingKeys.joinToString { it.providerName }}")
                 if (failures.isNotEmpty()) append(" · ${failures.size} sources unavailable")
                 if (results.isEmpty() && failures.isEmpty()) append(" · Try a broader search")
             }
@@ -116,10 +117,30 @@ fun AssetBrowserDialog(
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            label = { Text("Search images, artwork, space, textures…") },
+                            label = { Text("Search videos, clips, images, space, nature…") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                AssetMediaFilter.ALL to "All",
+                                AssetMediaFilter.VIDEO to "Videos & Clips",
+                                AssetMediaFilter.IMAGE to "Images",
+                            ).forEach { (filter, label) ->
+                                if (mediaFilter == filter) {
+                                    Button(onClick = { mediaFilter = filter }, modifier = Modifier.weight(1f)) {
+                                        Text(label, maxLines = 1)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { mediaFilter = filter }, modifier = Modifier.weight(1f)) {
+                                        Text(label, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -136,7 +157,7 @@ fun AssetBrowserDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { showApiKeys = true }, modifier = Modifier.weight(1f)) { Text("API keys") }
                             Text(
-                                "Pixabay (recommended) & Pexels (optional) use encrypted API keys",
+                                "Internet Archive, NASA & Wikimedia videos work free with no key. One Pixabay key unlocks both Pixabay images & videos.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -216,27 +237,27 @@ fun AssetBrowserDialog(
         }
         AlertDialog(
             onDismissRequest = { showApiKeys = false },
-            title = { Text("Stock library API keys") },
+            title = { Text("Optional stock API keys") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter your own keys. They are encrypted with Android Keystore and kept on this device.", style = MaterialTheme.typography.bodySmall)
-                    Text("Gemini API key is configured separately in AI Director.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Free video & image sources (Internet Archive, NASA, Wikimedia, Openverse, Museums) already work without keys. Optional keys are encrypted with Android Keystore on this device.", style = MaterialTheme.typography.bodySmall)
+                    Text("One Pixabay API key unlocks both Pixabay Images and Pixabay Videos. Gemini API key is configured separately in AI Director.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(statusSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
-                        value = pexelsKey, onValueChange = { pexelsKey = it },
-                        label = { Text("Pexels API key") }, singleLine = true,
+                        value = pixabayKey, onValueChange = { pixabayKey = it },
+                        label = { Text("Pixabay API key (Images + Videos)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                     )
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pixabay.com/api/docs/"))) }) { Text("Get Pixabay API key (free)") }
                     OutlinedTextField(
-                        value = pixabayKey, onValueChange = { pixabayKey = it },
-                        label = { Text("Pixabay API key") }, singleLine = true,
+                        value = pexelsKey, onValueChange = { pexelsKey = it },
+                        label = { Text("Pexels API key (optional)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.pexels.com/api/"))) }) { Text("Get Pexels API key") }
-                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://pixabay.com/api/docs/"))) }) { Text("Get Pixabay API key") }
                     OutlinedTextField(
                         value = freesoundKey, onValueChange = { freesoundKey = it },
-                        label = { Text("Freesound API token") }, singleLine = true,
+                        label = { Text("Freesound API token (optional audio)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://freesound.org/apiv2/apply"))) }) { Text("Get Freesound API token") }

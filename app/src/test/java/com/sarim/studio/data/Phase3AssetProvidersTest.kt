@@ -354,4 +354,125 @@ class Phase3AssetProvidersTest {
         val pixabayVidUrl = PixabayProvider(apiKey = { "k" }).buildVideoSearchUrl("k", "ocean", 10, page = 2)
         assertTrue(pixabayVidUrl.contains("page=2"))
     }
+
+    @Test
+    fun keylessFreeVideoProvidersResolveMp4ClipsFromInternetArchiveNasaAndWikimedia(): Unit = runBlocking {
+        // 1. Internet Archive Video (zero API key)
+        val ia = InternetArchiveVideoProvider(
+            jsonFetcher = { url ->
+                if (url.contains("advancedsearch.php")) {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "response": {
+                            "docs": [{
+                              "identifier": "ocean_waves_cc0",
+                              "title": "Ocean Waves Footage",
+                              "creator": "Public Film Archive",
+                              "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/",
+                              "description": "Calm ocean waves at sunset"
+                            }]
+                          }
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "result": [
+                            {"name": "ocean_waves_512kb.mp4", "size": "2000000", "width": "480", "height": "360", "length": "14.5"},
+                            {"name": "ocean_waves_hd.mp4", "size": "12000000", "width": "1280", "height": "720", "length": "00:00:14.5"}
+                          ]
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            },
+        )
+        assertFalse(ia.requiresApiKey)
+        assertTrue(ia.isConfigured)
+        assertTrue(ia.buildSearchUrl("ocean", 6, page = 2).contains("page=2"))
+        val iaResults = ia.search("ocean", 4, AssetMediaFilter.VIDEO)
+        assertEquals(1, iaResults.size)
+        assertEquals("Video", iaResults.single().assetType)
+        assertEquals("video/mp4", iaResults.single().mimeType)
+        assertEquals("CC0-1.0", iaResults.single().licenseId)
+        assertTrue(iaResults.single().downloadUrl.endsWith("/ocean_waves_hd.mp4"))
+        assertEquals(1280, iaResults.single().width)
+        assertEquals(14_500L, iaResults.single().durationMs)
+
+        // 2. NASA Image and Video Library (zero API key, video mode)
+        val nasa = NasaImagesProvider(
+            jsonFetcher = { url ->
+                if (url.contains("media_type=video")) {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "collection": {
+                            "items": [{
+                              "href": "http://images-assets.nasa.gov/video/NHQ_2025/collection.json",
+                              "data": [{"nasa_id": "NHQ_2025", "title": "Earth Orbit Timelapse", "center": "HQ"}],
+                              "links": [{"href": "https://images-assets.nasa.gov/video/NHQ_2025/NHQ_2025~thumb.jpg", "render": "image"}]
+                            }]
+                          }
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    json.parseToJsonElement(
+                        """
+                        [
+                          "http://images-assets.nasa.gov/video/NHQ_2025/NHQ_2025~orig.mp4",
+                          "http://images-assets.nasa.gov/video/NHQ_2025/NHQ_2025~medium.mp4",
+                          "https://images-assets.nasa.gov/video/NHQ_2025/NHQ_2025~thumb.jpg"
+                        ]
+                        """.trimIndent(),
+                    )
+                }
+            },
+        )
+        val nasaVideos = nasa.search("earth", 4, AssetMediaFilter.VIDEO)
+        assertEquals(1, nasaVideos.size)
+        assertEquals("Video", nasaVideos.single().assetType)
+        assertEquals("https://images-assets.nasa.gov/video/NHQ_2025/NHQ_2025~medium.mp4", nasaVideos.single().downloadUrl)
+
+        // 3. Wikimedia Commons (zero API key, video mode)
+        val wiki = WikimediaCommonsProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "query": {
+                        "pages": [{
+                          "title": "File:Solar_flare_clip.mp4",
+                          "imageinfo": [{
+                            "url": "https://upload.wikimedia.org/wikipedia/commons/Solar_flare_clip.mp4",
+                            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/Solar_flare_clip.jpg",
+                            "mime": "video/mp4",
+                            "width": 1280,
+                            "height": 720,
+                            "size": 8000000,
+                            "duration": 9.5,
+                            "extmetadata": {
+                              "Artist": {"value": "NASA SDO"},
+                              "LicenseShortName": {"value": "CC0-1.0"}
+                            }
+                          }]
+                        }]
+                      }
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val wikiVideos = wiki.search("solar flare", 4, AssetMediaFilter.VIDEO)
+        assertEquals(1, wikiVideos.size)
+        assertEquals("Video", wikiVideos.single().assetType)
+        assertEquals("video/mp4", wikiVideos.single().mimeType)
+        assertEquals(9_500L, wikiVideos.single().durationMs)
+
+        // 4. Catalog exposes keyless Internet Archive Video by default
+        assertTrue(AssetProviderCatalog.providers.any { it.providerName == "Internet Archive Video" && !it.requiresApiKey && it.isConfigured })
+    }
 }
