@@ -65,7 +65,7 @@ object Phase6AiDirector {
         ).map { it.id }
 
         val scenes = if (geminiPlan != null && geminiPlan.storyboard.isNotEmpty()) {
-            val beatById = geminiPlan.script.narration.associateBy { it.id }
+            val beatById = geminiPlan.script?.narration.orEmpty().associateBy { it.id }
             geminiPlan.storyboard.mapIndexed { sIdx, sbScene ->
                 val sceneId = sbScene.id.ifBlank { UUID.randomUUID().toString() }
                 val beatText = sbScene.narrationBeatIds.mapNotNull { beatById[it]?.narrationText }.joinToString(" ")

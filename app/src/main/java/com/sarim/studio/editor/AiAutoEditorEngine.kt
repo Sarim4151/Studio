@@ -1,5 +1,7 @@
 package com.sarim.studio.editor
 
+import kotlinx.serialization.Serializable
+
 import com.sarim.studio.model.AiEditDecision
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AspectRatioPreset
@@ -22,6 +24,7 @@ import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
 import java.util.UUID
 
+@Serializable
 enum class AiAutoEditPacing(val label: String, val clipSeconds: Float) {
     FAST("Fast", 2.5f),
     BALANCED("Balanced", 4.5f),

@@ -1,5 +1,7 @@
 package com.sarim.studio.editor
 
+import kotlinx.serialization.Serializable
+
 import com.sarim.studio.ai.DirectorModelProvider
 import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
@@ -17,6 +19,7 @@ import com.sarim.studio.model.SceneCamera
 import com.sarim.studio.model.StudioProject
 import kotlinx.coroutines.CancellationException
 
+@Serializable
 enum class SceneModality {
     VIDEO_FOOTAGE,
     RIGGED_CHARACTER,
