@@ -224,10 +224,10 @@ class Unified2dAnimationEngineTest {
     @Test
     fun perSceneChoreographySelectsDistinctModalitiesPerScene() {
         val storyboard = listOf(
-            StoryboardScene(title = "Intro", purpose = "Show real space telescope footage", shots = listOf(StoryboardShot("Deep space nebula footage", listOf("nebula")))),
-            StoryboardScene(title = "Host", purpose = "Character explains the concept", shots = listOf(StoryboardShot("Robot character speaking", listOf("robot")))),
-            StoryboardScene(title = "Data", purpose = "Compare growth chart and statistics", shots = listOf(StoryboardShot("Bar chart comparison", listOf("chart")))),
-            StoryboardScene(title = "Sketch", purpose = "Hand-drawn atom orbit trajectory", shots = listOf(StoryboardShot("Frame-by-frame atom sketch", listOf("atom")))),
+            StoryboardScene(title = "Intro", purpose = "Show real space telescope footage", shots = listOf(StoryboardShot(description = "Deep space nebula footage", visualElements = listOf("nebula"), durationSeconds = 4f))),
+            StoryboardScene(title = "Host", purpose = "Character explains the concept", shots = listOf(StoryboardShot(description = "Robot character speaking", visualElements = listOf("robot"), durationSeconds = 4f))),
+            StoryboardScene(title = "Data", purpose = "Compare growth chart and statistics", shots = listOf(StoryboardShot(description = "Bar chart comparison", visualElements = listOf("chart"), durationSeconds = 4f))),
+            StoryboardScene(title = "Sketch", purpose = "Hand-drawn atom orbit trajectory", shots = listOf(StoryboardShot(description = "Frame-by-frame atom sketch", visualElements = listOf("atom"), durationSeconds = 4f))),
         )
         val plan = AnimationDirectorEngine.planPerSceneChoreography(
             storyboard = storyboard,
