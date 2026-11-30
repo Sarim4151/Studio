@@ -57,9 +57,32 @@ class ProjectStore(context: Context) {
     fun hasAutosave(projectId: String): Boolean =
         File(autosaveDirectory, "$projectId.autosave.studio").isFile
 
-    suspend fun create(title: String): StudioProject {
-        val project = StudioProject(title = title.trim().ifBlank { "Untitled Project" })
+    suspend fun create(
+        title: String,
+        aspectRatio: com.sarim.studio.model.AspectRatioPreset = com.sarim.studio.model.AspectRatioPreset.LANDSCAPE_16_9,
+        framesPerSecond: Int = 24,
+    ): StudioProject {
+        val safeFps = framesPerSecond.coerceIn(12, 60)
+        val project = StudioProject(
+            title = title.trim().ifBlank { "Untitled Project" },
+            width = aspectRatio.width,
+            height = aspectRatio.height,
+            framesPerSecond = safeFps,
+            durationFrames = safeFps * 30,
+        )
         save(project)
         return project
+    }
+
+    suspend fun delete(projectId: String): Boolean = withContext(Dispatchers.IO) {
+        ProjectAssetReferenceGuard.withProjectWriteLock {
+            val main = File(directory, "$projectId.studio")
+            val tmp = File(directory, "$projectId.studio.tmp")
+            val deletedMain = if (main.exists()) main.delete() else false
+            if (tmp.exists()) tmp.delete()
+            File(autosaveDirectory, "$projectId.autosave.studio").delete()
+            File(autosaveDirectory, "$projectId.autosave.studio.tmp").delete()
+            deletedMain
+        }
     }
 }

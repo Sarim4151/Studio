@@ -248,12 +248,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
     val scope = rememberCoroutineScope()
     var projects by remember { mutableStateOf<List<StudioProject>>(emptyList()) }
     var selected by remember { mutableStateOf<StudioProject?>(null) }
     var showCreate by remember { mutableStateOf(false) }
+    var deleteCandidate by remember { mutableStateOf<StudioProject?>(null) }
     var loading by remember { mutableStateOf(true) }
     var showDeviceProfile by remember { mutableStateOf(false) }
 
@@ -264,38 +266,127 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
 
     LaunchedEffect(Unit) { refresh() }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0B10)) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0B12)) {
         if (selected == null) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(22.dp)) {
-                Text("STUDIO", color = Color(0xFFB8A6FF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                Text("Make something\nextraordinary.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Text("Your motion graphics workspace", color = Color(0xFFAAAAB8))
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("＋  New project")
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
+                // Sleek Hero Header Card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(Color(0xFF1A1738), Color(0xFF10192D), Color(0xFF141326)),
+                            ),
+                        )
+                        .padding(20.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0x337B61FF),
+                            ) {
+                                Text(
+                                    "SARIM STUDIO · AI 2D & VIDEO",
+                                    color = Color(0xFFCBB8FF),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            TextButton(onClick = { showDeviceProfile = true }) {
+                                Text("Device Profile", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        Text(
+                            "Create something
+extraordinary.",
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "AI Animation · Multitrack Editor · KinetiFrame IK · Voice Studio",
+                            color = Color(0xFFA8B0C8),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = { showCreate = true },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B61FF)),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text("＋  Create New Project", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("YOUR PROJECTS", color = Color(0xFF9EA6BE), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text("${projects.size} saved", color = Color(0xFF7B61FF), style = MaterialTheme.typography.labelSmall)
                 }
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { showDeviceProfile = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Device & rendering profile")
-                }
-                Spacer(Modifier.height(24.dp))
-                Text("RECENT PROJECTS", color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(10.dp))
+
                 when {
                     loading -> Text("Loading projects…", color = Color.LightGray)
-                    projects.isEmpty() -> Text("Your projects will appear here.", color = Color.Gray)
+                    projects.isEmpty() -> Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF141624)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Tap 'Create New Project' above to start editing or launch AI Auto Studio.", color = Color(0xFF8E96B0), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(projects, key = StudioProject::id) { project ->
+                            val aspectLabel = when {
+                                project.height > project.width -> "9:16"
+                                project.width == project.height -> "1:1"
+                                else -> "16:9"
+                            }
                             Card(
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier.fillMaxWidth().clickable { selected = project },
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF171720)),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF151827)),
                             ) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text(project.title, fontWeight = FontWeight.SemiBold)
-                                    Text("${project.width} × ${project.height}  •  ${project.framesPerSecond} fps  •  ${project.scenes.size} scenes",
-                                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.bodySmall)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF232844),
+                                        modifier = Modifier.size(46.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(aspectLabel, color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(project.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(
+                                            "${project.width}×${project.height} · ${project.framesPerSecond} fps · ${project.scenes.size} scene(s)",
+                                            color = Color(0xFF9EA6BE),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                    IconButton(onClick = { deleteCandidate = project }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Delete project", tint = Color(0xFFFF6B6B))
+                                    }
                                 }
                             }
                         }
@@ -322,22 +413,88 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
 
     if (showCreate) {
         var title by remember { mutableStateOf("") }
+        var chosenAspect by remember { mutableStateOf(com.sarim.studio.model.AspectRatioPreset.LANDSCAPE_16_9) }
+        var chosenFps by remember { mutableStateOf(24) }
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("New project") },
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Create New Project", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Choose format and frame rate", style = MaterialTheme.typography.labelSmall, color = Color(0xFF83D9C4))
+                }
+            },
             text = {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project name") }, singleLine = true)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Project Name") },
+                        placeholder = { Text("e.g. Myth of Icarus") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text("Aspect Ratio", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        com.sarim.studio.model.AspectRatioPreset.entries.forEach { preset ->
+                            FilterChip(
+                                selected = chosenAspect == preset,
+                                onClick = { chosenAspect = preset },
+                                label = { Text(preset.label) },
+                            )
+                        }
+                    }
+                    Text("Frame Rate", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(24, 30, 60).forEach { fps ->
+                            FilterChip(
+                                selected = chosenFps == fps,
+                                onClick = { chosenFps = fps },
+                                label = { Text("$fps fps") },
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
-                Button(onClick = {
-                    showCreate = false
-                    scope.launch {
-                        selected = projectStore.create(title)
-                        refresh()
-                    }
-                }) { Text("Create") }
+                Button(
+                    onClick = {
+                        showCreate = false
+                        scope.launch {
+                            selected = projectStore.create(title, chosenAspect, chosenFps)
+                            refresh()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Create Studio Project") }
             },
-            dismissButton = { OutlinedButton(onClick = { showCreate = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
+    }
+
+    deleteCandidate?.let { victim ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            shape = RoundedCornerShape(22.dp),
+            title = { Text("Delete project?") },
+            text = { Text("Permanently delete '${victim.title}' and its autosave? Imported media files stay safe in your Asset Library.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = victim.id
+                        deleteCandidate = null
+                        scope.launch {
+                            projectStore.delete(id)
+                            refresh()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD94141)),
+                ) { Text("Delete", color = Color.White) }
+            },
+            dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } },
         )
     }
 }
