@@ -2922,7 +2922,7 @@ private fun ProjectEditor(
                                     model = model,
                                     apiKey = apiKey.trim().ifBlank { storedKey },
                                     knowledgeContextProvider = { b ->
-                                        knowledgeStore.retrieveRelevantExcerpts("${b.topic} ${b.visualDirection} ${b.keyPoints.joinToString(" ")}")
+                                        com.sarim.studio.ai.ReferenceKnowledgeStore(context).retrieveRelevantExcerpts("${b.topic} ${b.visualDirection} ${b.keyPoints.joinToString(" ")}")
                                     },
                                 )
                             }

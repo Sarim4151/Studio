@@ -159,7 +159,7 @@ object MotionGraphicsEngine {
         val tLayer = next.layers.firstOrNull { it.kind == LayerKind.TEXT }
             ?: StudioLayer(name = "Diagram Labels", kind = LayerKind.TEXT).also { next = TimelineEditor.addLayer(next, it) }
         val tTrack = next.tracks.firstOrNull { it.kind == TimelineTrackKind.TEXT }
-            ?: TimelineTrack(name = "Diagram Labels", kind = LayerKind.TEXT).also { next = TimelineEditor.addTrack(next, it) }
+            ?: TimelineTrack(name = "Diagram Labels", kind = TimelineTrackKind.TEXT).also { next = TimelineEditor.addTrack(next, it) }
 
         val clipId = UUID.randomUUID().toString()
         val safeDur = durationFrames.coerceAtLeast(12)
