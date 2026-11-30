@@ -33,7 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sarim.studio.ai.DirectorModelProvider
 import com.sarim.studio.ai.GeminiKeyManager
+import com.sarim.studio.ai.OpenAiCompatibleDirectorProvider
 import com.sarim.studio.audio.production.GeminiNativeTtsProvider
+import com.sarim.studio.audio.production.OpenAiCompatibleTtsProvider
 import com.sarim.studio.audio.production.VoiceProductionManager
 import com.sarim.studio.data.AssetApiKeyStore
 import com.sarim.studio.phase6.Phase6AudioPipelineBridge
@@ -97,6 +99,14 @@ fun AutoProductionWorkspaceDialog(
     var previewQuality by remember { mutableStateOf(PreviewQualityPreset.BALANCED_540P) }
     var includeSubtitles by remember { mutableStateOf(true) }
     var includeAutoVoiceover by remember { mutableStateOf(true) }
+    var useCustomLlmApi by remember { mutableStateOf(false) }
+    var customLlmEndpoint by remember { mutableStateOf("https://api.openai.com/v1/chat/completions") }
+    var customLlmModel by remember { mutableStateOf("gpt-4o-mini") }
+    var customLlmApiKey by remember { mutableStateOf("") }
+    var useCustomTtsApi by remember { mutableStateOf(false) }
+    var customTtsEndpoint by remember { mutableStateOf("https://api.openai.com/v1/audio/speech") }
+    var customTtsModel by remember { mutableStateOf("tts-1") }
+    var customTtsApiKey by remember { mutableStateOf("") }
     var selectedVoiceId by remember { mutableStateOf("Kore") }
     var includeMusicSfx by remember { mutableStateOf(true) }
     var lockedSceneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -154,7 +164,16 @@ fun AutoProductionWorkspaceDialog(
             checkpointStore.save(runningCp)
 
             statusMessage = "Planning multi-scene edit (${cfg.genre.label})…"
-            val plan = Phase6AiDirector.createEditPlan(cfg, analysis, directorProvider, packManager)
+            val activeDirectorProvider = if (useCustomLlmApi && customLlmEndpoint.isNotBlank()) {
+                runCatching {
+                    OpenAiCompatibleDirectorProvider(
+                        endpoint = customLlmEndpoint.trim(),
+                        model = customLlmModel.trim().ifBlank { "gpt-4o-mini" },
+                        apiKey = customLlmApiKey.trim().ifBlank { null },
+                    )
+                }.getOrNull() ?: directorProvider
+            } else directorProvider
+            val plan = Phase6AiDirector.createEditPlan(cfg, analysis, activeDirectorProvider, packManager)
             editPlan = plan
 
             val validation = Phase6AiDirector.validateEditPlan(plan)
@@ -180,13 +199,25 @@ fun AutoProductionWorkspaceDialog(
             val finalStatus: String
             if (cfg.includeNarration) {
                 statusMessage = "Generating & placing Gemini voiceover ($selectedVoiceId) + lip-sync…"
+                val activeVoiceManager = if (useCustomTtsApi && customTtsEndpoint.isNotBlank()) {
+                    val customProvider = OpenAiCompatibleTtsProvider(
+                        endpointUrl = customTtsEndpoint.trim(),
+                        model = customTtsModel.trim().ifBlank { "tts-1" },
+                        apiKeyProvider = { customTtsApiKey.trim() },
+                    )
+                    VoiceProductionManager(
+                        cacheDir = File(context.filesDir, "tts_cache"),
+                        providers = mapOf(customProvider.providerId to customProvider),
+                    )
+                } else voiceManager
                 val audioRes = Phase6AudioPipelineBridge.generateAndPlaceAutoNarration(
                     project = result.project,
                     plan = plan,
                     config = cfg,
-                    voiceManager = voiceManager,
+                    voiceManager = activeVoiceManager,
                     packManager = packManager,
                     selectedVoiceId = selectedVoiceId,
+                    ttsProviderId = if (useCustomTtsApi) "custom-tts" else "gemini-tts",
                 )
                 finalProject = audioRes.project
                 val voiceNote = if (audioRes.generatedVoiceClips + audioRes.cachedVoiceClips > 0) {
@@ -248,13 +279,37 @@ fun AutoProductionWorkspaceDialog(
                     Switch(checked = includeSubtitles, onCheckedChange = { includeSubtitles = it })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Auto Gemini Voiceover (Free TTS)")
+                    Text("Use Custom AI LLM API (Any Provider)")
+                    Switch(checked = useCustomLlmApi, onCheckedChange = { useCustomLlmApi = it })
+                }
+                if (useCustomLlmApi) {
+                    OutlinedTextField(value = customLlmEndpoint, onValueChange = { customLlmEndpoint = it }, label = { Text("LLM Endpoint URL (OpenAI-compatible)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(value = customLlmModel, onValueChange = { customLlmModel = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = customLlmApiKey, onValueChange = { customLlmApiKey = it }, label = { Text("API Key") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto AI Voiceover")
                     Switch(checked = includeAutoVoiceover, onCheckedChange = { includeAutoVoiceover = it })
                 }
                 if (includeAutoVoiceover) {
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede", "Zephyr").forEach { v ->
-                            FilterChip(selected = selectedVoiceId == v, onClick = { selectedVoiceId = v }, label = { Text(v) })
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Custom TTS API (OpenAI/Groq/Kokoro/etc.)")
+                        Switch(checked = useCustomTtsApi, onCheckedChange = { useCustomTtsApi = it })
+                    }
+                    if (useCustomTtsApi) {
+                        OutlinedTextField(value = customTtsEndpoint, onValueChange = { customTtsEndpoint = it }, label = { Text("TTS Endpoint URL (/v1/audio/speech)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(value = customTtsModel, onValueChange = { customTtsModel = it }, label = { Text("TTS Model") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = customTtsApiKey, onValueChange = { customTtsApiKey = it }, label = { Text("TTS Key") }, singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        OutlinedTextField(value = selectedVoiceId, onValueChange = { selectedVoiceId = it }, label = { Text("Voice Name (e.g. alloy, nova, af_bella)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede", "Zephyr").forEach { v ->
+                                FilterChip(selected = selectedVoiceId == v, onClick = { selectedVoiceId = v }, label = { Text(v) })
+                            }
                         }
                     }
                 }

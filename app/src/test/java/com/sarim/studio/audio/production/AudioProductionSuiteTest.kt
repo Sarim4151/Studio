@@ -194,4 +194,19 @@ class AudioProductionSuiteTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun customOpenAiCompatibleTtsProviderValidatesHttpsAndAcceptsAnyVoiceId() = runBlocking {
+        val tempDir = File.createTempFile("custom_tts", "").apply { delete(); mkdirs() }
+        try {
+            val insecure = OpenAiCompatibleTtsProvider("http://example.com/v1/audio/speech", "tts-1", { "key" })
+            assertTrue(insecure.supportedVoiceIds.isEmpty())
+            val res = runCatching {
+                insecure.synthesizeToWav("Hi", "any-custom-voice", "en-US", "", File(tempDir, "out.wav"))
+            }
+            assertTrue(res.isFailure)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

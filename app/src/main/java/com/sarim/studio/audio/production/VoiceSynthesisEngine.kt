@@ -189,6 +189,85 @@ class GeminiNativeTtsProvider(
     }
 }
 
+
+/**
+ * Universal OpenAI-compatible TTS provider (`/v1/audio/speech`).
+ * Works with OpenAI, Groq, OpenRouter, Kokoro/self-hosted, or any custom TTS API endpoint.
+ */
+class OpenAiCompatibleTtsProvider(
+    private val endpointUrl: String,
+    private val model: String,
+    private val apiKeyProvider: () -> String?,
+    override val providerId: String = "custom-tts",
+) : VoiceSynthesisProvider {
+    // Empty set signals that any voice ID supported by the custom API endpoint is accepted.
+    override val supportedVoiceIds: Set<String> = emptySet()
+
+    override suspend fun synthesizeToWav(
+        text: String,
+        voiceId: String,
+        languageCode: String,
+        toneInstruction: String,
+        outputFile: File,
+    ): Pair<Int, Long> = withContext(Dispatchers.IO) {
+        val cleanUrl = endpointUrl.trim()
+        if (!cleanUrl.startsWith("https://", ignoreCase = true) && !cleanUrl.startsWith("http://localhost", ignoreCase = true) && !cleanUrl.startsWith("http://127.0.0.1", ignoreCase = true)) {
+            throw VoiceSynthesisException(VoiceErrorKind.PROVIDER_ERROR, "Custom TTS endpoint must use HTTPS (or localhost).")
+        }
+        val apiKey = apiKeyProvider()?.trim().orEmpty()
+        val isLocal = cleanUrl.startsWith("http://localhost", ignoreCase = true) || cleanUrl.startsWith("http://127.0.0.1", ignoreCase = true)
+        if (!isLocal && apiKey.isBlank()) {
+            throw VoiceSynthesisException(VoiceErrorKind.MISSING_KEY, "API key is required for custom TTS endpoint.")
+        }
+
+        val payload = buildJsonObject {
+            put("model", model.trim().ifBlank { "tts-1" })
+            put("input", text)
+            put("voice", voiceId.trim().ifBlank { "alloy" })
+            put("response_format", "wav")
+            if (toneInstruction.isNotBlank()) put("instructions", toneInstruction)
+        }.toString()
+
+        val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 45_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+        try {
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code == 429) throw VoiceSynthesisException(VoiceErrorKind.QUOTA_EXHAUSTED, "Custom TTS rate limit reached (HTTP 429).")
+            if (code == 401 || code == 403) throw VoiceSynthesisException(VoiceErrorKind.MISSING_KEY, "Custom TTS API key rejected (HTTP $code).")
+            if (code !in 200..299) throw VoiceSynthesisException(VoiceErrorKind.PROVIDER_ERROR, "Custom TTS failed (HTTP $code).")
+
+            val bytes = conn.inputStream.use { it.readBytes() }
+            if (bytes.size <= 44) throw VoiceSynthesisException(VoiceErrorKind.PROVIDER_ERROR, "Custom TTS returned empty audio.")
+            outputFile.parentFile?.mkdirs()
+            outputFile.writeBytes(bytes)
+            // Estimate duration from WAV byte rate when RIFF header is present, otherwise default 24kHz mono
+            val sampleRate = if (bytes.size >= 28 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF") {
+                ByteBuffer.wrap(bytes, 24, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceIn(8_000, 96_000)
+            } else 24_000
+            val byteRate = if (bytes.size >= 32 && bytes.copyOfRange(0, 4).decodeToString() == "RIFF") {
+                ByteBuffer.wrap(bytes, 28, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceAtLeast(16_000)
+            } else sampleRate * 2
+            val durationMs = (((bytes.size - 44).coerceAtLeast(1).toLong()) * 1000L) / byteRate
+            sampleRate to durationMs.coerceAtLeast(150L)
+        } catch (vse: VoiceSynthesisException) {
+            throw vse
+        } catch (_: java.net.SocketTimeoutException) {
+            throw VoiceSynthesisException(VoiceErrorKind.TIMEOUT, "Custom TTS request timed out.")
+        } catch (_: java.io.IOException) {
+            throw VoiceSynthesisException(VoiceErrorKind.NETWORK_ERROR, "Network unavailable for custom TTS.")
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
 /**
  * Stage 3 — Voice Production Manager.
  * Enforces SHA-256 caching, cloning consent checks, strict no-silent-speaker-substitution,

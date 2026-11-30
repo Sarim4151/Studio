@@ -35,13 +35,14 @@ object Phase6AudioPipelineBridge {
         packManager: AssetPackManager? = null,
         selectedVoiceId: String = "Kore",
         speakerTone: String = "Clear, natural narrator",
+        ttsProviderId: String = "gemini-tts",
     ): AutoAudiovisualResult {
         val primaryRigId = project.scenes.firstOrNull()?.characterRigs?.firstOrNull()?.id
         val defaultSpeaker = SpeakerProfile(
             id = "ai_narrator_1",
             displayName = "Narrator",
             voiceId = selectedVoiceId,
-            providerId = "gemini-tts",
+            providerId = ttsProviderId,
             languageCode = if (config.language.equals("Hindi", ignoreCase = true)) "hi-IN" else "en-US",
             defaultTone = speakerTone.ifBlank { "${config.genre.label} narrator" },
             linkedCharacterRigId = primaryRigId,

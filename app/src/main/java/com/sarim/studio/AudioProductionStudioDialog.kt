@@ -36,6 +36,7 @@ import com.sarim.studio.audio.VoiceoverRecorder
 import com.sarim.studio.audio.production.AiSoundDirector
 import com.sarim.studio.audio.production.AudioDspPreset
 import com.sarim.studio.audio.production.GeminiNativeTtsProvider
+import com.sarim.studio.audio.production.OpenAiCompatibleTtsProvider
 import com.sarim.studio.audio.production.NarrationScriptDirector
 import com.sarim.studio.audio.production.PronunciationDictionary
 import com.sarim.studio.audio.production.PronunciationEntry
@@ -73,6 +74,10 @@ fun AudioProductionStudioDialog(
 
     var rawScript by remember { mutableStateOf("") }
     var selectedVoice by remember { mutableStateOf("Kore") }
+    var useCustomTtsApi by remember { mutableStateOf(false) }
+    var customTtsEndpoint by remember { mutableStateOf("https://api.openai.com/v1/audio/speech") }
+    var customTtsModel by remember { mutableStateOf("tts-1") }
+    var customTtsKey by remember { mutableStateOf("") }
     var toneStyle by remember { mutableStateOf("Clear, natural documentary narrator") }
     var pronunciationTerm by remember { mutableStateOf("") }
     var pronunciationPhonetic by remember { mutableStateOf("") }
@@ -174,7 +179,19 @@ fun AudioProductionStudioDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Build Narration Segments & SRT") }
 
-                Text("2. Gemini Free-Tier Voice (gemini-2.5-flash-preview-tts)", style = MaterialTheme.typography.titleSmall)
+                Text("2. AI Voiceover Provider (Gemini or Any TTS API)", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Use Custom TTS API (/v1/audio/speech)")
+                    Switch(checked = useCustomTtsApi, onCheckedChange = { useCustomTtsApi = it })
+                }
+                if (useCustomTtsApi) {
+                    OutlinedTextField(value = customTtsEndpoint, onValueChange = { customTtsEndpoint = it }, label = { Text("TTS Endpoint URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(value = customTtsModel, onValueChange = { customTtsModel = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = customTtsKey, onValueChange = { customTtsKey = it }, label = { Text("API Key") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    OutlinedTextField(value = selectedVoice, onValueChange = { selectedVoice = it }, label = { Text("Voice ID (e.g. alloy, nova, Kore)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     featuredVoices.forEach { v ->
                         FilterChip(
@@ -197,7 +214,14 @@ fun AudioProductionStudioDialog(
                             var okCount = 0
                             var lastErr = ""
                             for (seg in scriptDoc.segments) {
-                                val res = ttsManager.generateSegmentAudio(scriptDoc, seg)
+                                val activeMgr = if (useCustomTtsApi && customTtsEndpoint.isNotBlank()) {
+                                val cp = OpenAiCompatibleTtsProvider(customTtsEndpoint.trim(), customTtsModel.trim(), { customTtsKey.trim() })
+                                VoiceProductionManager(File(context.filesDir, "tts_cache"), mapOf(cp.providerId to cp))
+                            } else ttsManager
+                            val activeDoc = if (useCustomTtsApi) {
+                                scriptDoc.copy(speakers = scriptDoc.speakers.map { it.copy(providerId = "custom-tts", voiceId = selectedVoice) })
+                            } else scriptDoc
+                            val res = activeMgr.generateSegmentAudio(activeDoc, seg)
                                 res.onSuccess { synth ->
                                     okCount++
                                     updatedSegments = updatedSegments.map {
