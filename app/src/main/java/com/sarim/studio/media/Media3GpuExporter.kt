@@ -26,6 +26,7 @@ data class GpuExportRequest(
  * Hardware-accelerated GPU video export via Jetpack Media3 Transformer (1.11.1).
  * Ideal for fast, cool 1080p MP4 transcoding/trimming on CMF Phone 1 (6GB RAM).
  */
+@OptIn(androidx.media3.common.util.UnstableApi::class)
 object Media3GpuExporter {
 
     fun validateRequest(request: GpuExportRequest): Result<Unit> = runCatching {
