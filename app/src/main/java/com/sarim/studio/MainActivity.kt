@@ -2841,11 +2841,18 @@ private fun ProjectEditor(
                         )
                         directorGenerationStatus = "Fetching free videos, images & music for '${brief.topic}'…"
                         val targetAr = outcome.project.width.toFloat() / outcome.project.height.coerceAtLeast(1)
-                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore, maxAssets = 3, targetAspectRatio = targetAr) }
-                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImport(brief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
-                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportAudio(brief, assetStore, maxAssets = 1) }
+                        val assetBrief = com.sarim.studio.editor.AutoMotionBrief(
+                            topic = brief.topic,
+                            keyPoints = brief.keyPoints,
+                            durationSeconds = brief.targetDurationSeconds.coerceIn(15, 180),
+                        )
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportVideos(assetBrief, assetStore, maxAssets = 3, targetAspectRatio = targetAr) }
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImport(assetBrief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportAudio(assetBrief, assetStore, maxAssets = 1) }
                         val fetchedAssets = assetStore.list()
-                        val directedScript = outcome.project.directorPlan?.narrationScript?.takeIf { it.isNotBlank() }
+                        val directedScript = outcome.project.directorPlan?.script?.narration
+                            ?.joinToString(". ") { it.narrationText }
+                            ?.takeIf { it.isNotBlank() }
                             ?: outcome.project.scenes.joinToString(". ") { it.title }
                         directorGenerationStatus = "AI Auto-Editing multitrack timeline…"
                         val autoEdited = com.sarim.studio.editor.AiAutoEditorEngine.assembleEditableEdit(
@@ -2855,7 +2862,7 @@ private fun ProjectEditor(
                             config = com.sarim.studio.editor.AiAutoEditConfig(
                                 topic = brief.topic,
                                 script = directedScript,
-                                targetDurationSeconds = brief.durationSeconds,
+                                targetDurationSeconds = brief.targetDurationSeconds.coerceIn(15, 180),
                                 includeAutoDucking = true,
                                 includeHookAndOutro = true,
                             ),
