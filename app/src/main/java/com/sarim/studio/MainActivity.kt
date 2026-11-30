@@ -2921,6 +2921,9 @@ private fun ProjectEditor(
                                     endpoint = endpoint,
                                     model = model,
                                     apiKey = apiKey.trim().ifBlank { storedKey },
+                                    knowledgeContextProvider = { b ->
+                                        knowledgeStore.retrieveRelevantExcerpts("${b.topic} ${b.visualDirection} ${b.keyPoints.joinToString(" ")}")
+                                    },
                                 )
                             }
                         }.getOrNull()
@@ -3247,6 +3250,18 @@ private fun DirectorBriefDialog(
     val geminiKeyManager = remember(context) {
         com.sarim.studio.ai.GeminiKeyManager(com.sarim.studio.data.AssetApiKeyStore(context))
     }
+    val knowledgeStore = remember(context) { com.sarim.studio.ai.ReferenceKnowledgeStore(context) }
+    var knowledgeDocCount by remember { mutableStateOf(knowledgeStore.listDocuments().size) }
+    val guidePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { knowledgeStore.importFromUri(context, uri) }
+                .onSuccess {
+                    knowledgeDocCount = knowledgeStore.listDocuments().size
+                    Toast.makeText(context, "Imported reference guide: ${it.name}", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { Toast.makeText(context, "Guide import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
     var endpoint by remember {
         val saved = preferences.getString("endpoint", null).orEmpty()
         val initial = if (saved.isBlank() || saved.contains("your-provider.example")) {
@@ -3364,6 +3379,22 @@ private fun DirectorBriefDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Require factual research", modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = research, onCheckedChange = { research = it })
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "Playbook + $knowledgeDocCount reference guide(s) active",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF83D9C4),
+                        )
+                        TextButton(onClick = { guidePicker.launch(arrayOf("text/plain", "text/markdown", "*/*")) }) {
+                            Text("+ Import Guide (.txt/.md)", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 item { Text("GEMINI / AI PROVIDER", color = Color(0xFF83D9C4), style = MaterialTheme.typography.labelMedium) }

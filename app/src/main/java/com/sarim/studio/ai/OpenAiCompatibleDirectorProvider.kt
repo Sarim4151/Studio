@@ -28,6 +28,7 @@ class OpenAiCompatibleDirectorProvider(
     private val model: String,
     private val apiKey: String? = null,
     private val transport: DirectorHttpTransport = UrlConnectionDirectorTransport,
+    private val knowledgeContextProvider: ((ProductionBrief) -> String)? = null,
 ) : DirectorModelProvider {
     private val localEndpoint: Boolean = runCatching {
         val candidate = URI(endpoint)
@@ -69,11 +70,13 @@ class OpenAiCompatibleDirectorProvider(
             .filter(ResearchRepository::isTrustedSource)
             .distinctBy(ResearchSource::sourceUrl)
             .take(8)
-        val userContent = if (trustedSources.isEmpty() && researchContext.warnings.isEmpty()) {
+        val refExcerpts = knowledgeContextProvider?.invoke(brief)?.trim().orEmpty()
+        val userContent = if (trustedSources.isEmpty() && researchContext.warnings.isEmpty() && refExcerpts.isBlank()) {
             json.encodeToString(ProductionBrief.serializer(), brief)
         } else {
             buildJsonObject {
                 put("brief", json.parseToJsonElement(json.encodeToString(ProductionBrief.serializer(), brief)))
+                if (refExcerpts.isNotBlank()) put("referenceManualExcerpts", refExcerpts.take(1800))
                 put("researchContext", buildJsonObject {
                     put("status", researchContext.status.name)
                     put("warnings", buildJsonArray {
@@ -104,6 +107,7 @@ class OpenAiCompatibleDirectorProvider(
                         "content",
                         """
                         You are a documentary production director for an editable 2D motion-graphics studio.
+                        ${AnimationProductionPlaybook.compactPlaybookPrompt}
                         Return ONLY valid JSON matching this exact top-level structure:
                         {
                           "brief": {"topic":"", "audience":"", "targetDurationSeconds":60, "language":"English", "tone":"", "visualDirection":"", "factualResearchRequired":true, "keyPoints":[]},

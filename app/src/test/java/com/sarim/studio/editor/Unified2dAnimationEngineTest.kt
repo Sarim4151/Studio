@@ -1,6 +1,8 @@
 package com.sarim.studio.editor
 
+import com.sarim.studio.ai.AnimationProductionPlaybook
 import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.ReferenceKnowledgeStore
 import com.sarim.studio.ai.StoryboardScene
 import com.sarim.studio.ai.StoryboardShot
 import com.sarim.studio.model.AnimatedProperty
@@ -236,5 +238,31 @@ class Unified2dAnimationEngineTest {
         assertEquals(SceneModality.RIGGED_CHARACTER, plan[1].modality)
         assertEquals(SceneModality.ANIMATED_CHART_DIAGRAM, plan[2].modality)
         assertEquals(SceneModality.FRAME_BY_FRAME_SKETCH, plan[3].modality)
+    }
+
+    @Test
+    fun referenceKnowledgeStoreRetrievesRelevantManualExcerpts() {
+        assertTrue(AnimationProductionPlaybook.compactPlaybookPrompt.contains("12 Principles of 2D Animation"))
+        val tempDir = java.io.File.createTempFile("kb_test", "").apply { delete(); mkdirs() }
+        try {
+            val store = ReferenceKnowledgeStore(tempDir)
+            store.saveTextDocument(
+                "animation_manual.md",
+                """
+                Always use squash and stretch on bouncing characters and ease-in-out timing.
+
+                Keep documentary lower thirds under 5 words with high contrast.
+                """.trimIndent(),
+            )
+            store.saveTextDocument(
+                "cooking_notes.txt",
+                "Boil water for pasta for eight minutes before draining.",
+            )
+            val retrieved = store.retrieveRelevantExcerpts("character squash stretch animation timing")
+            assertTrue(retrieved.contains("animation_manual.md"))
+            assertTrue(retrieved.contains("squash and stretch"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }
