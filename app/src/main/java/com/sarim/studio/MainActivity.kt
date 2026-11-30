@@ -87,6 +87,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
@@ -1024,7 +1025,12 @@ private fun ProjectEditor(
                 }
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f)
-                        .background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                        .background(Color(0xCC0A0C14), RoundedCornerShape(14.dp))
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(listOf(Color(0x45FFFFFF), Color(0x14FFFFFF))),
+                            RoundedCornerShape(14.dp),
+                        ),
                 ) {
                 if (activeHwVideo != null && !activeHwVideo.clip.sourceUri.isNullOrBlank()) {
                     com.sarim.studio.media.HardwareVideoPreviewPlayer(
@@ -1272,7 +1278,7 @@ private fun ProjectEditor(
 
         Row(
             Modifier.fillMaxSize()
-                .background(Color(0xFF0B0B10))
+                .background(Brush.verticalGradient(listOf(Color(0xFF08090F), Color(0xFF101324), Color(0xFF090A11))))
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
@@ -1351,8 +1357,13 @@ private fun ProjectEditor(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF12121A), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                            .background(Color(0xB8181B29), RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color(0x3DFFFFFF), Color(0x10FFFFFF))),
+                                RoundedCornerShape(16.dp),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         IconButton(onClick = {
@@ -1418,12 +1429,23 @@ private fun ProjectEditor(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF14141E), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .background(Color(0xAA171A28), RoundedCornerShape(14.dp))
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color(0x38FFFFFF), Color(0x0EFFFFFF))),
+                                RoundedCornerShape(14.dp),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         IconButton(
                             onClick = { isPlaying = !isPlaying },
-                            modifier = Modifier.size(34.dp).background(Color(0xFF5D4BB5), CircleShape),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(
+                                    Brush.linearGradient(listOf(Color(0xFF7B61FF), Color(0xFF4F91D8))),
+                                    CircleShape,
+                                )
+                                .border(1.dp, Color(0x55FFFFFF), CircleShape),
                         ) {
                             Icon(
                                 if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1477,8 +1499,13 @@ private fun ProjectEditor(
                 if (!fullscreenPreview) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(if (isLandscape) 0.44f else 1f)
-                        .background(Color(0xFF121218), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .background(Color(0x9E141724), RoundedCornerShape(16.dp))
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0CFFFFFF))),
+                            RoundedCornerShape(16.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         if (activeWorkspaceTab == "GRAPHICS") {
@@ -2124,9 +2151,17 @@ private fun ProjectEditor(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF14141E), RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xCC1D2133), Color(0xDD131622))),
+                                RoundedCornerShape(18.dp),
+                            )
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color(0x45FFFFFF), Color(0x12FFFFFF))),
+                                RoundedCornerShape(18.dp),
+                            )
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

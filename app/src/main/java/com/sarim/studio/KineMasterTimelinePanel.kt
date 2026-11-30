@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -185,7 +186,7 @@ fun KineMasterTimelinePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .background(Color(0xFF14141D), RoundedCornerShape(8.dp))
+                .background(Color(0x991B1F30), RoundedCornerShape(10.dp)).border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                 .padding(horizontal = 4.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -410,7 +411,7 @@ fun KineMasterTimelinePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(22.dp)
-                .background(Color(0xFF101018), RoundedCornerShape(6.dp)),
+                .background(Color(0xAA121521), RoundedCornerShape(8.dp)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(8.dp)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -487,7 +488,7 @@ fun KineMasterTimelinePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
-                        .background(Color(0xFF161621), RoundedCornerShape(7.dp)),
+                        .background(Color(0x8C181C2B), RoundedCornerShape(10.dp)).border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(10.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Left compact track header (74dp)
@@ -495,7 +496,7 @@ fun KineMasterTimelinePanel(
                         modifier = Modifier
                             .width(74.dp)
                             .fillMaxHeight()
-                            .background(Color(0xFF1D1D2B), RoundedCornerShape(topStart = 7.dp, bottomStart = 7.dp))
+                            .background(Color(0xCC202538), RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -616,7 +617,7 @@ private fun CompactPill(
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
-            .background(bg, RoundedCornerShape(6.dp))
+            .background(bg.copy(alpha = 0.72f), RoundedCornerShape(8.dp)).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 4.dp),
     )
