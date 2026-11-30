@@ -349,7 +349,7 @@ class Unified2dAnimationEngineTest {
         val assetsDir = candidates.firstOrNull { it.isDirectory }
             ?: error("Bundled knowledge assets directory not found")
         val mdFiles = assetsDir.listFiles { f -> f.isFile && f.extension.equals("md", ignoreCase = true) }.orEmpty()
-        assertTrue(mdFiles.size >= 12)
+        assertTrue(mdFiles.size >= 18)
         val store = ReferenceKnowledgeStore(assetsDir)
         val ikResult = store.retrieveRelevantExcerpts("Tavi TwoBoneIk bounce lip-sync")
         assertTrue(ikResult.contains("01_2d_animation_principles_and_ik.md") || ikResult.contains("05_audio_lipsync_and_export_qa.md"))
