@@ -3087,7 +3087,7 @@ private fun ProjectEditor(
             selectedTrackId = selectedTimelineTrackId,
             selectedClipId = selectedTimelineClipId,
             currentFrame = safeFrame.toInt(),
-            fps = current.fps,
+            fps = current.framesPerSecond,
             onSceneUpdated = { updatedScene, msg ->
                 if (targetScene != null) {
                     applyEdit(current.copy(scenes = current.scenes.map { if (it.id == targetScene.id) updatedScene else it }))
