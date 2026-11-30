@@ -341,7 +341,7 @@ class Phase6AutoProductionTest {
             "Quantum Physics Black Holes",
             ProductionFormatGenre.EXPLAINER,
         )
-        assertEquals("gemini-2.5-pro", sciGemini.selectedModel)
+        assertEquals("gemini-2.5-flash", sciGemini.selectedModel)
 
         val shortGroq = com.sarim.studio.ai.TopicAwareModelRouter.selectBestModel(
             "https://api.groq.com/openai/v1/chat/completions",

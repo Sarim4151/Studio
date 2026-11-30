@@ -261,6 +261,8 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
     var deleteCandidate by remember { mutableStateOf<StudioProject?>(null) }
     var loading by remember { mutableStateOf(true) }
     var showDeviceProfile by remember { mutableStateOf(false) }
+    var showApiKeysVault by remember { mutableStateOf(false) }
+    val homeContext = LocalContext.current
 
     suspend fun refresh() {
         projects = projectStore.listProjects()
@@ -318,13 +320,22 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { showCreate = true },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B61FF)),
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text("＋  Create New Project", fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { showCreate = true },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B61FF)),
+                                modifier = Modifier.weight(1.35f).height(48.dp),
+                            ) {
+                                Text("＋  New Project", fontWeight = FontWeight.SemiBold, color = Color.White)
+                            }
+                            OutlinedButton(
+                                onClick = { showApiKeysVault = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Text("🔑 API Keys", fontWeight = FontWeight.SemiBold, color = Color(0xFF83D9C4))
+                            }
                         }
                     }
                 }
@@ -411,6 +422,13 @@ private fun StudioApp(projectStore: ProjectStore, assetStore: AssetStore) {
 
     if (showDeviceProfile) {
         DeviceCapabilityDialog(onDismiss = { showDeviceProfile = false })
+    }
+
+    if (showApiKeysVault) {
+        ApiKeysSettingsDialog(
+            onDismiss = { showApiKeysVault = false },
+            onSaved = { msg -> Toast.makeText(homeContext, msg, Toast.LENGTH_SHORT).show() },
+        )
     }
 
     if (showCreate) {
@@ -1570,19 +1588,28 @@ private fun ProjectEditor(
                         }
                     }
 
-                    // LARGE CLEAN LIBRECUTS VIDEO PREVIEW
-                    previewCanvasBlock(
-                        if (fullscreenPreview) {
-                            Modifier.fillMaxWidth().weight(1f)
-                        } else {
-                            Modifier.fillMaxWidth()
-                                .aspectRatio(
-                                    (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
-                                        .coerceIn(0.6f, 2.2f),
-                                )
-                                .heightIn(max = 260.dp, min = 165.dp)
-                        },
-                    )
+                    // FIXED-HEIGHT BOUNDED PREVIEW VIEWPORT (9:16 and 16:9 occupy the exact same screen height!)
+                    val previewAspect = (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f)).coerceIn(0.45f, 2.35f)
+                    if (fullscreenPreview) {
+                        previewCanvasBlock(Modifier.fillMaxWidth().weight(1f))
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(215.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF07080F)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            previewCanvasBlock(
+                                if (previewAspect < 1.25f) {
+                                    Modifier.fillMaxHeight().aspectRatio(previewAspect, matchHeightConstraintsFirst = true)
+                                } else {
+                                    Modifier.fillMaxWidth().aspectRatio(previewAspect)
+                                },
+                            )
+                        }
+                    }
 
                     // LIBRECUTS TRANSPORT & SCRUBBER BAR
                     Row(
@@ -2437,9 +2464,12 @@ private fun ProjectEditor(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         listOf(
+                            Triple("AI Studio", Icons.Filled.AutoAwesome, Color(0xFF9F8CFF)) to { showPhase6Studio = true },
+                            Triple("Voice", Icons.Filled.MusicNote, Color(0xFF38BDF8)) to { showAudioStudio = true },
                             Triple("Media", Icons.Filled.Image, Color(0xFF4F91D8)) to { assetPicker.launch(arrayOf("image/*", "video/*")) },
                             Triple("Audio", Icons.Filled.MusicNote, Color(0xFFB58A4C)) to { audioPicker.launch(arrayOf("audio/*")) },
                             Triple("FX / Text", Icons.Filled.AutoAwesome, Color(0xFFE0B7FF)) to { showCreativeLibrary = true },
+                            Triple("Library", Icons.Filled.Search, Color(0xFF83D9C4)) to { showAssetLibrary = true },
                             Triple("AI Director", Icons.Filled.Movie, Color(0xFFE05A52)) to { showDirector = true },
                             Triple("Online", Icons.Filled.Search, Color(0xFF83D9C4)) to { showAssetBrowser = true },
                             Triple("Missing", Icons.Filled.Build, Color(0xFFFFC66D)) to { showMissingAssets = true },
