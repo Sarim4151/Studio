@@ -2948,20 +2948,12 @@ private fun ProjectEditor(
                             ?.joinToString(". ") { it.narrationText }
                             ?.takeIf { it.isNotBlank() }
                             ?: outcome.project.scenes.joinToString(". ") { it.title }
-                        directorGenerationStatus = "AI Auto-Editing multitrack timeline…"
-                        val autoEdited = com.sarim.studio.editor.AiAutoEditorEngine.assembleEditableEdit(
+                        directorGenerationStatus = "Choreographing 2D animation, rigs, diagrams & timeline…"
+                        val autoEdited = com.sarim.studio.editor.AnimationDirectorEngine.directUnifiedProduction(
                             project = outcome.project,
+                            brief = brief,
                             availableAssets = fetchedAssets,
                             uriResolver = { assetStore.uriFor(it).toString() },
-                            config = com.sarim.studio.editor.AiAutoEditConfig(
-                                topic = brief.topic,
-                                script = directedScript,
-                                targetDurationSeconds = brief.targetDurationSeconds.coerceIn(15, 180),
-                                includeAutoDucking = true,
-                                includeHookAndOutro = true,
-                                cleanMediaOnly = true,
-                                briefPrompt = brief.visualDirection,
-                            ),
                         )
                         applyEdit(autoEdited)
                         assetCount = fetchedAssets.size
