@@ -15,9 +15,22 @@ android {
         applicationId = "com.sarim.studio"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = (10 + ciRun).coerceAtLeast(11)
+        versionName = "1.0.$ciRun"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val committed = file("studio-debug.keystore")
+            if (committed.isFile) {
+                storeFile = committed
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

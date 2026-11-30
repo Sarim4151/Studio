@@ -47,7 +47,10 @@ import com.sarim.studio.audio.production.AndroidOfflineNeuralTtsProvider
 import com.sarim.studio.audio.production.CascadingVoiceProvider
 import com.sarim.studio.audio.production.OpenAiCompatibleTtsProvider
 import com.sarim.studio.audio.production.VoiceRoutingMode
+import com.sarim.studio.media.AutoThumbnailGenerator
 import com.sarim.studio.media.MlKitSubjectCutout
+import com.sarim.studio.phase6.BeatSyncCutEngine
+import com.sarim.studio.phase6.Phase6StockAutoFetcher
 import com.sarim.studio.audio.production.VoiceProductionManager
 import com.sarim.studio.data.AssetApiKeyStore
 import com.sarim.studio.phase6.Phase6AudioPipelineBridge
@@ -122,6 +125,8 @@ fun AutoProductionWorkspaceDialog(
     var autoSelectBestModel by remember { mutableStateOf(true) }
     var autoPngCutout by remember { mutableStateOf(true) }
     var voiceRoutingMode by remember { mutableStateOf(VoiceRoutingMode.OFFLINE_FIRST_GEMINI_FALLBACK) }
+    var autoAcquireStock by remember { mutableStateOf(true) }
+    var beatSyncCuts by remember { mutableStateOf(true) }
     var useCustomLlmApi by remember { mutableStateOf(initialSavedAi.useCustomLlm) }
     var customLlmEndpoint by remember { mutableStateOf(initialSavedAi.llmEndpoint) }
     var customLlmModel by remember { mutableStateOf(initialSavedAi.llmModel) }
@@ -219,7 +224,45 @@ fun AutoProductionWorkspaceDialog(
                     )
                 }.getOrNull() ?: directorProvider
             } else directorProvider
-            val plan = Phase6AiDirector.createEditPlan(cfg, analysis, activeDirectorProvider, packManager)
+            var plan = Phase6AiDirector.createEditPlan(cfg, analysis, activeDirectorProvider, packManager)
+            var workingAssets = assets
+            // Upgrade 2: Automatic free Wikimedia stock media acquisition for shots missing local footage
+            if (autoAcquireStock) {
+                statusMessage = "Auto-fetching licensed stock visuals for missing shots…"
+                val fetched = Phase6StockAutoFetcher.fetchMissingAssetsForPlan(plan, assetStore, maxDownloads = 4)
+                plan = fetched.updatedPlan
+                if (fetched.importedAssets.isNotEmpty()) {
+                    workingAssets = (workingAssets + fetched.importedAssets).distinctBy { it.id }
+                    assets = workingAssets
+                }
+            }
+            // Upgrade 1: Voice-First Exact Shot Timing (zero A/V drift)
+            val activeTtsProviderId = when {
+                useCustomTtsApi || voiceRoutingMode == VoiceRoutingMode.CUSTOM_API -> "custom-tts"
+                voiceRoutingMode == VoiceRoutingMode.GEMINI_FREE_FIRST -> "gemini-tts"
+                else -> "cascade-tts"
+            }
+            if (cfg.includeNarration && !useCustomTtsApi) {
+                statusMessage = "Timing shots to spoken voiceover duration…"
+                val (timedPlan, _) = Phase6AudioPipelineBridge.synthesizeAndTimePlan(
+                    plan = plan,
+                    config = cfg,
+                    voiceManager = voiceManager,
+                    selectedVoiceId = selectedVoiceId,
+                    ttsProviderId = activeTtsProviderId,
+                )
+                plan = timedPlan
+            }
+            // Upgrade 3: Beat-Sync Cut Snapping
+            if (beatSyncCuts && cfg.includeMusicAndSfx) {
+                val totalMs = (plan.scenes.sumOf { it.totalDurationSeconds.toDouble() } * 1000.0).toLong().coerceAtLeast(4000L)
+                val bpm = when (cfg.genre) {
+                    ProductionFormatGenre.SOCIAL_MEDIA, ProductionFormatGenre.MUSIC_VIDEO, ProductionFormatGenre.PROMOTIONAL -> 128f
+                    ProductionFormatGenre.STORYTELLING, ProductionFormatGenre.CINEMATIC -> 92f
+                    else -> 110f
+                }
+                plan = BeatSyncCutEngine.snapPlanCutsToBeats(plan, BeatSyncCutEngine.generateBpmBeatGridMs(totalMs, bpm))
+            }
             editPlan = plan
 
             val validation = Phase6AiDirector.validateEditPlan(plan)
@@ -244,7 +287,7 @@ fun AutoProductionWorkspaceDialog(
                 baseProject = project,
                 config = cfg,
                 plan = plan,
-                availableAssets = assets,
+                availableAssets = workingAssets,
                 uriResolver = { rec -> assetStore.uriFor(rec).toString() },
                 packManager = packManager,
                 existingCheckpoint = cpStart,
@@ -370,8 +413,16 @@ fun AutoProductionWorkspaceDialog(
                             Switch(checked = autoSelectBestModel, onCheckedChange = { autoSelectBestModel = it })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Auto PNG Cutout (Seamless Blend)", style = MaterialTheme.typography.bodySmall)
+                            Text("Auto PNG Cutout (ML Kit AI)", style = MaterialTheme.typography.bodySmall)
                             Switch(checked = autoPngCutout, onCheckedChange = { autoPngCutout = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Auto-Fetch Free Stock Media", style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = autoAcquireStock, onCheckedChange = { autoAcquireStock = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Music Beat-Sync Cut Snapping", style = MaterialTheme.typography.bodySmall)
+                            Switch(checked = beatSyncCuts, onCheckedChange = { beatSyncCuts = it })
                         }
                     }
                 }
@@ -525,6 +576,25 @@ fun AutoProductionWorkspaceDialog(
                         ) { Text("Apply: ${sug.description}") }
                     }
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val exportDir = File(context.filesDir, "exports").apply { mkdirs() }
+                            val cutout = File(context.filesDir, "png_cutouts").listFiles()?.firstOrNull { it.extension.equals("png", true) }
+                            val safeName = title.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "studio" }
+                            val outFile = AutoThumbnailGenerator.generateThumbnailPng(
+                                title = title,
+                                genre = genre,
+                                aspectRatio = aspectRatio,
+                                outputFile = File(exportDir, "${safeName}_thumbnail.png"),
+                                subjectCutoutPng = cutout,
+                            )
+                            statusMessage = "Saved YouTube thumbnail: ${outFile.name}"
+                        }.onFailure { statusMessage = "Thumbnail error: ${it.message}" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Generate YouTube Thumbnail (${aspectRatio.label})") }
 
                 OutlinedButton(
                     onClick = { onExportRequested(previewQuality) },

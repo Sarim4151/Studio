@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cinema frame outer rounded box -->
+    <path
+        android:fillColor="#7B61FF"
+        android:pathData="M30,28 L78,28 Q84,28 84,34 L84,74 Q84,80 78,80 L30,80 Q24,80 24,74 L24,34 Q24,28 30,28 Z" />
+    <path
+        android:fillColor="#12162E"
+        android:pathData="M33,33 L75,33 Q79,33 79,37 L79,71 Q79,75 75,75 L33,75 Q29,75 29,71 L29,37 Q29,33 33,33 Z" />
+    <!-- Neon cyan Play triangle -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M45,42 L68,54 L45,66 Z" />
+    <!-- Golden AI spark star -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M74,24 L76.2,30.2 L82.4,32.4 L76.2,34.6 L74,40.8 L71.8,34.6 L65.6,32.4 L71.8,30.2 Z" />
+</vector>

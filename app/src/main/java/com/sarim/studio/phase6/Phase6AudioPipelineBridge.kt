@@ -115,4 +115,59 @@ object Phase6AudioPipelineBridge {
             voiceWarnings = warnings,
         )
     }
+
+    /**
+     * Upgrade 1 — Voice-First Exact Shot Timing.
+     * Synthesizes (or retrieves cached) voiceover audio BEFORE timeline layout and updates every
+     * shot's durationSeconds to match the exact spoken WAV duration + breath pause (zero A/V drift).
+     */
+    suspend fun synthesizeAndTimePlan(
+        plan: DirectorEditPlan,
+        config: AutoProductionConfig,
+        voiceManager: VoiceProductionManager?,
+        selectedVoiceId: String = "Kore",
+        ttsProviderId: String = "cascade-tts",
+        breathPauseMs: Long = 350L,
+    ): Pair<DirectorEditPlan, List<String>> {
+        if (!config.includeNarration || voiceManager == null) return plan to emptyList()
+        val speaker = SpeakerProfile(
+            id = "ai_narrator_1",
+            displayName = "Narrator",
+            voiceId = selectedVoiceId,
+            providerId = ttsProviderId,
+            languageCode = if (config.language.equals("Hindi", ignoreCase = true)) "hi-IN" else "en-US",
+            defaultTone = "${config.genre.label} narrator",
+        )
+        val warnings = mutableListOf<String>()
+        val timedScenes = plan.scenes.map { sc ->
+            val timedShots = sc.shots.mapIndexed { idx, sh ->
+                val text = sh.narrationText.trim()
+                if (text.isBlank()) return@mapIndexed sh
+                val seg = NarrationSegment(
+                    id = "seg_${sh.shotId}",
+                    sceneId = sc.sceneId,
+                    orderIndex = idx,
+                    speakerId = speaker.id,
+                    text = text,
+                    languageCode = speaker.languageCode,
+                    toneInstruction = speaker.defaultTone,
+                    audioDurationMs = (sh.durationSeconds * 1000f).toLong().coerceAtLeast(1000L),
+                )
+                val tempDoc = NarrationScriptDocument(title = config.title, speakers = listOf(speaker), segments = listOf(seg))
+                val res = voiceManager.generateSegmentAudio(tempDoc, seg)
+                res.fold(
+                    onSuccess = { synth ->
+                        val exactSec = ((synth.durationMs + breathPauseMs) / 1000f).coerceIn(1.2f, 30f)
+                        sh.copy(durationSeconds = exactSec)
+                    },
+                    onFailure = { err ->
+                        warnings += "Voice timing fallback for '${sh.shotId}': ${err.message}"
+                        sh
+                    },
+                )
+            }
+            sc.copy(shots = timedShots)
+        }
+        return plan.copy(scenes = timedScenes) to warnings
+    }
 }

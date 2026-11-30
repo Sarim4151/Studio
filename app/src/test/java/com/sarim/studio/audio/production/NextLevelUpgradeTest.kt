@@ -72,4 +72,33 @@ class NextLevelUpgradeTest {
         assertTrue(store.retrieveRelevantExcerpts("transparent PNG cutout parallax compositing").contains("21_transparent_png_and_compositing.md"))
         assertTrue(store.retrieveRelevantExcerpts("J-cuts L-cuts documentary pacing").contains("23_documentary_and_cinematic_editing.md"))
     }
+
+    @Test
+    fun beatSyncSnappingAndThumbnailDimensionsWork() {
+        val shot = com.sarim.studio.phase6.PlannedShotSpec(
+            sceneId = "sc1",
+            orderIndex = 0,
+            narrativePurpose = "Hook",
+            narrationText = "Fast hook",
+            visualDescription = "Hook visual",
+            modality = com.sarim.studio.editor.SceneModality.HYBRID,
+            durationSeconds = 2.15f,
+        )
+        val plan = com.sarim.studio.phase6.DirectorEditPlan(
+            title = "Beat Test",
+            genre = com.sarim.studio.phase6.ProductionFormatGenre.SOCIAL_MEDIA,
+            logline = "Test",
+            scenes = listOf(com.sarim.studio.phase6.PlannedSceneSpec(sceneId = "sc1", title = "S1", purpose = "Hook", orderIndex = 0, shots = listOf(shot))),
+        )
+        val beats = com.sarim.studio.phase6.BeatSyncCutEngine.generateBpmBeatGridMs(10_000L, bpm = 120f) // every 500ms
+        val snapped = com.sarim.studio.phase6.BeatSyncCutEngine.snapPlanCutsToBeats(plan, beats)
+        assertEquals(2.0f, snapped.scenes.first().shots.first().durationSeconds, 0.01f)
+
+        val (w16, h16) = com.sarim.studio.media.AutoThumbnailGenerator.dimensionsFor(com.sarim.studio.model.AspectRatioPreset.LANDSCAPE_16_9)
+        assertEquals(1280, w16)
+        assertEquals(720, h16)
+        val (w9, h9) = com.sarim.studio.media.AutoThumbnailGenerator.dimensionsFor(com.sarim.studio.model.AspectRatioPreset.PORTRAIT_9_16)
+        assertEquals(720, w9)
+        assertEquals(1280, h9)
+    }
 }
