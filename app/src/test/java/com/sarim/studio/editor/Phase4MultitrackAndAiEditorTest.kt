@@ -275,4 +275,30 @@ class Phase4MultitrackAndAiEditorTest {
         assertEquals(1, activeAtMid.size)
         assertEquals("bulk-50", activeAtMid.single().clip.id)
     }
+
+    @Test
+    fun creativeAssetLibraryAppliesRealTransitionsColorGradesTitlesOverlaysAndMasks() {
+        var scene = baseScene()
+        assertTrue(CreativeAssetLibrary.allItems.size >= 36)
+
+        val (withTr, _) = CreativeAssetLibrary.applyItem(scene, "tr_dissolve", "track-v1", "clip-v1", 10, 24)
+        scene = withTr
+        assertEquals(ClipTransitionType.CROSS_DISSOLVE, scene.tracks.first { it.id == "track-v1" }.clips.single().transitionIn.type)
+
+        val (withCg, _) = CreativeAssetLibrary.applyItem(scene, "cg_cinematic", "track-v1", "clip-v1", 10, 24)
+        scene = withCg
+        assertEquals("CINEMATIC", scene.tracks.first { it.id == "track-v1" }.clips.single().colorGrade.preset)
+
+        val (withMask, _) = CreativeAssetLibrary.applyItem(scene, "mp_circle", "track-v1", "clip-v1", 10, 24)
+        scene = withMask
+        assertEquals(ClipMaskShape.CIRCLE, scene.tracks.first { it.id == "track-v1" }.clips.single().maskShape)
+
+        val (withTitle, _) = CreativeAssetLibrary.applyItem(scene, "txt_typewriter", null, null, 24, 24, customText = "Lab Note")
+        scene = withTitle
+        assertTrue(scene.graphics.any { it.text == "Lab Note" })
+
+        val (withOverlay, _) = CreativeAssetLibrary.applyItem(scene, "ov_letterbox", null, null, 0, 24)
+        scene = withOverlay
+        assertTrue(scene.graphics.size >= 3)
+    }
 }

@@ -349,6 +349,7 @@ private fun ProjectEditor(
     var history by remember(project.id) { mutableStateOf(ProjectEditHistory()) }
     var saveStatus by remember(project.id) { mutableStateOf("All changes saved") }
     var currentFrame by remember(project.id) { mutableStateOf(0f) }
+    var selectedTimelineTrackId by remember(project.id) { mutableStateOf<String?>(null) }
     var selectedTimelineClipId by remember(project.id) { mutableStateOf<String?>(null) }
     var selectedKeyframeProperty by remember(project.id) { mutableStateOf(AnimatedProperty.OPACITY) }
     var showMotionMenu by remember(project.id) { mutableStateOf(false) }
@@ -400,6 +401,7 @@ private fun ProjectEditor(
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showMissingAssets by remember { mutableStateOf(false) }
     var showMultitrackEditor by remember { mutableStateOf(false) }
+    var showCreativeLibrary by remember { mutableStateOf(false) }
     var showAiAutoEdit by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
@@ -974,12 +976,12 @@ private fun ProjectEditor(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "Multitrack",
-                            color = Color(0xFF8FC8FF),
+                            "Creative FX",
+                            color = Color(0xFFE0B7FF),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
-                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
-                                .clickable { showMultitrackEditor = true }
+                                .background(Color(0xFF2F2347), RoundedCornerShape(8.dp))
+                                .clickable { showCreativeLibrary = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         Text(
@@ -1315,7 +1317,7 @@ private fun ProjectEditor(
                 if (isLandscape) {
                     // LANDSCAPE UPPER ZONE: Preview Canvas + Radial Control Wheel
                     Row(
-                        modifier = Modifier.fillMaxWidth().weight(0.56f),
+                        modifier = Modifier.fillMaxWidth().weight(0.48f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2074,458 +2076,25 @@ private fun ProjectEditor(
                             }
                         }
                         if (activeWorkspaceTab == "TIMELINE") {
-                            Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(current.scenes, key = StudioScene::id) { scene ->
-                val sceneStart = current.scenes.takeWhile { it.id != scene.id }.sumOf { it.durationFrames }
-                if (previewScene?.id == scene.id) {
-                    Button(
-                        onClick = { currentFrame = sceneStart.toFloat() },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) { Text(scene.title.take(18), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                } else {
-                    OutlinedButton(
-                        onClick = { currentFrame = sceneStart.toFloat() },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    ) { Text(scene.title.take(18), maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                }
-            }
-            item {
-                OutlinedButton(
-                    onClick = {
-                        applyEdit(current.copy(scenes = current.scenes + StudioScene(title = "Scene ${current.scenes.size + 1}")))
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) { Text("＋ Scene", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-            }
-        }
-        Text("TIMELINE · drag clips · tap ruler to seek", color = Color(0xFFB8A6FF),
-            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("ZOOM", color = Color(0xFF9292A4), style = MaterialTheme.typography.labelSmall)
-            Slider(value = timelineZoom, onValueChange = { timelineZoom = it }, valueRange = 0.5f..3f,
-                modifier = Modifier.weight(1f))
-            Text("${(timelineZoom * 100).toInt()}%", color = Color(0xFFD6CEFF),
-                style = MaterialTheme.typography.labelSmall)
-        }
-        Text("Locked tracks stay fixed. Zoom and horizontal scrolling keep the timeline navigable on narrow screens.", color = Color.Gray,
-            style = MaterialTheme.typography.labelSmall)
-        selectedTimelineClip?.let { (scene, track, clip) ->
-            Card(modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF242235)),
-                shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SELECTED · ${track.name}", modifier = Modifier.weight(1f),
-                            color = Color(0xFFD6CEFF), style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { selectedTimelineClipId = null }) { Text("Clear") }
-                    }
-                    Text("Start ${clip.startFrame}f · Duration ${clip.durationFrames}f · ${if (clip.visible) "Visible" else "Hidden"}",
-                        color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { EditorDockButton(if (clip.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (clip.visible) "Hide" else "Show",
-                            enabled = !track.locked, onClick = {
-                                editClip(scene.id, track.id, clip.id) { TimelineEditor.setClipVisible(it, track.id, clip.id, !clip.visible) }
-                            }) }
-                        item { EditorDockButton(Icons.Filled.ChevronLeft, "−12f", enabled = !track.locked && clip.startFrame > 0, onClick = {
-                            editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame - 12) }
-                        }) }
-                        item { EditorDockButton(Icons.Filled.ChevronRight, "+12f", enabled = !track.locked, onClick = {
-                            editClip(scene.id, track.id, clip.id) { TimelineEditor.moveClip(it, track.id, clip.id, clip.startFrame + 12) }
-                        }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Opacity KF",
-                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.OPACITY) }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "X KF",
-                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.POSITION_X) }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Y KF",
-                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.POSITION_Y) }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Scale KF",
-                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = {
-                                addClipKeyframe(scene, track, clip, AnimatedProperty.SCALE_X)
-                                addClipKeyframe(scene, track, clip, AnimatedProperty.SCALE_Y)
-                            }) }
-                        item { EditorDockButton(Icons.Filled.AddCircle, "Rotate KF",
-                            enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                            onClick = { addClipKeyframe(scene, track, clip, AnimatedProperty.ROTATION_DEGREES) }) }
-                        item {
-                            Box {
-                                EditorDockButton(Icons.Filled.PlayArrow, "Motion", enabled = !track.locked,
-                                    onClick = { showMotionMenu = true })
-                                DropdownMenu(expanded = showMotionMenu, onDismissRequest = { showMotionMenu = false }) {
-                                    MotionPreset.entries.forEach { preset ->
-                                        DropdownMenuItem(
-                                            text = { Text(preset.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }) },
-                                            onClick = {
-                                                showMotionMenu = false
-                                                editClip(scene.id, track.id, clip.id) { target ->
-                                                    TimelineEditor.applyMotionPreset(target, track.id, clip.id, preset)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        item { EditorDockButton(Icons.Filled.ChevronRight, "Extend", enabled = !track.locked, onClick = {
-                            editClip(scene.id, track.id, clip.id) { TimelineEditor.trimClip(it, track.id, clip.id, clip.durationFrames + 12) }
-                        }) }
-                        item { EditorDockButton(Icons.Filled.ContentCut, "Split", enabled = !track.locked &&
-                            safeFrame.toInt() > clip.startFrame && safeFrame.toInt() < clip.startFrame + clip.durationFrames,
-                            onClick = {
-                                val offset = safeFrame.toInt() - clip.startFrame
-                                editClip(scene.id, track.id, clip.id) { TimelineEditor.splitClip(it, track.id, clip.id, offset) }
-                            }) }
-                        item { EditorDockButton(Icons.Filled.Delete, "Delete", enabled = !track.locked, onClick = {
-                            editClip(scene.id, track.id, clip.id) { TimelineEditor.deleteClip(it, track.id, clip.id) }
-                            selectedTimelineClipId = null
-                        }) }
-                    }
-                    Text("Easing · ${selectedKeyframeProperty.name.replace('_', ' ')}",
-                        color = Color(0xFFAAAAB8), style = MaterialTheme.typography.labelSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.LINEAR) },
-                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Linear") } }
-                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_IN) },
-                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease in") } }
-                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_OUT) },
-                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease out") } }
-                        item { OutlinedButton(onClick = { setSelectedKeyframeEasing(scene, track, clip, KeyframeEasing.EASE_IN_OUT) },
-                            enabled = !track.locked, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Ease in/out") } }
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF11111A), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("TIME", color = Color(0xFF8D8DA0), style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.width(54.dp))
-            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                Canvas(
-                    Modifier.width(timelineCanvasWidth).height(22.dp)
-                        .pointerInput(firstScene?.id, firstScene?.durationFrames, timelineCanvasWidth) {
-                            detectTapGestures { point ->
-                                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
-                                currentFrame = (point.x / size.width * total).coerceIn(0f, (total - 1).toFloat())
-                            }
-                        }
-                        .pointerInput(firstScene?.id, firstScene?.durationFrames, timelineCanvasWidth) {
-                            detectDragGestures { change, _ ->
-                                change.consume()
-                                val total = firstScene?.durationFrames?.coerceAtLeast(1) ?: 1
-                                currentFrame = (change.position.x / size.width * total).coerceIn(0f, (total - 1).toFloat())
-                            }
-                        },
-                ) {
-                    val divisions = 8
-                    for (index in 0..divisions) {
-                        val x = size.width * index / divisions
-                        drawLine(Color(0xFF77778A), Offset(x, 3f), Offset(x, if (index % 2 == 0) size.height else size.height * 0.62f), 1.dp.toPx())
-                    }
-                    val playheadX = (safeFrame / (firstScene?.durationFrames?.coerceAtLeast(1) ?: 1)).coerceIn(0f, 1f) * size.width
-                    drawLine(Color(0xFFB8A6FF), Offset(playheadX, 0f), Offset(playheadX, size.height), 2.dp.toPx())
-                }
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(0.65f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(current.scenes, key = StudioScene::id) { scene ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171720))) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(scene.title, modifier = Modifier.weight(1f))
-                            Text("${scene.graphics.size} graphics", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
-                        }
-                        scene.tracks.forEach { track ->
-                            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                                val laneColor = when (track.kind) {
-                                    TimelineTrackKind.VIDEO -> Color(0xFF4F91D8)
-                                    TimelineTrackKind.IMAGE -> Color(0xFF4EAA91)
-                                    TimelineTrackKind.AUDIO -> Color(0xFFB58A4C)
-                                    TimelineTrackKind.TEXT -> Color(0xFF9A7BD0)
-                                    TimelineTrackKind.VECTOR -> Color(0xFF5DA6B4)
-                                    TimelineTrackKind.DRAWING -> Color(0xFFC47E9A)
-                                    TimelineTrackKind.CHARACTER -> Color(0xFFB58BCB)
-                                    TimelineTrackKind.EFFECT -> Color(0xFFB77B55)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .background(Color(0xFF20202B), RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
-                                        .padding(start = 8.dp, top = 2.dp, end = 2.dp, bottom = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(Modifier.width(4.dp).height(30.dp).background(laneColor, RoundedCornerShape(3.dp)))
-                                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                        Text(track.name, color = if (track.muted) Color.Gray else Color(0xFFE4E2EF),
-                                            style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                        Text("${track.kind.name} · ${track.clips.size} clips",
-                                            color = Color(0xFF858597), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    IconButton(onClick = {
-                                        applyEdit(current.copy(scenes = current.scenes.map { targetScene ->
-                                            if (targetScene.id == scene.id) targetScene.copy(tracks = targetScene.tracks.map {
-                                                if (it.id == track.id) it.copy(muted = !track.muted) else it
-                                            }) else targetScene
-                                        }))
-                                    }) {
-                                        Icon(if (track.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                            contentDescription = if (track.muted) "Unmute track" else "Mute track",
-                                            tint = if (track.muted) Color(0xFF77778A) else Color(0xFFB9B8C8))
-                                    }
-                                    IconButton(onClick = {
-                                        applyEdit(current.copy(scenes = current.scenes.map { targetScene ->
-                                            if (targetScene.id == scene.id) targetScene.copy(tracks = targetScene.tracks.map {
-                                                if (it.id == track.id) it.copy(locked = !track.locked) else it
-                                            }) else targetScene
-                                        }))
-                                    }) {
-                                        Icon(if (track.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                                            contentDescription = if (track.locked) "Unlock track" else "Lock track",
-                                            tint = if (track.locked) Color(0xFFFFC66D) else Color(0xFFB9B8C8))
-                                    }
-                                }
-                                track.clips.forEach { clip ->
-                                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                        Canvas(
-                                            Modifier.width(timelineCanvasWidth).height(28.dp)
-                                                .background(Color(0xFF101018), RoundedCornerShape(7.dp))
-                                                .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames) {
-                                                    detectTapGestures { point ->
-                                                        selectedTimelineClipId = clip.id
-                                                        currentFrame = (point.x / size.width * scene.durationFrames.coerceAtLeast(1))
-                                                            .coerceIn(0f, (scene.durationFrames - 1).coerceAtLeast(0).toFloat())
-                                                    }
-                                                }
-                                                .pointerInput(scene.id, track.id, clip.id, clip.startFrame, scene.durationFrames, track.locked) {
-                                                    var dragPixels = 0f
-                                                    detectDragGestures(
-                                                        onDragEnd = {
-                                                            if (!track.locked && size.width > 0) {
-                                                                val frameDelta = TimelineEditor.frameDeltaForDrag(
-                                                                    dragPixels,
-                                                                    size.width.toFloat(),
-                                                                    scene.durationFrames.coerceAtLeast(1),
-                                                                )
-                                                                if (frameDelta != 0) {
-                                                                    editClip(scene.id, track.id, clip.id) { target ->
-                                                                        TimelineEditor.moveClip(
-                                                                            target, track.id, clip.id, clip.startFrame + frameDelta,
-                                                                        )
-                                                                    }
-                                                                }
-                                                            }
-                                                        },
-                                                        onDragCancel = { dragPixels = 0f },
-                                                    ) { change, dragAmount ->
-                                                        if (!track.locked) {
-                                                            change.consume()
-                                                            dragPixels += dragAmount.x
-                                                        }
-                                                    }
-                                                },
-                                        ) {
-                                            val total = scene.durationFrames.coerceAtLeast(1).toFloat()
-                                            val left = (clip.startFrame / total).coerceIn(0f, 1f) * size.width
-                                            val right = ((clip.startFrame + clip.durationFrames) / total).coerceIn(0f, 1f) * size.width
-                                            drawRoundRect(
-                                                color = if (clip.visible && !track.muted) laneColor else Color(0xFF555563),
-                                                topLeft = androidx.compose.ui.geometry.Offset(left, 3f),
-                                                size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(4f), size.height - 6f),
-                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(7f),
-                                            )
-                                            clip.keyframes.forEach { keyframe ->
-                                                val segmentLocalFrame = keyframe.frame.toLong() - clip.keyframeFrameOffset.toLong()
-                                                if (segmentLocalFrame in 0 until clip.durationFrames.toLong()) {
-                                                    val projectFrame = clip.startFrame.toLong() + segmentLocalFrame
-                                                    val keyframeX = (projectFrame.toFloat() / total).coerceIn(0f, 1f) * size.width
-                                                    drawCircle(
-                                                        color = if (keyframe.property == AnimatedProperty.OPACITY) Color(0xFFFFD166) else Color(0xFFE0B7FF),
-                                                        radius = 3.5.dp.toPx(),
-                                                        center = androidx.compose.ui.geometry.Offset(keyframeX, size.height * 0.5f),
-                                                    )
-                                                }
-                                            }
-                                            val playheadX = (safeFrame / total).coerceIn(0f, 1f) * size.width
-                                            drawLine(Color(0xFFB8A6FF), androidx.compose.ui.geometry.Offset(playheadX, 0f),
-                                                androidx.compose.ui.geometry.Offset(playheadX, size.height), strokeWidth = 2f)
-                                        }
-                                        }
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.fillMaxWidth()
-                                                .background(if (selectedTimelineClipId == clip.id) Color(0xFF29263D) else Color(0xFF12121A), RoundedCornerShape(8.dp))
-                                                .clickable { selectedTimelineClipId = clip.id }
-                                                .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                                        ) {
-                                            Text(
-                                                "${track.kind.name} · ${clip.startFrame}f",
-                                                modifier = Modifier.weight(1f),
-                                                color = if (selectedTimelineClipId == clip.id) Color(0xFFD6CEFF) else Color.LightGray,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                            )
-                                            Text("${clip.durationFrames}f", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-                                            if (clip.sourceUri != null && track.kind == TimelineTrackKind.VIDEO) {
-                                                IconButton(onClick = {
-                                                    val resolved = TimelineMediaResolver.activeVideoClips(
-                                                        scene, safeFrame.toInt(), current.framesPerSecond,
-                                                    ).firstOrNull { it.clip.id == clip.id }
-                                                    val sourcePositionMs = resolved?.sourcePositionMs
-                                                        ?: (clip.sourceInFrame.toLong() * 1_000L / current.framesPerSecond.coerceAtLeast(1))
-                                                    previewVideoRequest = Triple(clip.sourceUri, sourcePositionMs, clip.playbackRate)
-                                                }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Preview clip") }
-                                            }
-                                            IconButton(
-                                                onClick = { addClipKeyframe(scene, track, clip) },
-                                                enabled = !track.locked && TimelineEditor.clipLocalFrame(clip, safeFrame.toInt()) != null,
-                                            ) {
-                                                Icon(Icons.Filled.AddCircle, contentDescription = "Add keyframe")
-                                            }
-                                        }
-                                        LazyRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            item {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.trimClipStart(target, track.id, clip.id, clip.startFrame + 12)
-                                                        }
-                                                    },
-                                                    enabled = !track.locked && clip.durationFrames > 1,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
-                                                ) { Text("Trim in") }
-                                            }
-                                            item {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.trimClip(target, track.id, clip.id, clip.durationFrames - 12)
-                                                        }
-                                                    },
-                                                    enabled = !track.locked && clip.durationFrames > 1,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
-                                                ) { Text("Trim out") }
-                                            }
-                                        }
-                                        if (track.kind == TimelineTrackKind.AUDIO && clip.sourceUri != null) {
-                                            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Text("Volume · ${(clip.audioMix.volume * 100).toInt()}%",
-                                                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                                                    Text("Pan · ${(clip.audioMix.pan * 100).toInt()}%",
-                                                        style = MaterialTheme.typography.labelSmall)
-                                                }
-                                                Slider(
-                                                    value = clip.audioMix.volume,
-                                                    onValueChange = { value ->
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(
-                                                                target, track.id, clip.id, clip.audioMix.copy(volume = value),
-                                                            )
-                                                        }
-                                                    },
-                                                    valueRange = 0f..2f,
-                                                    enabled = !track.locked,
-                                                )
-                                                Slider(
-                                                    value = clip.audioMix.pan,
-                                                    onValueChange = { value ->
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(
-                                                                target, track.id, clip.id, clip.audioMix.copy(pan = value),
-                                                            )
-                                                        }
-                                                    },
-                                                    valueRange = -1f..1f,
-                                                    enabled = !track.locked,
-                                                )
-                                                Text("Playback speed · ${"%.2f".format(clip.playbackRate)}×", style = MaterialTheme.typography.labelSmall)
-                                                Slider(
-                                                    value = clip.playbackRate,
-                                                    onValueChange = { rate ->
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setPlaybackRate(target, track.id, clip.id, rate)
-                                                        }
-                                                    },
-                                                    valueRange = 0.5f..2f,
-                                                    enabled = !track.locked,
-                                                )
-                                                Text("Fade in · ${clip.audioMix.fadeInFrames} frames", style = MaterialTheme.typography.labelSmall)
-                                                Slider(
-                                                    value = clip.audioMix.fadeInFrames.toFloat(),
-                                                    onValueChange = { value ->
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
-                                                                clip.audioMix.copy(fadeInFrames = value.toInt()))
-                                                        }
-                                                    },
-                                                    valueRange = 0f..minOf(clip.durationFrames, current.framesPerSecond * 10).toFloat().coerceAtLeast(1f),
-                                                    enabled = !track.locked,
-                                                )
-                                                Text("Fade out · ${clip.audioMix.fadeOutFrames} frames", style = MaterialTheme.typography.labelSmall)
-                                                Slider(
-                                                    value = clip.audioMix.fadeOutFrames.toFloat(),
-                                                    onValueChange = { value ->
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
-                                                                clip.audioMix.copy(fadeOutFrames = value.toInt()))
-                                                        }
-                                                    },
-                                                    valueRange = 0f..minOf(clip.durationFrames, current.framesPerSecond * 10).toFloat().coerceAtLeast(1f),
-                                                    enabled = !track.locked,
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    OutlinedButton(onClick = {
-                                                        val resolved = TimelineAudioResolver.activeAudioClips(scene, safeFrame.toInt(), current.framesPerSecond)
-                                                            .firstOrNull { it.clip.id == clip.id }
-                                                        val localFrame = (safeFrame.toInt() - clip.startFrame).coerceIn(0, clip.durationFrames)
-                                                        val fallbackSourceFrame = clip.sourceInFrame.toDouble() + localFrame.toDouble() * clip.playbackRate.toDouble()
-                                                        val sourcePosition = resolved?.sourcePositionMs
-                                                            ?: (fallbackSourceFrame * 1000.0 / current.framesPerSecond.coerceAtLeast(1)).toLong()
-                                                        val previewVolume = if (clip.audioMix.muted || track.muted) 0f
-                                                            else resolved?.effectiveVolume ?: clip.audioMix.volume
-                                                        previewAudioRequest = AudioPreviewRequest(clip.sourceUri, sourcePosition, clip.playbackRate, previewVolume)
-                                                    }) { Text("Preview") }
-                                                    OutlinedButton(onClick = {
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
-                                                                clip.audioMix.copy(muted = !clip.audioMix.muted))
-                                                        }
-                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.muted) "Unmute clip" else "Mute clip") }
-                                                    OutlinedButton(onClick = {
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
-                                                                clip.audioMix.copy(fadeInFrames = if (clip.audioMix.fadeInFrames > 0) 0 else 24))
-                                                        }
-                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.fadeInFrames > 0) "No fade-in" else "Fade-in 1s") }
-                                                    OutlinedButton(onClick = {
-                                                        editClip(scene.id, track.id, clip.id) { target ->
-                                                            TimelineEditor.setAudioMix(target, track.id, clip.id,
-                                                                clip.audioMix.copy(fadeOutFrames = if (clip.audioMix.fadeOutFrames > 0) 0 else 24))
-                                                        }
-                                                    }, enabled = !track.locked) { Text(if (clip.audioMix.fadeOutFrames > 0) "No fade-out" else "Fade-out 1s") }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-                                }
-                            }
+                            KineMasterTimelinePanel(
+                                project = current,
+                                currentFrame = safeFrame,
+                                timelineZoom = timelineZoom,
+                                selectedTrackId = selectedTimelineTrackId,
+                                selectedClipId = selectedTimelineClipId,
+                                assetStore = assetStore,
+                                projectStore = autosaveStore,
+                                onFrameChanged = { f -> currentFrame = f; isPlaying = false },
+                                onZoomChanged = { z -> timelineZoom = z },
+                                onSelectClip = { tId, cId ->
+                                    selectedTimelineTrackId = tId
+                                    selectedTimelineClipId = cId
+                                },
+                                onProjectUpdated = { updated -> applyEdit(updated) },
+                                onOpenCreativeLibrary = { showCreativeLibrary = true },
+                                onOpenAiAutoEdit = { showAiAutoEdit = true },
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                            )
                         }
                     }
                 }
@@ -3337,6 +2906,17 @@ private fun ProjectEditor(
             assetStore = assetStore,
             onProjectUpdated = { updated -> applyEdit(updated) },
             onDismiss = { showAiAutoEdit = false },
+        )
+    }
+
+    if (showCreativeLibrary) {
+        CreativeLibraryDialog(
+            project = current,
+            currentFrame = safeFrame.toInt(),
+            selectedTrackId = selectedTimelineTrackId,
+            selectedClipId = selectedTimelineClipId,
+            onProjectUpdated = { updated -> applyEdit(updated) },
+            onDismiss = { showCreativeLibrary = false },
         )
     }
 }
