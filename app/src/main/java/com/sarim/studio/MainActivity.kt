@@ -1054,9 +1054,46 @@ private fun ProjectEditor(
                             )
                         }
                     }
-                Canvas(
+                val activeHwVideo = remember(isPlaying, previewScene, previewFrame.toInt(), current.framesPerSecond) {
+                    if (!isPlaying || previewScene == null) null
+                    else {
+                        val active = com.sarim.studio.media.TimelineMediaResolver.activeVideoClips(
+                            previewScene,
+                            previewFrame.toInt(),
+                            current.framesPerSecond.coerceAtLeast(1),
+                        )
+                        val single = active.singleOrNull()
+                        if (
+                            single != null &&
+                            !single.clip.reversed &&
+                            single.clip.freezeFrameSourceMs == null &&
+                            !single.clip.chromaKey.enabled &&
+                            single.clip.maskShape == com.sarim.studio.model.ClipMaskShape.NONE &&
+                            single.clip.blendMode == com.sarim.studio.model.ClipBlendMode.NORMAL &&
+                            single.clip.colorGrade.preset == "NONE" &&
+                            single.clip.colorGrade.brightness == 0f &&
+                            single.clip.colorGrade.contrast == 1f &&
+                            single.clip.colorGrade.saturation == 1f &&
+                            single.clip.colorGrade.warmth == 0f
+                        ) single else null
+                    }
+                }
+                Box(
                     modifier = Modifier.fillMaxWidth().weight(1f)
-                        .background(Color(0xFF09090D), RoundedCornerShape(8.dp))
+                        .background(Color(0xFF09090D), RoundedCornerShape(8.dp)),
+                ) {
+                if (activeHwVideo != null && !activeHwVideo.clip.sourceUri.isNullOrBlank()) {
+                    com.sarim.studio.media.HardwareVideoPreviewPlayer(
+                        sourceUri = activeHwVideo.clip.sourceUri!!,
+                        sourcePositionMs = activeHwVideo.sourcePositionMs,
+                        playbackRate = activeHwVideo.clip.playbackRate,
+                        isPlaying = isPlaying,
+                        muted = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Canvas(
+                    modifier = Modifier.fillMaxSize()
                         .pointerInput(armIk?.id, activeRig?.id, sampleArmMesh?.id, selectedMeshVertex) {
                             var draggingTarget = false
                             var draggingVertex = false
@@ -1137,7 +1174,7 @@ private fun ProjectEditor(
                         val renderWidth = previewDimensions.width
                         val renderHeight = previewDimensions.height
                         val previewBitmap = previewBitmapHolder.obtain(renderWidth, renderHeight)
-                        previewBitmap.eraseColor(android.graphics.Color.BLACK)
+                        previewBitmap.eraseColor(if (activeHwVideo != null) android.graphics.Color.TRANSPARENT else android.graphics.Color.BLACK)
                         val previewCanvas = android.graphics.Canvas(previewBitmap)
                         previewScene?.let { scene ->
                             SceneFrameRenderer.render(
@@ -1158,6 +1195,7 @@ private fun ProjectEditor(
                                     draggedMeshVertexPosition?.let { index to (it.x to it.y) }
                                 } else null,
                                 isPreview = true,
+                                skipVideoUnderlay = activeHwVideo != null,
                             )
                         }
                         composeCanvas.nativeCanvas.drawBitmap(
@@ -1167,6 +1205,7 @@ private fun ProjectEditor(
                             previewBitmapPaint,
                         )
                     }
+                }
                 }
                 }
             }

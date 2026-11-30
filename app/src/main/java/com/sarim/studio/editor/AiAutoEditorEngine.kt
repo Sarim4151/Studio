@@ -115,9 +115,10 @@ object AiAutoEditorEngine {
         project: StudioProject,
         availableAssets: List<AssetRecord>,
         uriResolver: (AssetRecord) -> String,
-        rawConfig: AiAutoEditConfig,
+        config: AiAutoEditConfig,
     ): StudioProject {
-        val config = applyBriefInstructions(rawConfig)
+        @Suppress("NAME_SHADOWING")
+        val config = applyBriefInstructions(config)
         val fps = project.framesPerSecond.coerceAtLeast(1)
         val totalTargetFrames = (config.targetDurationSeconds.coerceIn(5, 600) * fps)
         var updatedProject = TimelineEditor.setProjectAspectRatio(project, config.aspectRatio)

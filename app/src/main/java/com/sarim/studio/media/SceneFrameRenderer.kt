@@ -28,6 +28,7 @@ object SceneFrameRenderer {
         meshEditSelectedVertex: Int? = null,
         meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
         isPreview: Boolean = false,
+        skipVideoUnderlay: Boolean = false,
     ) {
         require(framesPerSecond > 0) { "Frame rate must be positive" }
         require(frame.isFinite() && frame >= 0f) { "Scene frame must be finite and non-negative" }
@@ -38,15 +39,17 @@ object SceneFrameRenderer {
             elements = scene.graphics,
             images = scene.images,
             underlayAfterBackground = {
-                videoCompositor.drawBackground(
-                    canvas = canvas,
-                    scene = scene,
-                    timelineFrame = frame.toInt(),
-                    framesPerSecond = framesPerSecond,
-                    width = width,
-                    height = height,
-                    isPreview = isPreview,
-                )
+                if (!skipVideoUnderlay) {
+                    videoCompositor.drawBackground(
+                        canvas = canvas,
+                        scene = scene,
+                        timelineFrame = frame.toInt(),
+                        framesPerSecond = framesPerSecond,
+                        width = width,
+                        height = height,
+                        isPreview = isPreview,
+                    )
+                }
             },
             width = width,
             height = height,
