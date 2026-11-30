@@ -759,7 +759,7 @@ fun AiAutoEditDialog(
                                             )
                                             val targetAr = aspectRatio.width.toFloat() / aspectRatio.height.coerceAtLeast(1)
                                             runCatching { AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore, maxAssets = 3, targetAspectRatio = targetAr) }
-                                            runCatching { AutoMotionAssetPlanner.discoverAndImportImages(brief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
+                                            runCatching { AutoMotionAssetPlanner.discoverAndImport(brief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
                                             runCatching { AutoMotionAssetPlanner.discoverAndImportAudio(brief, assetStore, maxAssets = 1) }
                                         }
                                         val latestAssets = assetStore.list()
