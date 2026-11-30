@@ -409,6 +409,7 @@ private fun ProjectEditor(
     var fullscreenPreview by remember { mutableStateOf(false) }
     var showAiAutoEdit by remember { mutableStateOf(false) }
     var showPhase6Studio by remember { mutableStateOf(false) }
+    var showAudioStudio by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
@@ -2170,6 +2171,9 @@ private fun ProjectEditor(
             OutlinedButton(onClick = { showPhase6Studio = true }) {
                 Text("AI Auto Studio")
             }
+            OutlinedButton(onClick = { showAudioStudio = true }) {
+                Text("Voice & Audio")
+            }
         }
         OutlinedButton(onClick = { showPluginBrowser = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Plugin Library  ·  Tools and extensions")
@@ -3157,6 +3161,17 @@ private fun ProjectEditor(
             onExportRequested = { _ ->
                 showPhase6Studio = false
                 Toast.makeText(context, "Project ready in timeline — tap Export MP4 to render.", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showAudioStudio) {
+        AudioProductionStudioDialog(
+            project = current,
+            onDismiss = { showAudioStudio = false },
+            onProjectUpdated = { updated, msg ->
+                applyEdit(updated)
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             },
         )
     }

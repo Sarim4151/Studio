@@ -1,0 +1,331 @@
+package com.sarim.studio
+
+import android.media.MediaPlayer
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.sarim.studio.ai.GeminiKeyManager
+import com.sarim.studio.audio.VoiceoverRecorder
+import com.sarim.studio.audio.production.AiSoundDirector
+import com.sarim.studio.audio.production.AudioDspPreset
+import com.sarim.studio.audio.production.GeminiNativeTtsProvider
+import com.sarim.studio.audio.production.NarrationScriptDirector
+import com.sarim.studio.audio.production.PronunciationDictionary
+import com.sarim.studio.audio.production.PronunciationEntry
+import com.sarim.studio.audio.production.RecordingQualityPreset
+import com.sarim.studio.audio.production.RecordingStudioManager
+import com.sarim.studio.audio.production.SpeakerProfile
+import com.sarim.studio.audio.production.SubtitleAndTranscriptEngine
+import com.sarim.studio.audio.production.VoiceProductionManager
+import com.sarim.studio.data.AssetApiKeyStore
+import com.sarim.studio.library.AssetPackManager
+import com.sarim.studio.model.StudioProject
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AudioProductionStudioDialog(
+    project: StudioProject,
+    onDismiss: () -> Unit,
+    onProjectUpdated: (StudioProject, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val packManager = remember(context) { AssetPackManager(context) }
+    val keyManager = remember(context) { GeminiKeyManager(AssetApiKeyStore(context)) }
+    val recorder = remember(context) { VoiceoverRecorder(context) }
+    val takeManager = remember { RecordingStudioManager() }
+    val ttsManager = remember(context) {
+        val geminiProvider = GeminiNativeTtsProvider(apiKeyProvider = { keyManager.getKey() })
+        VoiceProductionManager(
+            cacheDir = File(context.filesDir, "tts_cache"),
+            providers = mapOf(geminiProvider.providerId to geminiProvider),
+        )
+    }
+
+    var rawScript by remember { mutableStateOf("") }
+    var selectedVoice by remember { mutableStateOf("Kore") }
+    var toneStyle by remember { mutableStateOf("Clear, natural documentary narrator") }
+    var pronunciationTerm by remember { mutableStateOf("") }
+    var pronunciationPhonetic by remember { mutableStateOf("") }
+    var dspPreset by remember { mutableStateOf(AudioDspPreset.PODCAST_VOICE) }
+    var recQuality by remember { mutableStateOf(RecordingQualityPreset.STUDIO_44K) }
+    var includeMusic by remember { mutableStateOf(true) }
+    var includeSfx by remember { mutableStateOf(true) }
+    var isRecording by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
+    var srtPreview by remember { mutableStateOf("") }
+    var statusMessage by remember { mutableStateOf("Enter a script or record voiceover to build your audiovisual mix.") }
+
+    var scriptDoc by remember {
+        mutableStateOf(
+            NarrationScriptDirector.createFromBrief(
+                title = project.title.ifBlank { "Studio Narration" },
+                rawText = "Welcome to ${project.title.ifBlank { "Studio" }}.",
+                sceneIds = project.scenes.map { it.id },
+                speakers = listOf(SpeakerProfile(id = "narrator_1", displayName = "Narrator", voiceId = selectedVoice)),
+            ),
+        )
+    }
+
+    var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { previewPlayer?.release() }
+            runCatching { recorder.stopAndDiscard() }
+        }
+    }
+
+    val featuredVoices = remember { listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede", "Zephyr", "Orus", "Leda") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Audio, Narration & Voice Studio") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("1. Script & Multi-Speaker Breakdown", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = rawScript,
+                    onValueChange = { rawScript = it },
+                    label = { Text("Narration script (prefix 'Speaker:' for multi-speaker)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = toneStyle,
+                    onValueChange = { toneStyle = it },
+                    label = { Text("Delivery / Tone instruction") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = pronunciationTerm,
+                        onValueChange = { pronunciationTerm = it },
+                        label = { Text("Term") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = pronunciationPhonetic,
+                        onValueChange = { pronunciationPhonetic = it },
+                        label = { Text("Pronunciation") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Button(
+                    onClick = {
+                        val dict = if (pronunciationTerm.isNotBlank() && pronunciationPhonetic.isNotBlank()) {
+                            PronunciationDictionary(listOf(PronunciationEntry(pronunciationTerm.trim(), pronunciationPhonetic.trim())))
+                        } else scriptDoc.pronunciationDictionary
+                        val speakers = listOf(
+                            SpeakerProfile(
+                                id = "narrator_1",
+                                displayName = "Narrator",
+                                voiceId = selectedVoice,
+                                defaultTone = toneStyle,
+                                linkedCharacterRigId = project.scenes.firstOrNull()?.characterRigs?.firstOrNull()?.id,
+                            ),
+                        )
+                        scriptDoc = NarrationScriptDirector.createFromBrief(
+                            title = project.title.ifBlank { "Studio Narration" },
+                            rawText = rawScript.ifBlank { "Welcome to ${project.title}." },
+                            sceneIds = project.scenes.map { it.id },
+                            speakers = speakers,
+                            defaultTone = toneStyle,
+                        ).copy(pronunciationDictionary = dict)
+                        srtPreview = SubtitleAndTranscriptEngine.exportSrt(
+                            SubtitleAndTranscriptEngine.buildTrackFromNarration(scriptDoc),
+                        )
+                        statusMessage = "Split script into ${scriptDoc.segments.size} scene-linked segment(s)."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Build Narration Segments & SRT") }
+
+                Text("2. Gemini Free-Tier Voice (gemini-2.5-flash-preview-tts)", style = MaterialTheme.typography.titleSmall)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    featuredVoices.forEach { v ->
+                        FilterChip(
+                            selected = selectedVoice == v,
+                            onClick = {
+                                selectedVoice = v
+                                scriptDoc = scriptDoc.copy(
+                                    speakers = scriptDoc.speakers.map { sp -> sp.copy(voiceId = v, defaultTone = toneStyle) },
+                                )
+                            },
+                            label = { Text(v) },
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            statusMessage = "Generating cached voiceover with Gemini TTS ($selectedVoice)…"
+                            var updatedSegments = scriptDoc.segments
+                            var okCount = 0
+                            var lastErr = ""
+                            for (seg in scriptDoc.segments) {
+                                val res = ttsManager.generateSegmentAudio(scriptDoc, seg)
+                                res.onSuccess { synth ->
+                                    okCount++
+                                    updatedSegments = updatedSegments.map {
+                                        if (it.id == seg.id) it.copy(cachedAudioPath = synth.audioFile.absolutePath, audioDurationMs = synth.durationMs) else it
+                                    }
+                                }.onFailure { err ->
+                                    lastErr = err.message ?: "Voice generation failed"
+                                }
+                            }
+                            scriptDoc = scriptDoc.copy(segments = updatedSegments)
+                            statusMessage = if (okCount > 0) {
+                                "Generated/cached $okCount/${scriptDoc.segments.size} segment(s) with $selectedVoice."
+                            } else {
+                                "Voice generation failed: $lastErr"
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Generate / Cache Gemini Voiceover") }
+
+                scriptDoc.segments.firstOrNull { !it.cachedAudioPath.isNullOrBlank() }?.let { firstReady ->
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                previewPlayer?.release()
+                                previewPlayer = MediaPlayer().apply {
+                                    setDataSource(firstReady.cachedAudioPath)
+                                    prepare()
+                                    start()
+                                }
+                                statusMessage = "Playing generated voiceover preview…"
+                            }.onFailure { statusMessage = "Preview error: ${it.message}" }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("▶ Preview Generated Voice") }
+                }
+
+                Text("3. Recording Studio (Multi-Take)", style = MaterialTheme.typography.titleSmall)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RecordingQualityPreset.entries.forEach { q ->
+                        FilterChip(selected = recQuality == q, onClick = { recQuality = q }, label = { Text(q.label) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            if (!isRecording) {
+                                runCatching {
+                                    recorder.start(
+                                        sampleRate = recQuality.sampleRate,
+                                        bitRate = recQuality.bitRate,
+                                        noiseReduction = true,
+                                    )
+                                    isRecording = true
+                                    isPaused = false
+                                    statusMessage = "Recording voiceover (${recQuality.label})…"
+                                }.onFailure { statusMessage = "Mic permission or recorder error: ${it.message}" }
+                            } else {
+                                val saved = recorder.stopAndSave()
+                                isRecording = false
+                                isPaused = false
+                                if (saved != null) {
+                                    val take = takeManager.recordTake(saved, 3000L, scriptDoc.segments.firstOrNull()?.id, recQuality)
+                                    statusMessage = "Saved Take #${take.takeNumber} (${saved.name})."
+                                } else {
+                                    statusMessage = "Recording stopped (no audio saved)."
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (isRecording) "■ Stop & Save Take" else "● Record Mic") }
+                    if (isRecording) {
+                        OutlinedButton(
+                            onClick = {
+                                if (!isPaused) {
+                                    if (recorder.pause()) { isPaused = true; statusMessage = "Recording paused." }
+                                } else {
+                                    if (recorder.resume()) { isPaused = false; statusMessage = "Recording resumed." }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(if (isPaused) "▶ Resume" else "❚❚ Pause") }
+                    }
+                }
+
+                Text("4. Mixing, DSP & AI Sound Director", style = MaterialTheme.typography.titleSmall)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AudioDspPreset.entries.forEach { preset ->
+                        FilterChip(selected = dspPreset == preset, onClick = { dspPreset = preset }, label = { Text(preset.label) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Include Ducked Background Music")
+                    Switch(checked = includeMusic, onCheckedChange = { includeMusic = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Include Transition SFX")
+                    Switch(checked = includeSfx, onCheckedChange = { includeSfx = it })
+                }
+
+                Button(
+                    onClick = {
+                        val (updatedProject, track) = AiSoundDirector.assembleAudioProduction(
+                            project = project,
+                            document = scriptDoc,
+                            packManager = packManager,
+                            includeMusic = includeMusic,
+                            includeTransitionSfx = includeSfx,
+                        )
+                        srtPreview = SubtitleAndTranscriptEngine.exportSrt(track, includeSpeakerPrefix = true)
+                        onProjectUpdated(updatedProject, "Synced narration, subtitles, music/SFX, and lip-sync (${dspPreset.label}).")
+                        statusMessage = "Applied AI Sound Director mix to timeline!"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Assemble Audio Mix, Subtitles & Lip-Sync") }
+
+                if (srtPreview.isNotBlank()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp)) {
+                            Text("SRT Subtitle Preview", style = MaterialTheme.typography.labelMedium)
+                            Text(srtPreview.take(360), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+
+                Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}

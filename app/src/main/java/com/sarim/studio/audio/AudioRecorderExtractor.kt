@@ -21,9 +21,16 @@ class VoiceoverRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
 
+    private var paused: Boolean = false
     val isRecording: Boolean get() = recorder != null
+    val isPaused: Boolean get() = paused
 
-    fun start(fileName: String = "voiceover_${System.currentTimeMillis()}.m4a"): File {
+    fun start(
+        fileName: String = "voiceover_${System.currentTimeMillis()}.m4a",
+        sampleRate: Int = 44_100,
+        bitRate: Int = 128_000,
+        noiseReduction: Boolean = false,
+    ): File {
         stopAndDiscard()
         val dir = File(context.cacheDir, "voiceovers").apply { mkdirs() }
         val file = File(dir, fileName)
@@ -33,17 +40,31 @@ class VoiceoverRecorder(private val context: Context) {
         } else {
             MediaRecorder()
         }
-        mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+        val source = if (noiseReduction) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
+        mr.setAudioSource(source)
         mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        mr.setAudioEncodingBitRate(128_000)
-        mr.setAudioSamplingRate(44_100)
+        mr.setAudioEncodingBitRate(bitRate.coerceIn(64_000, 256_000))
+        mr.setAudioSamplingRate(sampleRate.coerceIn(16_000, 48_000))
         mr.setOutputFile(file.absolutePath)
         mr.prepare()
         mr.start()
         recorder = mr
         outputFile = file
+        paused = false
         return file
+    }
+
+    fun pause(): Boolean {
+        val mr = recorder ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || paused) return false
+        return runCatching { mr.pause(); paused = true; true }.getOrDefault(false)
+    }
+
+    fun resume(): Boolean {
+        val mr = recorder ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !paused) return false
+        return runCatching { mr.resume(); paused = false; true }.getOrDefault(false)
     }
 
     fun stopAndSave(): File? {
