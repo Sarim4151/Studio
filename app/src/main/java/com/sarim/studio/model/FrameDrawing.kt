@@ -9,12 +9,19 @@ data class DrawingPoint(val x: Float, val y: Float) {
 }
 
 @Serializable
+enum class DrawingToolKind {
+    BRUSH, ERASER, FILL, LASSO_CUT, SMUDGE, BLUR, STAMP
+}
+
+@Serializable
 data class DrawingStroke(
     val id: String = UUID.randomUUID().toString(),
     val points: List<DrawingPoint>,
     val colorArgb: Int = 0xFFFFFFFF.toInt(),
     val width: Float = 0.004f,
     val opacity: Float = 1f,
+    val filled: Boolean = false,
+    val blurRadius: Float = 0f,
 ) {
     init {
         require(id.isNotBlank())
@@ -53,6 +60,9 @@ data class FrameDrawingTrack(
     val identityReferenceAssetIds: List<String> = emptyList(),
     val deterministicSeed: Long = 1L,
     val frames: List<DrawingFrame> = emptyList(),
+    val gridEnabled: Boolean = false,
+    val gridSpacing: Float = 0.1f,
+    val rulersEnabled: Boolean = false,
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank() && styleId.isNotBlank())
@@ -62,5 +72,29 @@ data class FrameDrawingTrack(
         require(frames.size <= 10000)
         require(frames.map { it.frame }.distinct().size == frames.size)
         require(frames == frames.sortedBy { it.frame })
+    }
+}
+
+@Serializable
+data class StampPackItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val strokes: List<DrawingStroke>,
+) {
+    init {
+        require(id.isNotBlank() && name.isNotBlank())
+        require(strokes.isNotEmpty())
+    }
+}
+
+@Serializable
+data class StampPack(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val items: List<StampPackItem>,
+) {
+    init {
+        require(id.isNotBlank() && name.isNotBlank())
+        require(items.isNotEmpty())
     }
 }

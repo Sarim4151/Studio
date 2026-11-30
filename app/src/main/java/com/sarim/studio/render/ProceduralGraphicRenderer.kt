@@ -152,6 +152,33 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         height: Int,
     ) {
         if (!track.visible || track.opacity <= 0f) return
+        if (track.gridEnabled) {
+            paint.color = android.graphics.Color.argb(44, 255, 255, 255)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1f
+            val step = track.gridSpacing.coerceIn(0.02f, 0.5f)
+            var gx = step
+            while (gx < 1f) {
+                canvas.drawLine(gx * width, 0f, gx * width, height.toFloat(), paint)
+                gx += step
+            }
+            var gy = step
+            while (gy < 1f) {
+                canvas.drawLine(0f, gy * height, width.toFloat(), gy * height, paint)
+                gy += step
+            }
+        }
+        if (track.rulersEnabled) {
+            paint.color = android.graphics.Color.argb(90, 184, 166, 255)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            for (i in 0..10) {
+                val rx = (i / 10f) * width
+                canvas.drawLine(rx, 0f, rx, 10f, paint)
+                val ry = (i / 10f) * height
+                canvas.drawLine(0f, ry, 10f, ry, paint)
+            }
+        }
         val sample = FrameDrawingEditor.sample(track, frame)
         val baseWidth = minOf(width, height).toFloat()
         fun drawFrame(drawing: DrawingFrame?, alphaScale: Float) {
@@ -171,10 +198,13 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         if (stroke.points.isEmpty() || trackOpacity <= 0f) return
         paint.color = stroke.colorArgb
         paint.alpha = (((stroke.colorArgb ushr 24) and 0xff) * stroke.opacity * trackOpacity).toInt().coerceIn(0, 255)
-        paint.style = Paint.Style.STROKE
+        paint.style = if (stroke.filled && stroke.points.size >= 3) Paint.Style.FILL else Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        paint.strokeWidth = (stroke.width * baseWidth).coerceAtLeast(1f)
+        paint.strokeWidth = ((stroke.width + stroke.blurRadius * 1.8f) * baseWidth).coerceAtLeast(1f)
+        if (stroke.blurRadius > 0f) {
+            paint.alpha = (paint.alpha * 0.72f).toInt().coerceIn(0, 255)
+        }
         val first = stroke.points.first()
         if (stroke.points.size == 1) {
             canvas.drawCircle(first.x * width, first.y * height, paint.strokeWidth * 0.5f, paint)
@@ -182,6 +212,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             val normalizedPath = Path().apply {
                 moveTo(first.x * width, first.y * height)
                 stroke.points.drop(1).forEach { lineTo(it.x * width, it.y * height) }
+                if (stroke.filled && stroke.points.size >= 3) close()
             }
             canvas.drawPath(normalizedPath, paint)
         }
@@ -431,8 +462,9 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             drawMesh(canvas, mesh, rig, frame, width, height, ikTargetOverride, mesh.id == meshEditMeshId, meshEditSelectedVertex, meshVertexOverride)
         }
         val children = rig.bones.groupBy { it.parentId }
-        val rootX = rig.rootX * width
-        val rootY = rig.rootY * height
+        val sampledPose = com.sarim.studio.editor.KinetiFrameRigBridge.sampleCharacterPoseAt(rig, frame)
+        val rootX = sampledPose.rootX * width
+        val rootY = sampledPose.rootY * height
         val solved = mutableMapOf<String, TwoBonePose>()
         val markers = mutableListOf<Pair<Float, Float>>()
         fun drawChildren(parentId: String?, startX: Float, startY: Float, parentAngle: Float) {

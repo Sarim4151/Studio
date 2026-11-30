@@ -1768,6 +1768,50 @@ private fun ProjectEditor(
                             }) }
                         }) { Text(if (activeDrawingTrack.onionSkinEnabled) "Onion: on" else "Onion: off") }
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.toggleGridAndRulers(t, grid = !t.gridEnabled, rulers = !t.rulersEnabled) else t
+                                }) }
+                            }) { Text(if (activeDrawingTrack.gridEnabled) "Grid: On" else "Grid: Off") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.applyFloodFill(t, safeFrame.toInt(), 0.5f, 0.5f, 0xFF7B61FF.toInt()) else t
+                                }) }
+                            }) { Text("Fill") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.applySmudge(t, safeFrame.toInt(), 0.48f, 0.5f, 0.56f, 0.46f) else t
+                                }) }
+                            }) { Text("Smudge") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.applyBlur(t, safeFrame.toInt(), 0.5f, 0.5f) else t
+                                }) }
+                            }) { Text("Blur") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.applyLassoCut(t, safeFrame.toInt(), 0.35f, 0.35f, 0.65f, 0.65f) else t
+                                }) }
+                            }) { Text("Lasso Cut") }
+                        }
+                        items(FrameDrawingEditor.builtInStampPacks.first().items, key = { it.id }) { stamp ->
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene -> scene.copy(drawingTracks = scene.drawingTracks.map { t ->
+                                    if (t.id == activeDrawingTrack.id) FrameDrawingEditor.placeStamp(t, safeFrame.toInt(), stamp) else t
+                                }) }
+                            }) { Text("Stamp: ${stamp.name}") }
+                        }
+                    }
                     Text("${activeDrawingTrack.frames.size} drawings · style ${activeDrawingTrack.styleId} · offline vector drawing",
                         color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                 }
@@ -1789,16 +1833,65 @@ private fun ProjectEditor(
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.RUN) }) { Text("Run") }
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.FLIGHT) }) { Text("Flap") }
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                            val posedRig = com.sarim.studio.editor.KinetiFrameRigBridge.applyAutomaticAiGesturePose(
-                                rig = activeRig,
-                                totalFrames = activeScene.durationFrames,
-                                fps = current.framesPerSecond.coerceAtLeast(1),
-                            )
-                            val updatedScene = activeScene.copy(
-                                characterRigs = activeScene.characterRigs.map { if (it.id == posedRig.id) posedRig else it },
-                            )
-                            applyEdit(current.copy(scenes = current.scenes.map { if (it.id == updatedScene.id) updatedScene else it }))
+                            updateFirstScene { scene ->
+                                val posedRig = com.sarim.studio.editor.KinetiFrameRigBridge.applyAutomaticAiGesturePose(
+                                    rig = activeRig,
+                                    totalFrames = scene.durationFrames,
+                                    fps = current.framesPerSecond.coerceAtLeast(1),
+                                )
+                                scene.copy(characterRigs = scene.characterRigs.map { if (it.id == posedRig.id) posedRig else it })
+                            }
                         }) { Text("AI IK") }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            OutlinedButton(onClick = {
+                                val tavi = com.sarim.studio.editor.CharacterAnimationEngine.createTaviRig("Tavi")
+                                selectedRigId = tavi.id
+                                updateFirstScene { scene -> scene.copy(characterRigs = scene.characterRigs + tavi) }
+                            }) { Text("＋ Tavi (4-View)") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene ->
+                                    val views = com.donnclab.kinetiframe.core.actor.rigging.ActorView.entries
+                                    val curView = com.sarim.studio.editor.KinetiFrameRigBridge.sampleCharacterPoseAt(activeRig, safeFrame).view
+                                    val nextView = views[(views.indexOf(curView) + 1) % views.size]
+                                    val updated = com.sarim.studio.editor.KinetiFrameRigBridge.switchActorViewAtFrame(activeRig, safeFrame.toInt(), nextView)
+                                    scene.copy(characterRigs = scene.characterRigs.map { if (it.id == updated.id) updated else it })
+                                }
+                            }) {
+                                val v = com.sarim.studio.editor.KinetiFrameRigBridge.sampleCharacterPoseAt(activeRig, safeFrame).view
+                                Text("View: ${v.name}")
+                            }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene ->
+                                    val updated = com.sarim.studio.editor.KinetiFrameRigBridge.applyPresetRootMotionProgram(
+                                        rig = activeRig,
+                                        preset = com.sarim.studio.editor.KinetiFrameRigBridge.RootMotionPresetKind.PRESENT_BOUNCE,
+                                        totalFrames = scene.durationFrames,
+                                        fps = current.framesPerSecond.coerceAtLeast(1),
+                                    )
+                                    scene.copy(characterRigs = scene.characterRigs.map { if (it.id == updated.id) updated else it })
+                                }
+                            }) { Text("Root Bounce") }
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                updateFirstScene { scene ->
+                                    val updated = com.sarim.studio.editor.KinetiFrameRigBridge.recordFingerPerformanceSample(
+                                        rig = activeRig,
+                                        frame = safeFrame.toInt(),
+                                        targetX = (activeRig.rootX + 0.08f).coerceIn(0.15f, 0.85f),
+                                        targetY = (activeRig.rootY - 0.04f).coerceIn(0.2f, 0.85f),
+                                    )
+                                    scene.copy(characterRigs = scene.characterRigs.map { if (it.id == updated.id) updated else it })
+                                }
+                            }) { Text("Record Pose") }
+                        }
                     }
                 }
             }

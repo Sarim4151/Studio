@@ -105,4 +105,27 @@ object CharacterAnimationEngine {
         }
         return targetRig.copy(bones = updatedBones)
     }
+
+    /** Creates KinetiFrame-inspired 4-view sample actor Tavi with semantic limb roles & expressions. */
+    fun createTaviRig(name: String = "Tavi"): CharacterRig {
+        val body = RigBone(name = "Body", length = 0.16f, restRotationDegrees = 0f, thickness = 0.044f, colorArgb = 0xFF7B61FF.toInt(), role = RigBoneRole.BODY)
+        val neck = RigBone(name = "Neck", parentId = body.id, length = 0.035f, restRotationDegrees = 0f, thickness = 0.022f, colorArgb = 0xFFFFD6BA.toInt(), role = RigBoneRole.NECK)
+        val head = RigBone(name = "Head", parentId = neck.id, length = 0.095f, restRotationDegrees = 0f, thickness = 0.056f, colorArgb = 0xFFFFD6BA.toInt(), role = RigBoneRole.HEAD)
+        val lArmU = RigBone(name = "Left Upper Arm", parentId = body.id, length = 0.095f, restRotationDegrees = -135f, thickness = 0.020f, colorArgb = 0xFF9F8CFF.toInt(), role = RigBoneRole.LEFT_ARM_UPPER)
+        val lArmL = RigBone(name = "Left Forearm", parentId = lArmU.id, length = 0.085f, restRotationDegrees = 20f, thickness = 0.017f, colorArgb = 0xFFFFD6BA.toInt(), role = RigBoneRole.LEFT_ARM_LOWER)
+        val rArmU = RigBone(name = "Right Upper Arm", parentId = body.id, length = 0.095f, restRotationDegrees = 135f, thickness = 0.020f, colorArgb = 0xFF9F8CFF.toInt(), role = RigBoneRole.RIGHT_ARM_UPPER)
+        val rArmL = RigBone(name = "Right Forearm", parentId = rArmU.id, length = 0.085f, restRotationDegrees = -20f, thickness = 0.017f, colorArgb = 0xFFFFD6BA.toInt(), role = RigBoneRole.RIGHT_ARM_LOWER)
+        val lLegU = RigBone(name = "Left Thigh", parentId = body.id, length = 0.105f, restRotationDegrees = -165f, thickness = 0.024f, colorArgb = 0xFF2E3454.toInt(), role = RigBoneRole.LEFT_LEG_UPPER)
+        val lLegL = RigBone(name = "Left Shin", parentId = lLegU.id, length = 0.095f, restRotationDegrees = 8f, thickness = 0.020f, colorArgb = 0xFF2E3454.toInt(), role = RigBoneRole.LEFT_LEG_LOWER)
+        val rLegU = RigBone(name = "Right Thigh", parentId = body.id, length = 0.105f, restRotationDegrees = 165f, thickness = 0.024f, colorArgb = 0xFF2E3454.toInt(), role = RigBoneRole.RIGHT_LEG_UPPER)
+        val rLegL = RigBone(name = "Right Shin", parentId = rLegU.id, length = 0.095f, restRotationDegrees = -8f, thickness = 0.020f, colorArgb = 0xFF2E3454.toInt(), role = RigBoneRole.RIGHT_LEG_LOWER)
+        return CharacterRig(
+            name = name,
+            bones = listOf(body, neck, head, lArmU, lArmL, rArmU, rArmL, lLegU, lLegL, rLegU, rLegL),
+            activeView = com.donnclab.kinetiframe.core.actor.rigging.ActorView.THREE_QUARTER,
+            facialKeyframes = listOf(
+                com.sarim.studio.model.FacialKeyframe(0, mouthOpen = 0.25f, expression = com.sarim.studio.model.CharacterExpression.HAPPY, viseme = com.sarim.studio.model.LipSyncViseme.E_WIDE),
+            ),
+        )
+    }
 }

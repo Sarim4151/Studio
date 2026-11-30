@@ -7,14 +7,20 @@ import com.donnclab.kinetiframe.core.actor.artwork.SkinGrid
 import com.donnclab.kinetiframe.core.actor.artwork.SkinMesh
 import com.donnclab.kinetiframe.core.actor.artwork.SkinSourceSize
 import com.donnclab.kinetiframe.core.actor.artwork.SkinVertex
+import com.donnclab.kinetiframe.core.actor.motion.PerformancePlayback
+import com.donnclab.kinetiframe.core.actor.motion.PerformanceTiming
+import com.donnclab.kinetiframe.core.actor.rigging.ActorView
 import com.donnclab.kinetiframe.core.geometry.Point2
+import com.donnclab.kinetiframe.engine.rigging.motion.PerformanceClock
 import com.donnclab.kinetiframe.engine.math.Fabrik
 import com.donnclab.kinetiframe.engine.rigging.math.BendLimits
 import com.donnclab.kinetiframe.engine.rigging.math.BendSide
 import com.donnclab.kinetiframe.engine.rigging.math.SkinDeformation
 import com.donnclab.kinetiframe.engine.rigging.math.TwoBoneIk
 import com.sarim.studio.model.CharacterMesh
+import com.sarim.studio.model.ActorViewKeyframe
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.RootMotionKeyframe
 import com.sarim.studio.model.RigBone
 import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.RigKeyframe
@@ -257,5 +263,125 @@ object KinetiFrameRigBridge {
         if (d > 180f) d -= 360f
         if (d < -180f) d += 360f
         return d
+    }
+
+    enum class RootMotionPresetKind {
+        PRESENT_BOUNCE,
+        WALK_ACROSS,
+        WAVE_GREET,
+        JUMP_ARC,
+        HOVER_FLOAT,
+    }
+
+    data class SampledCharacterPose(
+        val rootX: Float,
+        val rootY: Float,
+        val scale: Float,
+        val view: ActorView,
+    )
+
+    /** Interpolates rootX, rootY, scale, and ActorView at [frame] from rig keyframes. */
+    fun sampleCharacterPoseAt(rig: CharacterRig, frame: Float): SampledCharacterPose {
+        val view = rig.viewKeyframes.lastOrNull { it.frame <= frame }?.view ?: rig.activeView
+        val keys = rig.rootMotionKeyframes
+        if (keys.isEmpty()) return SampledCharacterPose(rig.rootX, rig.rootY, rig.scale, view)
+        val before = keys.lastOrNull { it.frame <= frame }
+        val after = keys.firstOrNull { it.frame >= frame }
+        if (before == null) return SampledCharacterPose(after!!.rootX, after.rootY, after.scale, view)
+        if (after == null || before.frame == after.frame) {
+            return SampledCharacterPose(before.rootX, before.rootY, before.scale, view)
+        }
+        val t = ((frame - before.frame) / (after.frame - before.frame)).coerceIn(0f, 1f)
+        return SampledCharacterPose(
+            rootX = before.rootX + (after.rootX - before.rootX) * t,
+            rootY = before.rootY + (after.rootY - before.rootY) * t,
+            scale = before.scale + (after.scale - before.scale) * t,
+            view = view,
+        )
+    }
+
+    fun switchActorViewAtFrame(rig: CharacterRig, frame: Int, view: ActorView): CharacterRig {
+        val nextKeys = (rig.viewKeyframes.filterNot { it.frame == frame } + ActorViewKeyframe(frame, view))
+            .sortedBy { it.frame }
+        return rig.copy(activeView = if (frame == 0) view else rig.activeView, viewKeyframes = nextKeys)
+    }
+
+    /**
+     * Generates deterministic root-motion and rotation keyframes using KinetiFrame's [PerformanceClock].
+     */
+    fun applyPresetRootMotionProgram(
+        rig: CharacterRig,
+        preset: RootMotionPresetKind,
+        totalFrames: Int,
+        fps: Int = 24,
+        playback: PerformancePlayback = PerformancePlayback.LOOP,
+    ): CharacterRig {
+        if (totalFrames < 4) return rig
+        val cycleMicros = 2_000_000L
+        val timing = PerformanceTiming(durationMicros = cycleMicros, playback = playback)
+        val step = (fps / 4).coerceAtLeast(3)
+        val frames = (0 until totalFrames step step).toList() + listOf((totalFrames - 1).coerceAtLeast(1))
+        val rootKeys = frames.distinct().map { f ->
+            val rawMicros = (f.toLong() * 1_000_000L) / fps.coerceAtLeast(1)
+            val normMicros = PerformanceClock.normalize(timing, rawMicros)
+            val phase = (normMicros.toDouble() / cycleMicros.toDouble()) * 2.0 * PI
+            when (preset) {
+                RootMotionPresetKind.PRESENT_BOUNCE -> RootMotionKeyframe(
+                    frame = f,
+                    rootX = rig.rootX + 0.015f * sin(phase).toFloat(),
+                    rootY = rig.rootY - kotlin.math.abs(sin(phase)).toFloat() * 0.018f,
+                    scale = rig.scale,
+                )
+                RootMotionPresetKind.WALK_ACROSS -> {
+                    val progress = f.toFloat() / totalFrames.coerceAtLeast(1)
+                    RootMotionKeyframe(
+                        frame = f,
+                        rootX = (rig.rootX - 0.12f + progress * 0.28f).coerceIn(0.1f, 0.9f),
+                        rootY = rig.rootY - kotlin.math.abs(sin(phase * 2.0)).toFloat() * 0.016f,
+                        scale = rig.scale,
+                    )
+                }
+                RootMotionPresetKind.WAVE_GREET -> RootMotionKeyframe(
+                    frame = f,
+                    rootX = rig.rootX,
+                    rootY = rig.rootY - 0.012f * (0.5f + 0.5f * sin(phase).toFloat()),
+                    scale = rig.scale,
+                )
+                RootMotionPresetKind.JUMP_ARC -> RootMotionKeyframe(
+                    frame = f,
+                    rootX = rig.rootX + 0.04f * sin(phase * 0.5).toFloat(),
+                    rootY = rig.rootY - kotlin.math.abs(sin(phase)).toFloat() * 0.08f,
+                    scale = rig.scale,
+                )
+                RootMotionPresetKind.HOVER_FLOAT -> RootMotionKeyframe(
+                    frame = f,
+                    rootX = rig.rootX + 0.025f * cos(phase).toFloat(),
+                    rootY = rig.rootY + 0.03f * sin(phase).toFloat(),
+                    scale = rig.scale,
+                )
+            }
+        }
+        return rig.copy(rootMotionKeyframes = rootKeys.sortedBy { it.frame })
+    }
+
+    /**
+     * Records a live finger-performance sample at [frame]: if [endBoneId] is provided, solves IK
+     * for that limb; otherwise records root-motion trajectory directly from the user's touch.
+     */
+    fun recordFingerPerformanceSample(
+        rig: CharacterRig,
+        frame: Int,
+        targetX: Float,
+        targetY: Float,
+        endBoneId: String? = null,
+    ): CharacterRig {
+        val safeFrame = frame.coerceAtLeast(0)
+        if (endBoneId != null) {
+            return solveChainIkAtFrame(rig, endBoneId, targetX, targetY, safeFrame)
+        }
+        val nextRootKeys = (rig.rootMotionKeyframes.filterNot { it.frame == safeFrame } +
+            RootMotionKeyframe(safeFrame, targetX.coerceIn(0.05f, 0.95f), targetY.coerceIn(0.1f, 0.95f), rig.scale))
+            .sortedBy { it.frame }
+        return rig.copy(rootMotionKeyframes = nextRootKeys)
     }
 }

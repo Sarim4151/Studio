@@ -294,4 +294,45 @@ class Unified2dAnimationEngineTest {
         assertEquals(4, deformed.size)
         assertTrue(deformed.all { it.isFinite() })
     }
+
+    @Test
+    fun kinetiFrameFullFeatureSuiteTaviViewsRootMotionStampsAndArchiveCodecWork() {
+        val tavi = CharacterAnimationEngine.createTaviRig("Tavi")
+        val withView = KinetiFrameRigBridge.switchActorViewAtFrame(
+            tavi,
+            12,
+            com.donnclab.kinetiframe.core.actor.rigging.ActorView.PROFILE,
+        )
+        val withMotion = KinetiFrameRigBridge.applyPresetRootMotionProgram(
+            withView,
+            KinetiFrameRigBridge.RootMotionPresetKind.WALK_ACROSS,
+            totalFrames = 48,
+            fps = 24,
+        )
+        val withPerf = KinetiFrameRigBridge.recordFingerPerformanceSample(withMotion, 24, 0.66f, 0.44f)
+        val sampled = KinetiFrameRigBridge.sampleCharacterPoseAt(withPerf, 24f)
+        assertEquals(com.donnclab.kinetiframe.core.actor.rigging.ActorView.PROFILE, sampled.view)
+        assertEquals(0.66f, sampled.rootX, 0.01f)
+
+        var track = FrameDrawingTrack(name = "FX")
+        track = FrameDrawingEditor.toggleGridAndRulers(track, grid = true, rulers = true)
+        assertTrue(track.gridEnabled && track.rulersEnabled)
+        track = FrameDrawingEditor.applyFloodFill(track, 0, 0.5f, 0.5f, 0xFF7B61FF.toInt())
+        assertTrue(track.frames.single().strokes.single().filled)
+        track = FrameDrawingEditor.applySmudge(track, 0, 0.5f, 0.5f, 0.6f, 0.4f)
+        track = FrameDrawingEditor.applyBlur(track, 0, 0.5f, 0.5f)
+        assertTrue(track.frames.single().strokes.single().blurRadius > 0f)
+        val stamp = FrameDrawingEditor.builtInStampPacks.first().items.first()
+        track = FrameDrawingEditor.placeStamp(track, 2, stamp)
+        assertTrue(track.frames.any { it.frame == 2 && it.strokes.isNotEmpty() })
+        track = FrameDrawingEditor.applyLassoCut(track, 2, 0f, 0f, 1f, 1f)
+        assertTrue(track.frames.first { it.frame == 2 }.strokes.isEmpty())
+
+        val kframeJson = KinetiFrameArchiveCodec.exportKframeActor(withPerf, listOf(track))
+        val decodedActor = KinetiFrameArchiveCodec.importKframeActor(kframeJson)
+        assertEquals("Tavi", decodedActor.rig.name)
+        val kpackJson = KinetiFrameArchiveCodec.exportKpack(FrameDrawingEditor.builtInStampPacks.first())
+        val decodedPack = KinetiFrameArchiveCodec.importKpack(kpackJson)
+        assertEquals(FrameDrawingEditor.builtInStampPacks.first().id, decodedPack.id)
+    }
 }

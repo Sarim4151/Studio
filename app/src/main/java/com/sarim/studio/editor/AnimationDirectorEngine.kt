@@ -150,13 +150,25 @@ object AnimationDirectorEngine {
             val rawRig = when {
                 "animal" in lower || "dog" in lower || "cat" in lower || "creature" in lower -> CharacterAnimationEngine.createQuadrupedRig("Companion")
                 "bird" in lower || "flight" in lower || "wing" in lower -> CharacterAnimationEngine.createWingedCreatureRig("Flyer")
-                else -> CharacterAnimationEngine.createRobotRig("Studio Presenter")
+                "robot" in lower || "bot" in lower || "mech" in lower -> CharacterAnimationEngine.createRobotRig("Studio Bot")
+                else -> CharacterAnimationEngine.createTaviRig("Tavi")
             }.copy(rootX = 0.18f, rootY = 0.62f, scale = 0.85f)
             val lipSyncedRig = if (pcmAudioForLipSync != null && pcmAudioForLipSync.size >= 2) {
                 CharacterAnimationEngine.applyAudioLipSync(rawRig, pcmAudioForLipSync, 44_100, fps)
             } else rawRig
+            val viewSwitchedRig = KinetiFrameRigBridge.switchActorViewAtFrame(
+                KinetiFrameRigBridge.switchActorViewAtFrame(lipSyncedRig, 0, com.donnclab.kinetiframe.core.actor.rigging.ActorView.FRONT),
+                (totalFrames / 3).coerceAtLeast(1),
+                com.donnclab.kinetiframe.core.actor.rigging.ActorView.THREE_QUARTER,
+            )
+            val rootMotionRig = KinetiFrameRigBridge.applyPresetRootMotionProgram(
+                rig = viewSwitchedRig,
+                preset = if ("walk" in lower || "flight" in lower) KinetiFrameRigBridge.RootMotionPresetKind.WALK_ACROSS else KinetiFrameRigBridge.RootMotionPresetKind.PRESENT_BOUNCE,
+                totalFrames = totalFrames,
+                fps = fps,
+            )
             val ikAnimatedRig = KinetiFrameRigBridge.applyAutomaticAiGesturePose(
-                rig = lipSyncedRig,
+                rig = rootMotionRig,
                 totalFrames = totalFrames,
                 fps = fps,
                 energeticMotion = true,
@@ -187,6 +199,10 @@ object AnimationDirectorEngine {
             )
             var drawingTrack = FrameDrawingTrack(name = "AI Sketch Layer", frames = listOf(frame0, frame12))
             drawingTrack = FrameDrawingEditor.insertInBetweenFrame(drawingTrack, 0, 12, 6)
+            val accentStamp = FrameDrawingEditor.builtInStampPacks.firstOrNull()?.items?.firstOrNull()
+            if (accentStamp != null) {
+                drawingTrack = FrameDrawingEditor.placeStamp(drawingTrack, 6, accentStamp, centerX = 0.78f, centerY = 0.22f, scale = 0.22f)
+            }
             scene = scene.copy(drawingTracks = scene.drawingTracks + drawingTrack)
         }
 

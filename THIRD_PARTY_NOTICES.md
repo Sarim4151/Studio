@@ -9,6 +9,9 @@ This project incorporates modular components from the following open-source proj
 - **Integrated Module**: `modules/kinetiframe-engine` (`:kinetiframe-engine`)
 - **Included Components**:
   - `Point2` (`core/geometry`)
+  - `ActorView` (`core/actor/rigging`)
+  - `PerformancePlayback`, `CurveInterpolation`, `PerformanceTiming`, `PresetClockMode`, `PresetTiming` (`core/actor/motion`)
   - `SkinAffine`, `SkinMesh`, `ArtworkSkin` + serializers (`core/actor/artwork`)
   - `Fabrik` multi-bone inverse kinematics (`engine/math`)
   - `TwoBoneIk`, `BendLimits`, `SkinDeformation` dual-quaternion mesh skinning (`engine/rigging/math`)
+  - `PerformanceClock` (`engine/rigging/motion`)

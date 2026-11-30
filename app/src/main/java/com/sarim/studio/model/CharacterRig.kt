@@ -1,5 +1,6 @@
 package com.sarim.studio.model
 
+import com.donnclab.kinetiframe.core.actor.rigging.ActorView
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -52,6 +53,28 @@ enum class LipSyncViseme { X_REST, M_CLOSED, A_OPEN, E_WIDE, O_ROUND, F_TEETH }
 enum class CharacterExpression { NEUTRAL, HAPPY, SURPRISED, SPEAKING, FOCUSED }
 
 @Serializable
+data class ActorViewKeyframe(
+    val frame: Int,
+    val view: ActorView,
+) {
+    init { require(frame >= 0) }
+}
+
+@Serializable
+data class RootMotionKeyframe(
+    val frame: Int,
+    val rootX: Float,
+    val rootY: Float,
+    val scale: Float = 1f,
+) {
+    init {
+        require(frame >= 0)
+        require(rootX.isFinite() && rootY.isFinite())
+        require(scale.isFinite() && scale in 0.1f..5f)
+    }
+}
+
+@Serializable
 data class FacialKeyframe(
     val frame: Int,
     val mouthOpen: Float = 0f,
@@ -79,6 +102,9 @@ data class CharacterRig(
     val meshes: List<CharacterMesh> = emptyList(),
     val artworkParts: List<ArtworkPartDefinition> = emptyList(),
     val facialKeyframes: List<FacialKeyframe> = emptyList(),
+    val activeView: ActorView = ActorView.FRONT,
+    val viewKeyframes: List<ActorViewKeyframe> = emptyList(),
+    val rootMotionKeyframes: List<RootMotionKeyframe> = emptyList(),
 ) {
     init {
         require(name.isNotBlank())
