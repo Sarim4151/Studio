@@ -13,4 +13,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Studio"
-include(":app")
+include(":app", ":kinetiframe-engine")
+project(":kinetiframe-engine").projectDir = file("modules/kinetiframe-engine")

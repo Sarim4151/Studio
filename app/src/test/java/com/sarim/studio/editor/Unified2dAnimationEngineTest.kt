@@ -179,6 +179,7 @@ class Unified2dAnimationEngineTest {
         assertTrue("Video track present", scene.tracks.any { it.kind == TimelineTrackKind.VIDEO && it.clips.isNotEmpty() })
         assertTrue("Audio track present", scene.tracks.any { it.kind == TimelineTrackKind.AUDIO && it.clips.isNotEmpty() })
         assertTrue("Character rig with lip-sync present", scene.characterRigs.isNotEmpty() && scene.characterRigs.single().facialKeyframes.isNotEmpty())
+        assertTrue("AI KinetiFrame IK keyframes generated automatically", scene.characterRigs.single().bones.any { it.keyframes.isNotEmpty() })
         assertTrue("Frame-by-frame drawing track present", scene.drawingTracks.isNotEmpty() && scene.drawingTracks.single().frames.size >= 3)
         assertTrue("Motion graphics & labels present", scene.graphics.isNotEmpty())
         assertTrue("2D camera keyframes present", scene.camera.keyframes.size >= 2)
@@ -264,5 +265,33 @@ class Unified2dAnimationEngineTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun kinetiFrameIkAndDualQuaternionSkinningIntegrateWithStudioRigs() {
+        val robot = CharacterAnimationEngine.createRobotRig("IK Bot")
+        val hand = robot.bones.first { it.role == RigBoneRole.RIGHT_ARM_LOWER }
+        val posed = KinetiFrameRigBridge.solveChainIkAtFrame(
+            rig = robot,
+            endBoneId = hand.id,
+            targetX = robot.rootX + 0.16f,
+            targetY = robot.rootY - 0.14f,
+            frame = 12,
+        )
+        val solvedHand = posed.bones.first { it.id == hand.id }
+        assertTrue(solvedHand.keyframes.any { it.frame == 12 })
+
+        val upperArm = posed.bones.first { it.role == RigBoneRole.RIGHT_ARM_UPPER }
+        val mesh = CharacterMesh(
+            name = "Arm",
+            vertices = listOf(
+                CharacterMeshVertex(0.5f, 0.5f, listOf(BoneInfluence(upperArm.id, 0.5f), BoneInfluence(hand.id, 0.5f))),
+                CharacterMeshVertex(0.6f, 0.55f, listOf(BoneInfluence(hand.id, 1f))),
+            ),
+            triangleIndices = emptyList(),
+        )
+        val deformed = KinetiFrameRigBridge.deformCharacterMeshWithKinetiFrame(posed, mesh, 12f)
+        assertEquals(4, deformed.size)
+        assertTrue(deformed.all { it.isFinite() })
     }
 }

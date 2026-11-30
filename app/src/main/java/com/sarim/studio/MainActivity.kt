@@ -1788,6 +1788,17 @@ private fun ProjectEditor(
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.WALK) }) { Text("Walk") }
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.RUN) }) { Text("Run") }
                         OutlinedButton(modifier = Modifier.weight(1f), onClick = { applyLocomotion(RigMotionPreset.FLIGHT) }) { Text("Flap") }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                            val posedRig = com.sarim.studio.editor.KinetiFrameRigBridge.applyAutomaticAiGesturePose(
+                                rig = activeRig,
+                                totalFrames = activeScene.durationFrames,
+                                fps = current.framesPerSecond.coerceAtLeast(1),
+                            )
+                            val updatedScene = activeScene.copy(
+                                characterRigs = activeScene.characterRigs.map { if (it.id == posedRig.id) posedRig else it },
+                            )
+                            applyEdit(current.copy(scenes = current.scenes.map { if (it.id == updatedScene.id) updatedScene else it }))
+                        }) { Text("AI IK") }
                     }
                 }
             }

@@ -155,7 +155,13 @@ object AnimationDirectorEngine {
             val lipSyncedRig = if (pcmAudioForLipSync != null && pcmAudioForLipSync.size >= 2) {
                 CharacterAnimationEngine.applyAudioLipSync(rawRig, pcmAudioForLipSync, 44_100, fps)
             } else rawRig
-            scene = scene.copy(characterRigs = scene.characterRigs + lipSyncedRig)
+            val ikAnimatedRig = KinetiFrameRigBridge.applyAutomaticAiGesturePose(
+                rig = lipSyncedRig,
+                totalFrames = totalFrames,
+                fps = fps,
+                energeticMotion = true,
+            )
+            scene = scene.copy(characterRigs = scene.characterRigs + ikAnimatedRig)
         }
 
         if (SceneModality.FRAME_BY_FRAME_SKETCH in modalities) {
