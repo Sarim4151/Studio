@@ -23,7 +23,23 @@ object AnimationProductionPlaybook {
 }
 
 class ReferenceKnowledgeStore(private val rootDir: File) {
-    constructor(context: Context) : this(File(context.applicationContext.filesDir, "knowledge").apply { mkdirs() })
+    constructor(context: Context) : this(File(context.applicationContext.filesDir, "knowledge").apply { mkdirs() }) {
+        seedBundledAssetsIfMissing(context.applicationContext)
+    }
+
+    private fun seedBundledAssetsIfMissing(context: Context) {
+        val assetNames = runCatching { context.assets.list("knowledge").orEmpty().toList() }.getOrDefault(emptyList())
+        for (name in assetNames) {
+            if (!name.endsWith(".md", ignoreCase = true) && !name.endsWith(".txt", ignoreCase = true)) continue
+            val dest = File(rootDir, name)
+            if (dest.exists()) continue
+            runCatching {
+                context.assets.open("knowledge/$name").use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+    }
 
     private val resolverContext: Context? = null
 

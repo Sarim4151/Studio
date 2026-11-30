@@ -339,4 +339,21 @@ class Unified2dAnimationEngineTest {
         val decodedPack = KinetiFrameArchiveCodec.importKpack(kpackJson)
         assertEquals(FrameDrawingEditor.builtInStampPacks.first().id, decodedPack.id)
     }
+
+    @Test
+    fun bundledKnowledgePackAssetsAreValidAndRetrievable() {
+        val candidates = listOf(
+            java.io.File("src/main/assets/knowledge"),
+            java.io.File("app/src/main/assets/knowledge"),
+        )
+        val assetsDir = candidates.firstOrNull { it.isDirectory }
+            ?: error("Bundled knowledge assets directory not found")
+        val mdFiles = assetsDir.listFiles { f -> f.isFile && f.extension.equals("md", ignoreCase = true) }.orEmpty()
+        assertTrue(mdFiles.size >= 12)
+        val store = ReferenceKnowledgeStore(assetsDir)
+        val ikResult = store.retrieveRelevantExcerpts("Tavi TwoBoneIk bounce lip-sync")
+        assertTrue(ikResult.contains("01_2d_animation_principles_and_ik.md") || ikResult.contains("05_audio_lipsync_and_export_qa.md"))
+        val mythResult = store.retrieveRelevantExcerpts("dark mythology torchlight silhouette pacing")
+        assertTrue(mythResult.contains("11_mythology_and_history_visual_direction.md") || mythResult.contains("03_youtube_shorts_and_longform_pacing.md"))
+    }
 }
