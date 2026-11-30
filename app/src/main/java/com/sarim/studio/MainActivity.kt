@@ -61,6 +61,9 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
@@ -402,6 +405,7 @@ private fun ProjectEditor(
     var showMissingAssets by remember { mutableStateOf(false) }
     var showMultitrackEditor by remember { mutableStateOf(false) }
     var showCreativeLibrary by remember { mutableStateOf(false) }
+    var fullscreenPreview by remember { mutableStateOf(false) }
     var showAiAutoEdit by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
@@ -994,66 +998,6 @@ private fun ProjectEditor(
                     .padding(4.dp),
             ) {
                 Column(Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            current.title.take(18),
-                            color = Color(0xFFE4E1EF),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        Text(
-                            "${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s · F${safeFrame.toInt()}",
-                            color = Color(0xFFE05A52),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        Text(
-                            "Creative FX",
-                            color = Color(0xFFE0B7FF),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .background(Color(0xFF2F2347), RoundedCornerShape(8.dp))
-                                .clickable { showCreativeLibrary = true }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                        Text(
-                            "Missing Assets",
-                            color = Color(0xFF83D9C4),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
-                                .clickable { showMissingAssets = true }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                        if (current.productionAuditNotes.isNotEmpty()) {
-                            Text(
-                                "Audit (${current.productionAuditNotes.size})",
-                                color = Color(0xFFFFC66D),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier
-                                    .background(Color(0xFF252534), RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        productionAuditNotesForDialog = current.productionAuditNotes
-                                        showProductionAuditNotes = true
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
                 val activeHwVideo = remember(isPlaying, previewScene, previewFrame.toInt(), current.framesPerSecond) {
                     if (!isPlaying || previewScene == null) null
                     else {
@@ -1402,10 +1346,13 @@ private fun ProjectEditor(
                         studioRadialWheelBlock(160, Modifier.width(216.dp).fillMaxHeight())
                     }
                 } else {
-                    // PORTRAIT TOP BAR
+                    // LIBRECUTS-STYLE TOP BAR (Back, Title/Res, Undo, Redo, Fullscreen, Export)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(14.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF12121A), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         IconButton(onClick = {
@@ -1415,11 +1362,11 @@ private fun ProjectEditor(
                                     .onSuccess { saveStatus = "All changes saved"; onBack() }
                                     .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
                             }
-                        }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+                        }) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFFE4E1EF)) }
                         Column(Modifier.weight(1f)) {
-                            Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(current.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, color = Color.White)
                             Text("${current.width}×${current.height} · ${current.framesPerSecond}fps",
-                                color = Color.Gray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                color = Color(0xFF8C8CA0), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         IconButton(onClick = { undoEdit() }, enabled = history.undo.isNotEmpty()) {
                             Icon(Icons.Filled.Undo, contentDescription = "Undo")
@@ -1427,97 +1374,96 @@ private fun ProjectEditor(
                         IconButton(onClick = { redoEdit() }, enabled = history.redo.isNotEmpty()) {
                             Icon(Icons.Filled.Redo, contentDescription = "Redo")
                         }
-                        IconButton(onClick = {
-                            scope.launch {
-                                saveStatus = "Saving…"
-                                runCatching { onSave(current) }
-                                    .onSuccess { saveStatus = "All changes saved"; Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show() }
-                                    .onFailure { saveStatus = "Save failed · ${it.message ?: "Unknown error"}" }
-                            }
-                        }) { Icon(Icons.Filled.Save, contentDescription = "Save", tint = Color(0xFFB8A6FF)) }
-                    }
-                    // PORTRAIT PREVIEW
-                    previewCanvasBlock(
-                        Modifier.fillMaxWidth()
-                            .aspectRatio(
-                                (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
-                                    .coerceIn(0.55f, 2.4f),
+                        IconButton(onClick = { fullscreenPreview = !fullscreenPreview }) {
+                            Icon(
+                                if (fullscreenPreview) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                contentDescription = "Fullscreen Preview",
+                                tint = Color(0xFFD6CEFF),
                             )
-                            .heightIn(max = previewMaxHeight, min = 135.dp),
-                    )
-                    // PORTRAIT COMPACT RADIAL WHEEL + TRANSPORT STRIP
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.fillMaxWidth().background(Color(0xFF171720), RoundedCornerShape(10.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                IconButton(onClick = { currentFrame = (safeFrame - 1f).coerceAtLeast(0f); isPlaying = false }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Prev")
-                                }
-                                Slider(
-                                    value = safeFrame,
-                                    onValueChange = { currentFrame = it },
-                                    valueRange = 0f..maxFrame.toFloat(),
-                                    modifier = Modifier.weight(1f).height(24.dp),
-                                )
-                                IconButton(onClick = { currentFrame = (safeFrame + 1f).coerceAtMost(maxFrame.toFloat()); isPlaying = false }, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Next")
-                                }
-                            }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Button(
-                                    onClick = { showDirector = true },
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("✦ AI Director", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                                OutlinedButton(
-                                    onClick = {
-                                        autoGenerationStatus = null
-                                        showAutoGenerator = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("Auto", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                            }
-                            if (current.directorPlan?.script != null) {
-                                OutlinedButton(
-                                    onClick = { showNarrationDraft = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) { Text("Script & Claims", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                            }
                         }
-                        studioRadialWheelBlock(132, Modifier.size(164.dp))
+                        Button(
+                            onClick = {
+                                val preflight = VideoExportValidator.inspect(current, allowAudioTracks = true)
+                                if (preflight.canExport) {
+                                    val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
+                                    exportLauncher.launch("$safeName.mp4")
+                                } else {
+                                    Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            enabled = exportProgress == null,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(if (exportProgress == null) "Export" else "${(exportProgress!! * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                    // PORTRAIT WORKSPACE TABS
+
+                    // LARGE CLEAN LIBRECUTS VIDEO PREVIEW
+                    previewCanvasBlock(
+                        if (fullscreenPreview) {
+                            Modifier.fillMaxWidth().weight(1f)
+                        } else {
+                            Modifier.fillMaxWidth()
+                                .aspectRatio(
+                                    (current.width.toFloat().coerceAtLeast(1f) / current.height.toFloat().coerceAtLeast(1f))
+                                        .coerceIn(0.6f, 2.2f),
+                                )
+                                .heightIn(max = 260.dp, min = 165.dp)
+                        },
+                    )
+
+                    // LIBRECUTS TRANSPORT & SCRUBBER BAR
                     Row(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFF14141C), RoundedCornerShape(10.dp)).padding(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF14141E), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        listOf(
-                            "TIMELINE" to "Timeline",
-                            "GRAPHICS" to "Graphics & Rigs",
-                            "TOOLS" to "Tools & Export",
-                        ).forEach { (tabId, label) ->
-                            if (activeWorkspaceTab == tabId) {
-                                Button(
-                                    onClick = { activeWorkspaceTab = tabId },
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                            } else {
-                                TextButton(
-                                    onClick = { activeWorkspaceTab = tabId },
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = Color(0xFFAAAAB8)) }
-                            }
+                        IconButton(
+                            onClick = { isPlaying = !isPlaying },
+                            modifier = Modifier.size(34.dp).background(Color(0xFF5D4BB5), CircleShape),
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
+                        Text(
+                            "${"%.1f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s",
+                            color = Color(0xFFE05A52),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Slider(
+                            value = safeFrame,
+                            onValueChange = { currentFrame = it },
+                            valueRange = 0f..maxFrame.toFloat(),
+                            modifier = Modifier.weight(1f).height(24.dp),
+                        )
+                        Text(
+                            "${"%.1f".format(maxFrame.toFloat() / current.framesPerSecond.coerceAtLeast(1))}s",
+                            color = Color(0xFF8C8CA0),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        if (current.directorPlan?.script != null) {
+                            Text(
+                                "Script",
+                                color = Color(0xFF83D9C4),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .background(Color(0xFF232333), RoundedCornerShape(6.dp))
+                                    .clickable { showNarrationDraft = true }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (saveStatus.startsWith("Save failed")) {                        }
                     }
                 }
 
@@ -1532,6 +1478,7 @@ private fun ProjectEditor(
                 }
 
                 // LOWER WORKSPACE ZONE (Full-Width Timeline by default, or Graphics/Tools)
+                if (!fullscreenPreview) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(if (isLandscape) 0.44f else 1f)
                         .background(Color(0xFF121218), RoundedCornerShape(10.dp))
@@ -2175,9 +2122,44 @@ private fun ProjectEditor(
                         }
                     }
                 }
+                }
+                if (!isLandscape) {
+                    // LIBRECUTS-STYLE FIXED BOTTOM ICON TOOLBAR
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF14141E), RoundedCornerShape(12.dp))
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            Triple("Media", Icons.Filled.PhotoLibrary, Color(0xFF4F91D8)) to { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                            Triple("Audio", Icons.Filled.AudioFile, Color(0xFFB58A4C)) to { audioPicker.launch(arrayOf("audio/*")) },
+                            Triple("FX / Text", Icons.Filled.AutoAwesome, Color(0xFFE0B7FF)) to { showCreativeLibrary = true },
+                            Triple("AI Director", Icons.Filled.Movie, Color(0xFFE05A52)) to { showDirector = true },
+                            Triple("Online", Icons.Filled.Search, Color(0xFF83D9C4)) to { showAssetBrowser = true },
+                            Triple("Missing", Icons.Filled.Build, Color(0xFFFFC66D)) to { showMissingAssets = true },
+                            Triple(if (activeWorkspaceTab == "TIMELINE") "Tools" else "Timeline", Icons.Filled.Tune, Color(0xFFD6CEFF)) to {
+                                activeWorkspaceTab = if (activeWorkspaceTab == "TIMELINE") "TOOLS" else "TIMELINE"
+                                fullscreenPreview = false
+                            },
+                        ).forEach { (meta, action) ->
+                            val (label, icon, tint) = meta
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clickable(onClick = action)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                                Text(label, color = Color(0xFFE4E1EF), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
-        }
-    }
 
     if (showFrameDrawingDialog && activeDrawingTrack != null) {
         FrameDrawingDialog(
