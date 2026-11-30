@@ -416,7 +416,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                         canvas.drawText(displayText, pxX, pxY, paint)
                     }
                     val karaokeWords = if (style.animation == TextAnimationPreset.KARAOKE) {
-                        displayText.split(Regex("\s+")).filter { it.isNotBlank() }
+                        displayText.split(Regex("\\s+")).filter { it.isNotBlank() }
                     } else emptyList()
                     if (karaokeWords.size >= 2) {
                         val wordProg = if (linked && element.timelineDurationFrames > 0) {
