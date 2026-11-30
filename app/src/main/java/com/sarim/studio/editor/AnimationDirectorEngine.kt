@@ -1,6 +1,9 @@
 package com.sarim.studio.editor
 
+import com.sarim.studio.ai.DirectorModelProvider
+import com.sarim.studio.ai.DirectorPlan
 import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.StoryboardScene
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
 import com.sarim.studio.model.CameraKeyframe
@@ -12,26 +15,116 @@ import com.sarim.studio.model.KeyframeEasing
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.SceneCamera
 import com.sarim.studio.model.StudioProject
+import kotlinx.coroutines.CancellationException
+
+enum class SceneModality {
+    VIDEO_FOOTAGE,
+    RIGGED_CHARACTER,
+    ANIMATED_CHART_DIAGRAM,
+    FRAME_BY_FRAME_SKETCH,
+    HYBRID,
+}
+
+data class SceneChoreographyDecision(
+    val sceneIndex: Int,
+    val sceneTitle: String,
+    val modality: SceneModality,
+    val rationale: String,
+)
 
 /**
  * Stage 7 Unified Animation Director:
- * Combines real video/image footage, 2D skeletal characters + lip-sync, frame-by-frame drawings,
- * editable motion graphics (charts/counters/diagrams), 2D camera pan/zoom, particles, and audio
- * into ONE cohesive, editable StudioProject — working with Gemini when configured and cleanly offline without it.
+ * Uses Gemini (via DirectorModelProvider when configured) or offline deterministic heuristics
+ * to decide per-scene choreography (video footage vs. rigged character vs. animated chart/diagram
+ * vs. frame-by-frame sketch vs. hybrid), and assembles all elements into one editable StudioProject.
  */
 object AnimationDirectorEngine {
+    /** Decides per-scene visual/animation modality from Gemini storyboard shots or brief cues. */
+    fun planPerSceneChoreography(
+        storyboard: List<StoryboardScene>,
+        brief: ProductionBrief,
+    ): List<SceneChoreographyDecision> {
+        val sources = if (storyboard.isNotEmpty()) {
+            storyboard.map { scene ->
+                val text = (listOf(scene.title, scene.purpose) + scene.shots.flatMap { listOf(it.description) + it.visualElements }).joinToString(" ")
+                scene.title to text
+            }
+        } else {
+            val pts = brief.keyPoints.ifEmpty { listOf(brief.topic) }
+            pts.mapIndexed { idx, pt -> "Scene ${idx + 1}" to "$pt ${brief.visualDirection}" }
+        }
+        return sources.mapIndexed { idx, (title, rawText) ->
+            val lower = rawText.lowercase()
+            val (modality, reason) = when {
+                listOf("chart", "graph", "percent", "data", "stat", "diagram", "compare", "timeline").any { it in lower } ->
+                    SceneModality.ANIMATED_CHART_DIAGRAM to "Scene describes data/diagrams -> animated chart & labeled connector"
+                listOf("character", "host", "robot", "animal", "creature", "bird", "explain", "speak", "narrat").any { it in lower } ->
+                    SceneModality.RIGGED_CHARACTER to "Scene benefits from a 2D rigged character with lip-sync"
+                listOf("sketch", "hand-drawn", "draw", "orbit", "wave", "trajectory", "frame-by-frame", "biology", "atom").any { it in lower } ->
+                    SceneModality.FRAME_BY_FRAME_SKETCH to "Scene calls for custom frame-by-frame animated illustration"
+                listOf("footage", "real", "space", "ocean", "nature", "telescope", "documentary", "city", "sky").any { it in lower } ->
+                    SceneModality.VIDEO_FOOTAGE to "Scene is best backed by real video/image footage + camera motion"
+                else ->
+                    SceneModality.HYBRID to "Combines footage, typography, camera motion, and subtle particles"
+            }
+            SceneChoreographyDecision(idx, title, modality, reason)
+        }
+    }
+
+    /** Calls Gemini (when provider != null) to plan storyboard + per-scene choreography, with offline fallback. */
+    suspend fun directWithGeminiOrOffline(
+        project: StudioProject,
+        brief: ProductionBrief,
+        provider: DirectorModelProvider?,
+        availableAssets: List<AssetRecord>,
+        uriResolver: (AssetRecord) -> String,
+        pcmAudioForLipSync: FloatArray? = null,
+    ): StudioProject {
+        val geminiPlan: DirectorPlan? = if (provider != null) {
+            try {
+                provider.createPlan(brief)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        val enrichedProject = if (geminiPlan != null) {
+            project.copy(directorPlan = geminiPlan)
+        } else {
+            project
+        }
+        return directUnifiedProduction(
+            project = enrichedProject,
+            brief = brief,
+            availableAssets = availableAssets,
+            uriResolver = uriResolver,
+            pcmAudioForLipSync = pcmAudioForLipSync,
+            storyboardOverride = geminiPlan?.storyboard.orEmpty(),
+        )
+    }
+
     fun directUnifiedProduction(
         project: StudioProject,
         brief: ProductionBrief,
         availableAssets: List<AssetRecord>,
         uriResolver: (AssetRecord) -> String,
         pcmAudioForLipSync: FloatArray? = null,
+        storyboardOverride: List<StoryboardScene> = emptyList(),
     ): StudioProject {
         val fps = project.framesPerSecond.coerceAtLeast(1)
         val totalFrames = (brief.targetDurationSeconds.coerceIn(10, 180) * fps)
-        val scriptText = brief.keyPoints.joinToString(". ").ifBlank { brief.topic }
+        val scriptText = project.directorPlan?.script?.narration
+            ?.joinToString(". ") { it.narrationText }
+            ?.takeIf { it.isNotBlank() }
+            ?: brief.keyPoints.joinToString(". ").ifBlank { brief.topic }
 
-        // 1. Base multitrack video/image/titles/captions/audio assembly via AiAutoEditorEngine
+        val choreography = planPerSceneChoreography(
+            storyboard = storyboardOverride.ifEmpty { project.directorPlan?.storyboard.orEmpty() },
+            brief = brief,
+        )
+
         var directed = AiAutoEditorEngine.assembleEditableEdit(
             project = project,
             availableAssets = availableAssets,
@@ -42,7 +135,7 @@ object AnimationDirectorEngine {
                 targetDurationSeconds = brief.targetDurationSeconds,
                 includeAutoDucking = true,
                 includeHookAndOutro = true,
-                cleanMediaOnly = false,
+                cleanMediaOnly = true,
                 briefPrompt = brief.visualDirection,
             ),
         )
@@ -50,48 +143,48 @@ object AnimationDirectorEngine {
         val baseScene = directed.scenes.firstOrNull() ?: return directed
         var scene = baseScene.copy(durationFrames = maxOf(baseScene.durationFrames, totalFrames))
         val lower = "${brief.topic} ${brief.visualDirection} ${brief.tone}".lowercase()
+        val modalities = choreography.map { it.modality }.toSet()
 
-        // 2. Add 2D Character Rig (creature, robot, or presenter) + idle/walk/wave + optional audio lip-sync
-        val rawRig = when {
-            "robot" in lower || "ai" in lower || "tech" in lower -> CharacterAnimationEngine.createRobotRig("Host Bot")
-            "animal" in lower || "dog" in lower || "cat" in lower || "creature" in lower -> CharacterAnimationEngine.createQuadrupedRig("Companion")
-            "bird" in lower || "flight" in lower || "wing" in lower -> CharacterAnimationEngine.createWingedCreatureRig("Flyer")
-            else -> CharacterAnimationEngine.createRobotRig("Studio Presenter")
-        }.copy(rootX = 0.18f, rootY = 0.62f, scale = 0.85f)
-        val lipSyncedRig = if (pcmAudioForLipSync != null && pcmAudioForLipSync.size >= 2) {
-            CharacterAnimationEngine.applyAudioLipSync(rawRig, pcmAudioForLipSync, 44_100, fps)
-        } else {
-            rawRig
+        // Execute only the per-scene modalities chosen by choreography!
+        if (SceneModality.RIGGED_CHARACTER in modalities || SceneModality.HYBRID in modalities) {
+            val rawRig = when {
+                "animal" in lower || "dog" in lower || "cat" in lower || "creature" in lower -> CharacterAnimationEngine.createQuadrupedRig("Companion")
+                "bird" in lower || "flight" in lower || "wing" in lower -> CharacterAnimationEngine.createWingedCreatureRig("Flyer")
+                else -> CharacterAnimationEngine.createRobotRig("Studio Presenter")
+            }.copy(rootX = 0.18f, rootY = 0.62f, scale = 0.85f)
+            val lipSyncedRig = if (pcmAudioForLipSync != null && pcmAudioForLipSync.size >= 2) {
+                CharacterAnimationEngine.applyAudioLipSync(rawRig, pcmAudioForLipSync, 44_100, fps)
+            } else rawRig
+            scene = scene.copy(characterRigs = scene.characterRigs + lipSyncedRig)
         }
-        scene = scene.copy(characterRigs = scene.characterRigs + lipSyncedRig)
 
-        // 3. Add Genuine Frame-by-Frame Sketch Track (animated orbit/wave arc across frames)
-        val frame0 = DrawingFrame(
-            frame = 0,
-            exposureFrames = 6,
-            strokes = listOf(
-                DrawingStroke(
-                    points = listOf(DrawingPoint(0.65f, 0.25f), DrawingPoint(0.75f, 0.20f), DrawingPoint(0.85f, 0.25f)),
-                    colorArgb = 0xFF83D9C4.toInt(),
+        if (SceneModality.FRAME_BY_FRAME_SKETCH in modalities) {
+            val frame0 = DrawingFrame(
+                frame = 0,
+                exposureFrames = 6,
+                strokes = listOf(
+                    DrawingStroke(
+                        points = listOf(DrawingPoint(0.65f, 0.25f), DrawingPoint(0.75f, 0.20f), DrawingPoint(0.85f, 0.25f)),
+                        colorArgb = 0xFF83D9C4.toInt(),
+                    ),
                 ),
-            ),
-        )
-        val frame12 = DrawingFrame(
-            frame = 12,
-            exposureFrames = 6,
-            strokes = listOf(
-                DrawingStroke(
-                    points = listOf(DrawingPoint(0.65f, 0.28f), DrawingPoint(0.75f, 0.16f), DrawingPoint(0.85f, 0.28f)),
-                    colorArgb = 0xFFFFC66D.toInt(),
+            )
+            val frame12 = DrawingFrame(
+                frame = 12,
+                exposureFrames = 6,
+                strokes = listOf(
+                    DrawingStroke(
+                        points = listOf(DrawingPoint(0.65f, 0.28f), DrawingPoint(0.75f, 0.16f), DrawingPoint(0.85f, 0.28f)),
+                        colorArgb = 0xFFFFC66D.toInt(),
+                    ),
                 ),
-            ),
-        )
-        var drawingTrack = FrameDrawingTrack(name = "AI Sketch Layer", frames = listOf(frame0, frame12))
-        drawingTrack = FrameDrawingEditor.insertInBetweenFrame(drawingTrack, 0, 12, 6)
-        scene = scene.copy(drawingTracks = scene.drawingTracks + drawingTrack)
+            )
+            var drawingTrack = FrameDrawingTrack(name = "AI Sketch Layer", frames = listOf(frame0, frame12))
+            drawingTrack = FrameDrawingEditor.insertInBetweenFrame(drawingTrack, 0, 12, 6)
+            scene = scene.copy(drawingTracks = scene.drawingTracks + drawingTrack)
+        }
 
-        // 4. Add Editable Motion Graphics (Diagram / Bar Chart) when explaining concepts or data
-        if (brief.keyPoints.size >= 2) {
+        if (SceneModality.ANIMATED_CHART_DIAGRAM in modalities && brief.keyPoints.size >= 2) {
             scene = MotionGraphicsEngine.addLabeledDiagramConnector(
                 scene = scene,
                 startFrame = fps * 3,
@@ -101,7 +194,6 @@ object AnimationDirectorEngine {
             )
         }
 
-        // 5. Add 2D Camera Pan & Zoom Keyframes + Ambient Particles
         val camera = SceneCamera(
             keyframes = listOf(
                 CameraKeyframe(frame = 0, offsetX = 0f, offsetY = 0f, zoom = 1.0f, easingToNext = KeyframeEasing.EASE_IN_OUT),
@@ -109,19 +201,24 @@ object AnimationDirectorEngine {
                 CameraKeyframe(frame = (totalFrames - 1).coerceAtLeast(1), offsetX = 0f, offsetY = 0f, zoom = 1.0f),
             ),
         )
-        val particles = ParticleEmitter(
-            x = 0.5f,
-            y = 0.5f,
-            emissionRate = 8f,
-            lifetimeSeconds = 2.5f,
-            durationSeconds = (totalFrames / fps).toFloat(),
-            colorArgb = 0x6683D9C4,
-        )
+        val particles = if (SceneModality.HYBRID in modalities || "space" in lower || "particle" in lower) {
+            listOf(
+                ParticleEmitter(
+                    x = 0.5f,
+                    y = 0.5f,
+                    emissionRate = 8f,
+                    lifetimeSeconds = 2.5f,
+                    durationSeconds = (totalFrames / fps).toFloat(),
+                    colorArgb = 0x6683D9C4,
+                ),
+            )
+        } else emptyList()
         scene = scene.copy(camera = camera, particleEmitters = scene.particleEmitters + particles)
 
+        val choreographyNotes = choreography.map { "Scene ${it.sceneIndex + 1} (${it.sceneTitle}): ${it.modality.name} — ${it.rationale}" }
         val auditNotes = buildList {
             addAll(directed.productionAuditNotes)
-            add("Unified 2D Animation Director assembled footage (${availableAssets.count { it.type != AssetType.AUDIO }}), 2D character rig, frame-by-frame sketch, motion diagram, camera curve, and particles.")
+            addAll(choreographyNotes)
             if (brief.factualResearchRequired) {
                 add("Factual claims remain user-reviewable; verify scientific assertions before publication.")
             }

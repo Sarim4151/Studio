@@ -1,6 +1,8 @@
 package com.sarim.studio.editor
 
 import com.sarim.studio.ai.ProductionBrief
+import com.sarim.studio.ai.StoryboardScene
+import com.sarim.studio.ai.StoryboardShot
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
@@ -150,7 +152,7 @@ class Unified2dAnimationEngineTest {
             topic = "How Robot Birds Fly",
             targetDurationSeconds = 12,
             visualDirection = "robot bird flight with diagrams and particles",
-            keyPoints = listOf("Lift forces", "Wing flapping"),
+            keyPoints = listOf("Character bird explains lift chart", "Frame-by-frame wing sketch orbit", "Real sky footage"),
             factualResearchRequired = true,
         )
         val assets = listOf(
@@ -215,5 +217,24 @@ class Unified2dAnimationEngineTest {
         scene = MotionGraphicsEngine.addKineticTitleReveal(scene, 0, 48, "Stars Ignite Now")
         assertTrue(scene.graphics.any { it.text == "STARS" })
         assertTrue(scene.graphics.any { it.text == "IGNITE" })
+    }
+
+    @Test
+    fun perSceneChoreographySelectsDistinctModalitiesPerScene() {
+        val storyboard = listOf(
+            StoryboardScene(title = "Intro", purpose = "Show real space telescope footage", shots = listOf(StoryboardShot("Deep space nebula footage", listOf("nebula")))),
+            StoryboardScene(title = "Host", purpose = "Character explains the concept", shots = listOf(StoryboardShot("Robot character speaking", listOf("robot")))),
+            StoryboardScene(title = "Data", purpose = "Compare growth chart and statistics", shots = listOf(StoryboardShot("Bar chart comparison", listOf("chart")))),
+            StoryboardScene(title = "Sketch", purpose = "Hand-drawn atom orbit trajectory", shots = listOf(StoryboardShot("Frame-by-frame atom sketch", listOf("atom")))),
+        )
+        val plan = AnimationDirectorEngine.planPerSceneChoreography(
+            storyboard = storyboard,
+            brief = ProductionBrief(topic = "Science"),
+        )
+        assertEquals(4, plan.size)
+        assertEquals(SceneModality.VIDEO_FOOTAGE, plan[0].modality)
+        assertEquals(SceneModality.RIGGED_CHARACTER, plan[1].modality)
+        assertEquals(SceneModality.ANIMATED_CHART_DIAGRAM, plan[2].modality)
+        assertEquals(SceneModality.FRAME_BY_FRAME_SKETCH, plan[3].modality)
     }
 }
