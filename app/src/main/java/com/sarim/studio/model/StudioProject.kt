@@ -5,6 +5,26 @@ import com.sarim.studio.ai.DirectorPlan
 import java.util.UUID
 
 @Serializable
+enum class AspectRatioPreset(val label: String, val width: Int, val height: Int) {
+    LANDSCAPE_16_9("16:9", 1920, 1080),
+    PORTRAIT_9_16("9:16", 1080, 1920),
+    SQUARE_1_1("1:1", 1080, 1080),
+    SOCIAL_4_5("4:5", 1080, 1350),
+    CINEMA_21_9("21:9", 2520, 1080),
+}
+
+@Serializable
+data class AiEditDecision(
+    val id: String = UUID.randomUUID().toString(),
+    val category: String,
+    val summary: String,
+    val sceneId: String,
+    val trackId: String? = null,
+    val clipId: String? = null,
+    val applied: Boolean = true,
+)
+
+@Serializable
 data class StudioProject(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
@@ -22,6 +42,8 @@ data class StudioProject(
     val productionAuditNotes: List<String> = emptyList(),
     /** Tracked per-scene visual asset requirements for automatic and manual acquisition. */
     val assetRequirements: List<SceneAssetRequirement> = emptyList(),
+    /** Inspectable, individually undoable AI Automatic Editing decisions applied to this project. */
+    val aiEditDecisions: List<AiEditDecision> = emptyList(),
 )
 
 @Serializable

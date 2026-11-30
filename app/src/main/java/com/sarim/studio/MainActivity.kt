@@ -399,6 +399,9 @@ private fun ProjectEditor(
     var productionAuditNotesForDialog by remember { mutableStateOf<List<String>>(emptyList()) }
     var showAssetBrowser by remember { mutableStateOf(false) }
     var showMissingAssets by remember { mutableStateOf(false) }
+    var showMultitrackEditor by remember { mutableStateOf(false) }
+    var showAiAutoEdit by remember { mutableStateOf(false) }
+    val autosaveStore = remember(context) { ProjectStore(context.applicationContext) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
@@ -573,6 +576,7 @@ private fun ProjectEditor(
     fun applyEdit(updated: StudioProject) {
         history = history.record(current, updated)
         current = updated
+        scope.launch { runCatching { autosaveStore.saveAutosave(updated) } }
     }
 
     fun undoEdit() {
@@ -968,6 +972,24 @@ private fun ProjectEditor(
                             color = Color(0xFFE05A52),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Multitrack",
+                            color = Color(0xFF8FC8FF),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
+                                .clickable { showMultitrackEditor = true }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                        Text(
+                            "AI Auto Edit",
+                            color = Color(0xFFFFC66D),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier
+                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
+                                .clickable { showAiAutoEdit = true }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         Text(
                             "Missing Assets",
@@ -3290,6 +3312,31 @@ private fun ProjectEditor(
                 scope.launch { assetCount = assetStore.list().size }
             },
             onDismiss = { showMissingAssets = false },
+        )
+    }
+
+    if (showMultitrackEditor) {
+        MultitrackEditorDialog(
+            project = current,
+            currentFrame = safeFrame.toInt(),
+            canUndo = history.undo.isNotEmpty(),
+            canRedo = history.redo.isNotEmpty(),
+            assetStore = assetStore,
+            projectStore = autosaveStore,
+            onFrameChanged = { f -> currentFrame = f.toFloat(); isPlaying = false },
+            onProjectUpdated = { updated -> applyEdit(updated) },
+            onUndo = { undoEdit() },
+            onRedo = { redoEdit() },
+            onDismiss = { showMultitrackEditor = false },
+        )
+    }
+
+    if (showAiAutoEdit) {
+        AiAutoEditDialog(
+            project = current,
+            assetStore = assetStore,
+            onProjectUpdated = { updated -> applyEdit(updated) },
+            onDismiss = { showAiAutoEdit = false },
         )
     }
 }

@@ -10,6 +10,7 @@ import java.io.File
 
 class ProjectStore(context: Context) {
     private val directory = File(context.filesDir, "projects").apply { mkdirs() }
+    private val autosaveDirectory = File(context.filesDir, "autosave").apply { mkdirs() }
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
@@ -33,6 +34,28 @@ class ProjectStore(context: Context) {
             Os.rename(temporary.absolutePath, destination.absolutePath)
         }
     }
+
+    /** Writes an atomic crash-recovery autosave snapshot without overwriting the main project file. */
+    suspend fun saveAutosave(project: StudioProject) = withContext(Dispatchers.IO) {
+        val destination = File(autosaveDirectory, "${project.id}.autosave.studio")
+        val temporary = File(autosaveDirectory, "${project.id}.autosave.studio.tmp")
+        temporary.writeText(json.encodeToString(StudioProject.serializer(), project))
+        Os.rename(temporary.absolutePath, destination.absolutePath)
+    }
+
+    suspend fun loadAutosave(projectId: String): StudioProject? = withContext(Dispatchers.IO) {
+        val file = File(autosaveDirectory, "$projectId.autosave.studio")
+        if (!file.isFile) return@withContext null
+        runCatching { json.decodeFromString<StudioProject>(file.readText()) }.getOrNull()
+    }
+
+    suspend fun clearAutosave(projectId: String) = withContext(Dispatchers.IO) {
+        File(autosaveDirectory, "$projectId.autosave.studio").delete()
+        File(autosaveDirectory, "$projectId.autosave.studio.tmp").delete()
+    }
+
+    fun hasAutosave(projectId: String): Boolean =
+        File(autosaveDirectory, "$projectId.autosave.studio").isFile
 
     suspend fun create(title: String): StudioProject {
         val project = StudioProject(title = title.trim().ifBlank { "Untitled Project" })

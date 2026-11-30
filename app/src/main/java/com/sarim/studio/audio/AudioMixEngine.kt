@@ -1,6 +1,9 @@
 package com.sarim.studio.audio
 
+import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AudioClipMixSettings
+import com.sarim.studio.model.TimelineKeyframe
+import com.sarim.studio.render.TimelineSampler
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -8,8 +11,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Deterministic stereo PCM mixer. Decode/resample adapters feed bounded PCM chunks;
- * no master-length PCM buffer is required for long-form exports.
+ * Deterministic stereo PCM mixer with track-level volume and per-clip AUDIO_VOLUME envelope keyframes.
+ * Decode/resample adapters feed bounded PCM chunks; no master-length PCM buffer is required.
  */
 object AudioMixEngine {
     data class PcmClip(
@@ -22,6 +25,9 @@ object AudioMixEngine {
         /** Global source sample-frame index represented by the first frame in this PCM block. */
         val sourceBufferStartSample: Int = 0,
         val playbackRate: Float = 1f,
+        val trackVolume: Float = 1f,
+        val volumeKeyframes: List<TimelineKeyframe> = emptyList(),
+        val keyframeFrameOffset: Int = 0,
     ) {
         init {
             require(startFrame >= 0)
@@ -30,6 +36,7 @@ object AudioMixEngine {
             require(sourceStartSample >= 0)
             require(sourceBufferStartSample >= 0)
             require(playbackRate.isFinite() && playbackRate in 0.1f..8f)
+            require(trackVolume.isFinite() && trackVolume in 0f..2f)
             require(interleavedStereo.size % 2 == 0)
             require(interleavedStereo.all(Float::isFinite))
         }
@@ -79,7 +86,7 @@ object AudioMixEngine {
         val output = FloatArray(outputSampleFrames * 2)
 
         clips.forEach { clip ->
-            if (clip.trackMuted || clip.settings.muted) return@forEach
+            if (clip.trackMuted || clip.settings.muted || clip.trackVolume <= 0f) return@forEach
             val clipStart = sampleIndex(clip.startFrame, sampleRate, framesPerSecond)
             val clipEnd = sampleIndex(clip.startFrame + clip.durationFrames, sampleRate, framesPerSecond)
             val overlapStart = maxOf(startSample, clipStart)
@@ -88,6 +95,7 @@ object AudioMixEngine {
             val fadeInSamples = sampleIndex(clip.settings.fadeInFrames, sampleRate, framesPerSecond)
             val fadeOutSamples = sampleIndex(clip.settings.fadeOutFrames, sampleRate, framesPerSecond)
             val (leftPan, rightPan) = equalPowerPan(clip.settings.pan)
+            val audioKeys = clip.volumeKeyframes.filter { it.property == AnimatedProperty.AUDIO_VOLUME }
             for (globalSample in overlapStart until overlapEnd) {
                 val localSample = globalSample - clipStart
                 val sourcePosition = clip.sourceStartSample.toDouble() +
@@ -115,7 +123,19 @@ object AudioMixEngine {
                         else ((remaining - 1).toFloat() / (fadeOutSamples - 1)).coerceIn(0f, 1f)
                     envelope = min(envelope, fadeOutGain)
                 }
-                val gain = clip.settings.volume * envelope
+                val clipVolume = if (audioKeys.isEmpty()) {
+                    clip.settings.volume
+                } else {
+                    val localTimelineFrame = (localSample.toLong() * framesPerSecond / sampleRate).toInt()
+                    TimelineSampler.valueAt(
+                        audioKeys,
+                        AnimatedProperty.AUDIO_VOLUME,
+                        localTimelineFrame,
+                        clip.settings.volume,
+                        clip.keyframeFrameOffset,
+                    ).takeIf { it.isFinite() }?.coerceIn(0f, 2f) ?: clip.settings.volume
+                }
+                val gain = clipVolume * clip.trackVolume * envelope
                 val destinationIndex = (globalSample - startSample) * 2
                 val sourceLeft = clip.interleavedStereo[firstIndex] +
                     (clip.interleavedStereo[secondIndex] - clip.interleavedStereo[firstIndex]) * fraction

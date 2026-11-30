@@ -11,7 +11,88 @@ data class TimelineTrack(
     val muted: Boolean = false,
     val locked: Boolean = false,
     val clips: List<TimelineClip> = emptyList(),
+    val visible: Boolean = true,
+    val volume: Float = 1f,
 )
+
+@Serializable
+data class ClipCrop(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 1f,
+    val bottom: Float = 1f,
+) {
+    init {
+        require(left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite())
+        require(left in 0f..0.95f && top in 0f..0.95f)
+        require(right in (left + 0.05f)..1f && bottom in (top + 0.05f)..1f)
+    }
+}
+
+@Serializable
+enum class ClipMaskShape { NONE, RECTANGLE, ROUNDED_RECT, CIRCLE, ELLIPSE }
+
+@Serializable
+enum class ClipBlendMode { NORMAL, MULTIPLY, SCREEN, OVERLAY, ADD }
+
+@Serializable
+data class ChromaKeySettings(
+    val enabled: Boolean = false,
+    val keyColorArgb: Int = 0xFF00FF00.toInt(),
+    val tolerance: Float = 0.25f,
+    val softness: Float = 0.1f,
+    val spillSuppression: Float = 0.2f,
+) {
+    init {
+        require(tolerance.isFinite() && tolerance in 0.01f..0.85f)
+        require(softness.isFinite() && softness in 0f..0.5f)
+        require(spillSuppression.isFinite() && spillSuppression in 0f..1f)
+    }
+}
+
+@Serializable
+data class ClipColorGrade(
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
+    val warmth: Float = 0f,
+    val vignette: Float = 0f,
+    val preset: String = "NONE",
+) {
+    init {
+        require(brightness.isFinite() && brightness in -1f..1f)
+        require(contrast.isFinite() && contrast in 0.2f..3f)
+        require(saturation.isFinite() && saturation in 0f..3f)
+        require(warmth.isFinite() && warmth in -1f..1f)
+        require(vignette.isFinite() && vignette in 0f..1f)
+    }
+}
+
+@Serializable
+enum class ClipTransitionType {
+    NONE, CROSS_DISSOLVE, FADE_BLACK, WIPE_LEFT, WIPE_RIGHT, SLIDE_LEFT, ZOOM_DISSOLVE
+}
+
+@Serializable
+data class ClipTransition(
+    val type: ClipTransitionType = ClipTransitionType.NONE,
+    val durationFrames: Int = 12,
+) {
+    init {
+        require(durationFrames in 0..240)
+    }
+}
+
+@Serializable
+data class SpeedRampPoint(
+    val localFrame: Int,
+    val speed: Float,
+) {
+    init {
+        require(localFrame >= 0)
+        require(speed.isFinite() && speed in 0.1f..8f)
+    }
+}
 
 @Serializable
 data class TimelineClip(
@@ -36,8 +117,20 @@ data class TimelineClip(
     val audioMix: AudioClipMixSettings = AudioClipMixSettings(),
     /** Stable catalogue reference retained across project save/reopen for export attribution. */
     val assetId: String? = null,
+    // Phase 4 non-destructive visual, timing & AI-tracking properties (all defaulted for backward compatibility)
+    val crop: ClipCrop = ClipCrop(),
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false,
+    val maskShape: ClipMaskShape = ClipMaskShape.NONE,
+    val blendMode: ClipBlendMode = ClipBlendMode.NORMAL,
+    val chromaKey: ChromaKeySettings = ChromaKeySettings(),
+    val colorGrade: ClipColorGrade = ClipColorGrade(),
+    val transitionIn: ClipTransition = ClipTransition(),
+    val reversed: Boolean = false,
+    val freezeFrameSourceMs: Long? = null,
+    val speedRamp: List<SpeedRampPoint> = emptyList(),
+    val aiDecisionId: String? = null,
 )
-
 
 @Serializable
 data class AudioClipMixSettings(
@@ -74,7 +167,7 @@ enum class TimelineTrackKind {
 
 @Serializable
 enum class AnimatedProperty {
-    POSITION_X, POSITION_Y, SCALE_X, SCALE_Y, ROTATION_DEGREES, OPACITY
+    POSITION_X, POSITION_Y, SCALE_X, SCALE_Y, ROTATION_DEGREES, OPACITY, AUDIO_VOLUME
 }
 
 @Serializable

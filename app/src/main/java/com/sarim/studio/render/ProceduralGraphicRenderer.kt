@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.LruCache
 import java.io.File
 import com.sarim.studio.model.CharacterRig
@@ -17,6 +18,8 @@ import com.sarim.studio.render.TimelineSampler
 import com.sarim.studio.model.CharacterMesh
 import com.sarim.studio.model.GraphicElement
 import com.sarim.studio.model.GraphicElementKind
+import com.sarim.studio.model.TextAlignment
+import com.sarim.studio.model.TextAnimationPreset
 import com.sarim.studio.model.SceneImage
 import com.sarim.studio.model.SceneImageFit
 import com.sarim.studio.model.ParticleEmitter
@@ -287,7 +290,86 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             GraphicElementKind.ROUNDED_RECTANGLE -> { rect.set(x, y, x + element.width, y + element.height); canvas.drawRoundRect(rect, element.cornerRadius, element.cornerRadius, paint) }
             GraphicElementKind.ELLIPSE -> canvas.drawOval(x, y, x + element.width, y + element.height, paint)
             GraphicElementKind.LINE -> canvas.drawLine(x, y, x + element.width, y + element.height, paint)
-            GraphicElementKind.TEXT -> { paint.style = Paint.Style.FILL; paint.textSize = element.textSize.coerceAtLeast(0.01f); canvas.drawText(element.text, x, y + paint.textSize, paint) }
+            GraphicElementKind.TEXT -> {
+                val style = element.textStyle
+                val textSize = element.textSize.coerceAtLeast(0.01f)
+                paint.textSize = textSize
+                val baseFamily = when (style.fontFamily.uppercase()) {
+                    "SERIF" -> Typeface.SERIF
+                    "MONO" -> Typeface.MONOSPACE
+                    else -> Typeface.SANS_SERIF
+                }
+                val tfStyle = when {
+                    style.bold && style.italic -> Typeface.BOLD_ITALIC
+                    style.bold -> Typeface.BOLD
+                    style.italic -> Typeface.ITALIC
+                    else -> Typeface.NORMAL
+                }
+                paint.typeface = Typeface.create(baseFamily, tfStyle)
+                paint.textAlign = when (style.alignment) {
+                    TextAlignment.CENTER -> Paint.Align.CENTER
+                    TextAlignment.RIGHT -> Paint.Align.RIGHT
+                    TextAlignment.LEFT -> Paint.Align.LEFT
+                }
+                val animProgress = if (linked && element.timelineDurationFrames > 0) {
+                    val localF = (frame - element.timelineStartFrame).coerceAtLeast(0f)
+                    val animSpan = minOf(18f, element.timelineDurationFrames.toFloat().coerceAtLeast(1f))
+                    (localF / animSpan).coerceIn(0f, 1f)
+                } else 1f
+                val displayText = if (style.animation == TextAnimationPreset.TYPEWRITER) {
+                    val count = (element.text.length * animProgress).toInt().coerceIn(0, element.text.length)
+                    element.text.take(count)
+                } else element.text
+                var drawY = y + textSize
+                var drawAlpha = alpha
+                var extraScale = 1f
+                when (style.animation) {
+                    TextAnimationPreset.FADE_IN -> drawAlpha *= animProgress
+                    TextAnimationPreset.SLIDE_UP -> { drawY += (1f - animProgress) * 0.04f; drawAlpha *= animProgress }
+                    TextAnimationPreset.POP_IN -> { extraScale = 0.7f + 0.3f * animProgress; drawAlpha *= animProgress }
+                    else -> Unit
+                }
+                val textSave = canvas.save()
+                if (extraScale != 1f) {
+                    canvas.scale(extraScale, extraScale, x, drawY)
+                }
+                if (android.graphics.Color.alpha(style.backgroundColorArgb) > 0 && displayText.isNotEmpty()) {
+                    val measuredW = paint.measureText(displayText)
+                    val pad = style.backgroundPadding.coerceIn(0.002f, 0.08f)
+                    val left = when (style.alignment) {
+                        TextAlignment.CENTER -> x - measuredW * 0.5f - pad
+                        TextAlignment.RIGHT -> x - measuredW - pad
+                        TextAlignment.LEFT -> x - pad
+                    }
+                    rect.set(left, drawY - textSize - pad * 0.6f, left + measuredW + pad * 2f, drawY + pad * 0.7f)
+                    paint.style = Paint.Style.FILL
+                    paint.color = style.backgroundColorArgb
+                    paint.alpha = (android.graphics.Color.alpha(style.backgroundColorArgb) * drawAlpha).toInt().coerceIn(0, 255)
+                    canvas.drawRoundRect(rect, 0.012f, 0.012f, paint)
+                }
+                if (style.shadowEnabled && displayText.isNotEmpty()) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = android.graphics.Color.BLACK
+                    paint.alpha = (180 * drawAlpha).toInt().coerceIn(0, 255)
+                    canvas.drawText(displayText, x + 0.003f, drawY + 0.003f, paint)
+                }
+                if (style.outlineWidth > 0f && displayText.isNotEmpty()) {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = style.outlineWidth.coerceIn(0.001f, 0.02f)
+                    paint.color = style.outlineColorArgb
+                    paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
+                    canvas.drawText(displayText, x, drawY, paint)
+                }
+                paint.style = Paint.Style.FILL
+                paint.color = element.colorArgb
+                paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
+                if (displayText.isNotEmpty()) {
+                    canvas.drawText(displayText, x, drawY, paint)
+                }
+                paint.textAlign = Paint.Align.LEFT
+                paint.typeface = Typeface.DEFAULT
+                canvas.restoreToCount(textSave)
+            }
         }
         canvas.restoreToCount(save)
     }

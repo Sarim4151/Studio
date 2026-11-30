@@ -4,6 +4,28 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 @Serializable
+enum class TextAlignment { LEFT, CENTER, RIGHT }
+
+@Serializable
+enum class TextAnimationPreset { NONE, FADE_IN, SLIDE_UP, POP_IN, TYPEWRITER }
+
+@Serializable
+data class TextStyleSettings(
+    val fontFamily: String = "SANS",
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val alignment: TextAlignment = TextAlignment.LEFT,
+    val outlineColorArgb: Int = 0xFF000000.toInt(),
+    val outlineWidth: Float = 0f,
+    val shadowEnabled: Boolean = false,
+    val backgroundColorArgb: Int = 0x00000000,
+    val backgroundPadding: Float = 0.012f,
+    val animation: TextAnimationPreset = TextAnimationPreset.NONE,
+    val isLowerThird: Boolean = false,
+    val isCaption: Boolean = false,
+)
+
+@Serializable
 data class GraphicElement(
     val id: String = UUID.randomUUID().toString(),
     val kind: GraphicElementKind,
@@ -34,6 +56,7 @@ data class GraphicElement(
     /** Offset into the original keyframe curve after a timeline split. */
     val timelineKeyframeOffsetFrames: Int = 0,
     val keyframes: List<TimelineKeyframe> = emptyList(),
+    val textStyle: TextStyleSettings = TextStyleSettings(),
 )
 
 @Serializable

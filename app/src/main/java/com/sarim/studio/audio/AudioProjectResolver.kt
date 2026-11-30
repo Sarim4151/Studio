@@ -27,7 +27,7 @@ object AudioProjectResolver {
             val layerVisibility = scene.layers.associate { it.id to it.visible }
             scene.tracks.filter { it.kind == TimelineTrackKind.AUDIO }.forEach { track ->
                 track.clips.forEach { clip ->
-                    val audible = !track.muted && clip.visible && !clip.audioMix.muted &&
+                    val audible = !track.muted && track.visible && clip.visible && !clip.audioMix.muted &&
                         layerVisibility[clip.layerId] != false
                     val sourceUri = clip.sourceUri?.takeIf { it.isNotBlank() }
                     if (audible && sourceUri != null) {
@@ -57,8 +57,11 @@ object AudioProjectResolver {
                             sourceStartSample = sourceStartSample,
                             source = source,
                             settings = clip.audioMix,
-                            trackMuted = track.muted || !clip.visible || layerVisibility[clip.layerId] == false,
+                            trackMuted = track.muted || !track.visible || !clip.visible || layerVisibility[clip.layerId] == false,
                             playbackRate = clip.playbackRate,
+                            trackVolume = track.volume.coerceIn(0f, 2f),
+                            volumeKeyframes = clip.keyframes,
+                            keyframeFrameOffset = clip.keyframeFrameOffset,
                         )
                     }
                 }

@@ -3,25 +3,46 @@ package com.sarim.studio.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.sarim.studio.model.ChromaKeySettings
+import com.sarim.studio.model.ClipBlendMode
+import com.sarim.studio.model.ClipColorGrade
+import com.sarim.studio.model.ClipCrop
+import com.sarim.studio.model.ClipMaskShape
+import com.sarim.studio.model.ClipTransitionType
 import com.sarim.studio.model.StudioScene
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Decodes timeline video clips one frame at a time and paints them as the scene's footage
- * background. Frames are decoded at a bounded output-related resolution and recycled immediately.
- * The renderer invokes this between its first/background graphic and foreground image/vector,
- * drawing and character content. A unified layer stack is still needed for arbitrary z-order.
+ * Decodes timeline video clips one frame at a time and composites them with crop, flip, PiP,
+ * mask clipping, blend modes, color grading, chroma key, transitions, and missing-media recovery.
+ * Frames are decoded at a bounded output-related resolution and recycled immediately for 6 GB RAM safety.
  */
 class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int = 1) : AutoCloseable {
     private val appContext = context.applicationContext
     private val retrievers = LinkedHashMap<String, MediaMetadataRetriever>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(34, 24, 38)
+        style = Paint.Style.FILL
+    }
+    private val placeholderTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(255, 198, 109)
+        textAlign = Paint.Align.CENTER
+    }
 
     fun drawBackground(
         canvas: Canvas,
@@ -36,107 +57,282 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
         retrievers.keys.filter { it !in activeIds }.forEach { staleId ->
             retrievers.remove(staleId)?.let { stale -> runCatching { stale.release() } }
         }
-        // The scene renderer invokes this callback while its canvas is normalized to 0..1.
-        // Cancel that scale so the footage compositor can draw in output-pixel coordinates,
-        // while preserving the active camera transform.
         val save = canvas.save()
         canvas.scale(1f / width, 1f / height)
         try {
-        active.forEach { resolved ->
-            val clip = resolved.clip
-            val uri = Uri.parse(clip.sourceUri ?: error("Active video clip has no source URI"))
-            val retriever = retrievers[resolved.decoderKey] ?: run {
-                while (retrievers.size >= maxCachedDecoders.coerceIn(1, 2)) {
-                    val oldestKey = retrievers.keys.firstOrNull() ?: break
-                    retrievers.remove(oldestKey)?.let { old -> runCatching { old.release() } }
+            active.forEach { resolved ->
+                val clip = resolved.clip
+                val uri = runCatching { Uri.parse(clip.sourceUri ?: "") }.getOrNull()
+                if (uri == null || clip.sourceUri.isNullOrBlank()) {
+                    drawMissingMediaSlate(canvas, width, height, clip.id)
+                    return@forEach
                 }
-                val created = MediaMetadataRetriever()
+                val retriever = try {
+                    retrievers[resolved.decoderKey] ?: run {
+                        while (retrievers.size >= maxCachedDecoders.coerceIn(1, 2)) {
+                            val oldestKey = retrievers.keys.firstOrNull() ?: break
+                            retrievers.remove(oldestKey)?.let { old -> runCatching { old.release() } }
+                        }
+                        val created = MediaMetadataRetriever()
+                        try {
+                            created.setDataSource(appContext, uri)
+                            retrievers[resolved.decoderKey] = created
+                            created
+                        } catch (failure: Throwable) {
+                            runCatching { created.release() }
+                            throw failure
+                        }
+                    }
+                } catch (_: Throwable) {
+                    drawMissingMediaSlate(canvas, width, height, clip.id)
+                    return@forEach
+                }
+                val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
+                val quarterTurn = rotation == 90 || rotation == 270
+                val sourceWidth = clip.sourceWidth?.takeIf { it > 0 }
+                    ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: width
+                val sourceHeight = clip.sourceHeight?.takeIf { it > 0 }
+                    ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: height
+                val orientedWidth = if (quarterTurn) sourceHeight else sourceWidth
+                val orientedHeight = if (quarterTurn) sourceWidth else sourceHeight
+                val coverScale = maxOf(width.toDouble() / orientedWidth, height.toDouble() / orientedHeight)
+                val pixelCapScale = sqrt(4_194_304.0 / (sourceWidth.toDouble() * sourceHeight.toDouble()))
+                val scale = minOf(coverScale, pixelCapScale).coerceAtLeast(0.01)
+                val decodeWidth = ceil(sourceWidth * scale).toInt().coerceAtLeast(1)
+                val decodeHeight = ceil(sourceHeight * scale).toInt().coerceAtLeast(1)
+                val rawFrame = runCatching {
+                    retriever.getScaledFrameAtTime(
+                        resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST,
+                        decodeWidth,
+                        decodeHeight,
+                    )
+                }.getOrNull()
+                if (rawFrame == null) {
+                    drawMissingMediaSlate(canvas, width, height, clip.id)
+                    return@forEach
+                }
+                val frame = if (clip.chromaKey.enabled) {
+                    applyChromaKey(rawFrame, clip.chromaKey).also {
+                        if (it !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
+                    }
+                } else {
+                    rawFrame
+                }
                 try {
-                    created.setDataSource(appContext, uri)
-                    retrievers[resolved.decoderKey] = created
-                    created
-                } catch (failure: Throwable) {
-                    runCatching { created.release() }
-                    throw failure
+                    drawCompositedClip(canvas, frame, width, height, resolved)
+                } finally {
+                    if (!frame.isRecycled) frame.recycle()
                 }
             }
-            val rotation = ((clip.sourceRotationDegrees ?: 0) % 360 + 360) % 360
-            val quarterTurn = rotation == 90 || rotation == 270
-            val sourceWidth = clip.sourceWidth?.takeIf { it > 0 }
-                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?.takeIf { it > 0 }
-                ?: width
-            val sourceHeight = clip.sourceHeight?.takeIf { it > 0 }
-                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?.takeIf { it > 0 }
-                ?: height
-            val orientedWidth = if (quarterTurn) sourceHeight else sourceWidth
-            val orientedHeight = if (quarterTurn) sourceWidth else sourceHeight
-            val coverScale = maxOf(width.toDouble() / orientedWidth, height.toDouble() / orientedHeight)
-            val pixelCapScale = sqrt(4_194_304.0 / (sourceWidth.toDouble() * sourceHeight.toDouble()))
-            val scale = minOf(coverScale, pixelCapScale).coerceAtLeast(0.01)
-            val decodeWidth = ceil(sourceWidth * scale).toInt().coerceAtLeast(1)
-            val decodeHeight = ceil(sourceHeight * scale).toInt().coerceAtLeast(1)
-            val frame = retriever.getScaledFrameAtTime(
-                resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
-                MediaMetadataRetriever.OPTION_CLOSEST,
-                decodeWidth,
-                decodeHeight,
-            ) ?: error("Could not decode video frame for clip ${clip.id}")
-            try {
-                drawCover(canvas, frame, width, height, resolved.opacity, clip.sourceRotationDegrees ?: 0, resolved.positionX, resolved.positionY, resolved.scaleX, resolved.scaleY, resolved.rotationDegrees)
-            } finally {
-                if (!frame.isRecycled) frame.recycle()
-            }
-        }
         } finally {
             canvas.restoreToCount(save)
         }
     }
 
-    private fun drawCover(
+    private fun drawMissingMediaSlate(canvas: Canvas, width: Int, height: Int, clipId: String) {
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), placeholderPaint)
+        placeholderTextPaint.textSize = (min(width, height) * 0.045f).coerceIn(18f, 54f)
+        canvas.drawText(
+            "Missing media (${clipId.take(8)}) — open Missing Assets to relink",
+            width * 0.5f,
+            height * 0.5f,
+            placeholderTextPaint,
+        )
+    }
+
+    private fun drawCompositedClip(
         canvas: Canvas,
         bitmap: Bitmap,
         width: Int,
         height: Int,
-        opacity: Float,
-        sourceRotationDegrees: Int,
-        positionX: Float,
-        positionY: Float,
-        scaleX: Float,
-        scaleY: Float,
-        animatedRotationDegrees: Float,
+        resolved: ResolvedVideoClip,
     ) {
-        if (opacity <= 0f || bitmap.isRecycled) return
-        val rotation = ((sourceRotationDegrees % 360) + 360) % 360
+        val clip = resolved.clip
+        val t = resolved.transitionProgress.coerceIn(0f, 1f)
+        val transitionType = clip.transitionIn.type
+        val effectiveOpacity = when (transitionType) {
+            ClipTransitionType.CROSS_DISSOLVE, ClipTransitionType.FADE_BLACK, ClipTransitionType.ZOOM_DISSOLVE ->
+                resolved.opacity * t
+            else -> resolved.opacity
+        }
+        if (effectiveOpacity <= 0f || bitmap.isRecycled) return
+
+        val rotation = (((clip.sourceRotationDegrees ?: 0) % 360) + 360) % 360
         val quarterTurn = rotation == 90 || rotation == 270
         val drawWidth = if (quarterTurn) height else width
         val drawHeight = if (quarterTurn) width else height
+
+        // Apply normalized ClipCrop before aspect-cover crop
+        val crop: ClipCrop = clip.crop
+        val cropL = (bitmap.width * crop.left).toInt().coerceIn(0, bitmap.width - 1)
+        val cropT = (bitmap.height * crop.top).toInt().coerceIn(0, bitmap.height - 1)
+        val cropR = (bitmap.width * crop.right).toInt().coerceIn(cropL + 1, bitmap.width)
+        val cropB = (bitmap.height * crop.bottom).toInt().coerceIn(cropT + 1, bitmap.height)
+        val croppedW = (cropR - cropL).coerceAtLeast(1)
+        val croppedH = (cropB - cropT).coerceAtLeast(1)
+
         val targetAspect = drawWidth.toFloat() / drawHeight.coerceAtLeast(1)
-        val sourceAspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+        val sourceAspect = croppedW.toFloat() / croppedH.toFloat()
         val source = if (sourceAspect > targetAspect) {
-            val cropWidth = (bitmap.height * targetAspect).toInt().coerceIn(1, bitmap.width)
-            val left = (bitmap.width - cropWidth) / 2
-            Rect(left, 0, left + cropWidth, bitmap.height)
+            val fitW = (croppedH * targetAspect).toInt().coerceIn(1, croppedW)
+            val left = cropL + (croppedW - fitW) / 2
+            Rect(left, cropT, left + fitW, cropB)
         } else {
-            val cropHeight = (bitmap.width / targetAspect).toInt().coerceIn(1, bitmap.height)
-            val top = (bitmap.height - cropHeight) / 2
-            Rect(0, top, bitmap.width, top + cropHeight)
+            val fitH = (croppedW / targetAspect).toInt().coerceIn(1, croppedH)
+            val top = cropT + (croppedH - fitH) / 2
+            Rect(cropL, top, cropR, top + fitH)
         }
         val destination = RectF(
             -drawWidth * 0.5f, -drawHeight * 0.5f,
             drawWidth * 0.5f, drawHeight * 0.5f,
         )
-        paint.alpha = (opacity.coerceIn(0f, 1f) * 255f).toInt()
+
+        val extraSlideX = if (transitionType == ClipTransitionType.SLIDE_LEFT) (1f - t) * width else 0f
+        val extraZoom = if (transitionType == ClipTransitionType.ZOOM_DISSOLVE) 1.12f - 0.12f * t else 1f
+        val flipSX = if (clip.flipHorizontal) -1f else 1f
+        val flipSY = if (clip.flipVertical) -1f else 1f
+
+        paint.alpha = (effectiveOpacity.coerceIn(0f, 1f) * 255f).toInt()
+        paint.colorFilter = buildColorGradeFilter(clip.colorGrade)
+        paint.xfermode = buildBlendXfermode(clip.blendMode)
+
         val save = canvas.save()
-        canvas.translate(width * 0.5f + positionX * width, height * 0.5f + positionY * height)
-        canvas.scale(scaleX.coerceIn(0.01f, 10f), scaleY.coerceIn(0.01f, 10f))
-        canvas.rotate(rotation.toFloat() + animatedRotationDegrees)
-        canvas.drawBitmap(bitmap, source, destination, paint)
-        canvas.restoreToCount(save)
-        paint.alpha = 255
+        try {
+            if (transitionType == ClipTransitionType.WIPE_LEFT && t < 1f) {
+                canvas.clipRect(0f, 0f, width * t, height.toFloat())
+            } else if (transitionType == ClipTransitionType.WIPE_RIGHT && t < 1f) {
+                canvas.clipRect(width * (1f - t), 0f, width.toFloat(), height.toFloat())
+            }
+            canvas.translate(
+                width * 0.5f + resolved.positionX * width + extraSlideX,
+                height * 0.5f + resolved.positionY * height,
+            )
+            canvas.scale(
+                resolved.scaleX.coerceIn(0.01f, 10f) * flipSX * extraZoom,
+                resolved.scaleY.coerceIn(0.01f, 10f) * flipSY * extraZoom,
+            )
+            canvas.rotate(rotation.toFloat() + resolved.rotationDegrees)
+            applyMaskClip(canvas, destination, clip.maskShape)
+            canvas.drawBitmap(bitmap, source, destination, paint)
+        } finally {
+            canvas.restoreToCount(save)
+            paint.alpha = 255
+            paint.colorFilter = null
+            paint.xfermode = null
+        }
+    }
+
+    private fun applyMaskClip(canvas: Canvas, bounds: RectF, mask: ClipMaskShape) {
+        if (mask == ClipMaskShape.NONE || mask == ClipMaskShape.RECTANGLE) return
+        val path = Path()
+        when (mask) {
+            ClipMaskShape.ROUNDED_RECT -> {
+                val radius = min(bounds.width(), bounds.height()) * 0.14f
+                path.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+            }
+            ClipMaskShape.CIRCLE -> {
+                val radius = min(bounds.width(), bounds.height()) * 0.5f
+                path.addCircle(bounds.centerX(), bounds.centerY(), radius, Path.Direction.CW)
+            }
+            ClipMaskShape.ELLIPSE -> path.addOval(bounds, Path.Direction.CW)
+            else -> return
+        }
+        canvas.clipPath(path)
+    }
+
+    private fun buildBlendXfermode(mode: ClipBlendMode): PorterDuffXfermode? = when (mode) {
+        ClipBlendMode.NORMAL -> null
+        ClipBlendMode.MULTIPLY -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+        ClipBlendMode.SCREEN -> PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        ClipBlendMode.OVERLAY -> PorterDuffXfermode(PorterDuff.Mode.OVERLAY)
+        ClipBlendMode.ADD -> PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
 
     override fun close() {
         retrievers.values.forEach { runCatching { it.release() } }
         retrievers.clear()
+    }
+
+    companion object {
+        /** Builds an Android ColorMatrixColorFilter for per-clip color grading and presets. */
+        fun buildColorGradeFilter(grade: ClipColorGrade): ColorMatrixColorFilter? {
+            val preset = grade.preset.uppercase()
+            var brightness = grade.brightness
+            var contrast = grade.contrast
+            var saturation = grade.saturation
+            var warmth = grade.warmth
+            when (preset) {
+                "VIVID" -> { contrast *= 1.14f; saturation *= 1.32f }
+                "WARM" -> { warmth += 0.25f; saturation *= 1.08f }
+                "COOL" -> { warmth -= 0.25f; contrast *= 1.05f }
+                "NOIR" -> { saturation = 0f; contrast *= 1.28f }
+                "CINEMATIC" -> { contrast *= 1.18f; saturation *= 0.88f; warmth += 0.08f }
+            }
+            if (brightness == 0f && contrast == 1f && saturation == 1f && warmth == 0f) return null
+            val satMatrix = ColorMatrix().apply { setSaturation(saturation.coerceIn(0f, 3f)) }
+            val c = contrast.coerceIn(0.2f, 3f)
+            val translate = (-0.5f * c + 0.5f + brightness) * 255f
+            val rScale = (1f + warmth * 0.18f).coerceIn(0.6f, 1.4f)
+            val bScale = (1f - warmth * 0.18f).coerceIn(0.6f, 1.4f)
+            val gradeMatrix = ColorMatrix(
+                floatArrayOf(
+                    c * rScale, 0f, 0f, 0f, translate,
+                    0f, c, 0f, 0f, translate,
+                    0f, 0f, c * bScale, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+            satMatrix.postConcat(gradeMatrix)
+            return ColorMatrixColorFilter(satMatrix)
+        }
+
+        /** Memory-bounded chroma key pass on an already-scaled decoded video bitmap. */
+        fun applyChromaKey(source: Bitmap, settings: ChromaKeySettings): Bitmap {
+            if (!settings.enabled || source.isRecycled) return source
+            val w = source.width
+            val h = source.height
+            if (w <= 0 || h <= 0) return source
+            val out = source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+            val pixels = IntArray(w * h)
+            out.getPixels(pixels, 0, w, 0, 0, w, h)
+            val keyR = Color.red(settings.keyColorArgb) / 255f
+            val keyG = Color.green(settings.keyColorArgb) / 255f
+            val keyB = Color.blue(settings.keyColorArgb) / 255f
+            val tol = settings.tolerance
+            val soft = settings.softness.coerceAtLeast(0.001f)
+            val spill = settings.spillSuppression
+            for (i in pixels.indices) {
+                val px = pixels[i]
+                val a = Color.alpha(px)
+                if (a == 0) continue
+                var r = Color.red(px) / 255f
+                var g = Color.green(px) / 255f
+                var b = Color.blue(px) / 255f
+                val dr = r - keyR
+                val dg = g - keyG
+                val db = b - keyB
+                val dist = sqrt(dr * dr + dg * dg + db * db) / 1.73205f
+                val alphaFactor = when {
+                    dist <= tol -> 0f
+                    dist >= tol + soft -> 1f
+                    else -> ((dist - tol) / soft).coerceIn(0f, 1f)
+                }
+                if (spill > 0f && keyG > keyR && keyG > keyB && g > maxOf(r, b)) {
+                    g -= (g - maxOf(r, b)) * spill
+                }
+                val newA = (a * alphaFactor).toInt().coerceIn(0, 255)
+                pixels[i] = Color.argb(
+                    newA,
+                    (r * 255f).toInt().coerceIn(0, 255),
+                    (g * 255f).toInt().coerceIn(0, 255),
+                    (b * 255f).toInt().coerceIn(0, 255),
+                )
+            }
+            out.setPixels(pixels, 0, w, 0, 0, w, h)
+            return out
+        }
     }
 }

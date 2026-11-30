@@ -1,6 +1,7 @@
 package com.sarim.studio.audio
 
 import com.sarim.studio.model.AudioClipMixSettings
+import com.sarim.studio.model.TimelineKeyframe
 
 data class FileBackedAudioClip(
     val startFrame: Int,
@@ -10,6 +11,9 @@ data class FileBackedAudioClip(
     val settings: AudioClipMixSettings = AudioClipMixSettings(),
     val trackMuted: Boolean = false,
     val playbackRate: Float = 1f,
+    val trackVolume: Float = 1f,
+    val volumeKeyframes: List<TimelineKeyframe> = emptyList(),
+    val keyframeFrameOffset: Int = 0,
 )
 
 /** Loads only the source windows needed by one bounded timeline mix block. */
@@ -56,6 +60,9 @@ object AudioTimelineMixer {
                 trackMuted = clip.trackMuted,
                 sourceBufferStartSample = sourceStartSample,
                 playbackRate = clip.playbackRate,
+                trackVolume = clip.trackVolume,
+                volumeKeyframes = clip.volumeKeyframes,
+                keyframeFrameOffset = clip.keyframeFrameOffset,
             )
         }
         return AudioMixEngine.mixChunk(
