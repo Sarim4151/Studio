@@ -26,6 +26,7 @@ object AutoMotionAssetPlanner {
         "Art Institute of Chicago",
         "The Metropolitan Museum of Art",
         "Cleveland Museum of Art",
+            "iNaturalist Open Photos",
     )
 
     data class RankedRemoteCandidate(
@@ -282,6 +283,51 @@ object AutoMotionAssetPlanner {
      * NC and ND variants are deliberately excluded; BY/BY-SA attribution is retained
      * in AssetRecord and remains visible for the creator to review before publication.
      */
+
+    /** Searches keyless open-licence audio sources (Openverse Audio, Internet Archive Audio, optional Freesound) for background music & SFX. */
+    suspend fun discoverAndImportAudio(
+        brief: AutoMotionBrief,
+        assetStore: AssetStore,
+        maxAssets: Int = 2,
+        onAudit: (String) -> Unit = {},
+    ): List<AssetRecord> = coroutineScope {
+        val auditLock = Any()
+        fun audit(message: String) = synchronized(auditLock) { onAudit(message) }
+        val audioProviders = AssetProviderCatalog.providers.filter {
+            it.providerName in setOf("Openverse Audio", "Internet Archive Audio", "Freesound") && it.isConfigured
+        }
+        val query = listOf(brief.topic.trim(), "ambient cinematic music").firstOrNull { it.isNotBlank() } ?: "ambient music"
+        val raw = audioProviders.map { provider ->
+            async {
+                try {
+                    provider.search(query, limit = 4, filter = AssetMediaFilter.AUDIO)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    audit("Audio provider ${provider.providerName} search failed: ${error.message ?: "unavailable"}.")
+                    emptyList()
+                }
+            }
+        }.awaitAll().flatten().distinctBy { it.downloadUrl }
+
+        val eligible = raw.filter { asset ->
+            asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                isAutoUsableOpenLicense(asset.licenseId, asset.provider)
+        }
+        val imported = mutableListOf<AssetRecord>()
+        for (candidate in eligible) {
+            if (imported.size >= maxAssets.coerceIn(1, 4)) break
+            try {
+                imported += assetStore.importRemoteAudioAsset(candidate)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                audit("Skipped audio '${candidate.title}': ${error.message ?: "download failed"}.")
+            }
+        }
+        imported
+    }
+
     internal fun isAutoUsableOpenLicense(license: String, provider: String = ""): Boolean {
         if (provider == "Pexels" && license == "PEXELS-CONTENT-LICENSE") return true
         if (provider == "Pixabay" && license == "PIXABAY-CONTENT-LICENSE") return true

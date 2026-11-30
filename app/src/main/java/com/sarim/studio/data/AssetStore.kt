@@ -477,6 +477,122 @@ class AssetStore(context: Context) {
         }
     }
 
+
+    /** Downloads one open-licence remote audio track (music/SFX) with strict HTTPS, size, and SHA-256 checks. */
+    suspend fun importRemoteAudioAsset(
+        asset: RemoteAssetResult,
+        maxBytes: Long = 25_000_000L,
+    ): AssetRecord = withContext(Dispatchers.IO) {
+        require(maxBytes in 1_000_000L..50_000_000L)
+        require(asset.assetType.equals("Audio", ignoreCase = true) || asset.mimeType.startsWith("audio/", ignoreCase = true))
+        require(com.sarim.studio.editor.AutoMotionAssetPlanner.isAutoUsableOpenLicense(asset.licenseId, asset.provider)) {
+            "Audio licence '${asset.licenseId}' is not eligible for automatic download"
+        }
+        mutex.withLock {
+            readIndex().firstOrNull { existing ->
+                existing.type == AssetType.AUDIO &&
+                    existing.sourceUrl.isNotBlank() &&
+                    existing.sourceUrl == asset.sourcePageUrl &&
+                    File(root, existing.relativePath).isFile
+            }
+        }?.let { return@withContext it }
+        require(inFlightDownloadUrls.add(asset.downloadUrl)) {
+            "Audio download already in progress for ${asset.title}"
+        }
+        val remote = URL(asset.downloadUrl)
+        val connection = try {
+            openSafeAssetConnectionWithRetry(
+                remote,
+                AssetHttpClient.DEFAULT_USER_AGENT,
+                "audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/*,application/octet-stream",
+            )
+        } catch (error: Throwable) {
+            inFlightDownloadUrls.remove(asset.downloadUrl)
+            throw error
+        }
+        val temporary = File(originals, "${UUID.randomUUID()}.part")
+        activeTemporaryPaths.add(temporary.absolutePath)
+        try {
+            check(connection.responseCode in 200..299) { "Audio provider returned HTTP ${connection.responseCode}" }
+            require(connection.url.protocol.equals("https", ignoreCase = true)) { "Audio provider redirected to an insecure URL" }
+            val declaredLength = connection.contentLengthLong
+            require(declaredLength <= 0L || declaredLength <= maxBytes) { "Audio exceeds automatic import size limit" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var byteCount = 0L
+            connection.inputStream.use { source ->
+                temporary.outputStream().buffered().use { target ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        byteCount = AssetImportPolicy.nextByteCount(byteCount, count, maxBytes)
+                        digest.update(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(byteCount > 512L) { "Audio provider returned an empty file" }
+            val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+            val ext = when {
+                asset.mimeType.contains("mp4", true) || asset.downloadUrl.lowercase().endsWith(".m4a") -> "m4a"
+                asset.mimeType.contains("ogg", true) || asset.downloadUrl.lowercase().endsWith(".ogg") -> "ogg"
+                asset.mimeType.contains("wav", true) || asset.downloadUrl.lowercase().endsWith(".wav") -> "wav"
+                else -> "mp3"
+            }
+            mutex.withLock {
+                val existing = readIndex().firstOrNull { it.sha256 == checksum }
+                if (existing != null) {
+                    temporary.delete()
+                    return@withLock existing
+                }
+                val destinationName = "$checksum.$ext"
+                val destination = File(originals, destinationName)
+                if (destination.exists()) temporary.delete()
+                else check(temporary.renameTo(destination)) { "Could not store downloaded audio" }
+                var resolvedDurationMs = asset.durationMs.coerceAtLeast(0L)
+                if (resolvedDurationMs == 0L) {
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(destination.absolutePath)
+                        resolvedDurationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    } catch (_: Exception) {
+                        // Optional metadata
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                }
+                val record = AssetRecord(
+                    id = UUID.randomUUID().toString(),
+                    title = asset.title,
+                    type = AssetType.AUDIO,
+                    mimeType = asset.mimeType.ifBlank { "audio/mpeg" },
+                    relativePath = "originals/$destinationName",
+                    byteSize = byteCount,
+                    sha256 = checksum,
+                    sourceUrl = asset.sourcePageUrl,
+                    provider = asset.provider,
+                    creator = asset.creator,
+                    licenseId = asset.licenseId,
+                    licenseUrl = asset.licenseUrl,
+                    attribution = asset.attribution,
+                    restrictions = asset.restrictions,
+                    durationMs = resolvedDurationMs,
+                    downloadStatus = "COMPLETED",
+                    validationStatus = "VALIDATED",
+                )
+                writeIndex(readIndex() + record)
+                record
+            }
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        } finally {
+            activeTemporaryPaths.remove(temporary.absolutePath)
+            inFlightDownloadUrls.remove(asset.downloadUrl)
+            connection.disconnect()
+        }
+    }
+
     /** Returns an app-private file URI only for files indexed inside this asset store. */
     fun uriFor(record: AssetRecord): Uri {
         val rootPath = originals.canonicalPath + File.separator

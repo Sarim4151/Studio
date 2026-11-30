@@ -127,8 +127,9 @@ fun AssetBrowserDialog(
                         ) {
                             listOf(
                                 AssetMediaFilter.ALL to "All",
-                                AssetMediaFilter.VIDEO to "Videos & Clips",
+                                AssetMediaFilter.VIDEO to "Videos",
                                 AssetMediaFilter.IMAGE to "Images",
+                                AssetMediaFilter.AUDIO to "Audio/SFX",
                             ).forEach { (filter, label) ->
                                 if (mediaFilter == filter) {
                                     Button(onClick = { mediaFilter = filter }, modifier = Modifier.weight(1f)) {
@@ -157,7 +158,7 @@ fun AssetBrowserDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { showApiKeys = true }, modifier = Modifier.weight(1f)) { Text("API keys") }
                             Text(
-                                "Internet Archive, NASA & Wikimedia videos work free with no key. One Pixabay key unlocks both Pixabay images & videos.",
+                                "Internet Archive, NASA, Wikimedia, Openverse Audio & iNaturalist work free with no key. One Pixabay key unlocks Pixabay images & videos.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),

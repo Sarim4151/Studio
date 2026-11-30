@@ -1,6 +1,7 @@
 package com.sarim.studio.editor
 
 import com.sarim.studio.model.AiEditDecision
+import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AspectRatioPreset
 import com.sarim.studio.model.AssetRecord
 import com.sarim.studio.model.AssetType
@@ -13,6 +14,9 @@ import com.sarim.studio.model.SceneImage
 import com.sarim.studio.model.SceneImageFit
 import com.sarim.studio.model.StudioLayer
 import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.TextAlignment
+import com.sarim.studio.model.TextAnimationPreset
+import com.sarim.studio.model.TextStyleSettings
 import com.sarim.studio.model.TimelineClip
 import com.sarim.studio.model.TimelineTrack
 import com.sarim.studio.model.TimelineTrackKind
@@ -24,9 +28,24 @@ enum class AiAutoEditPacing(val label: String, val clipSeconds: Float) {
     CINEMATIC("Cinematic", 7.0f),
 }
 
+enum class AiEditStyle(
+    val label: String,
+    val defaultAspectRatio: AspectRatioPreset,
+    val defaultPacing: AiAutoEditPacing,
+    val defaultColorPreset: String,
+    val defaultTransition: ClipTransitionType,
+    val letterbox: Boolean,
+) {
+    DOCUMENTARY("Documentary", AspectRatioPreset.LANDSCAPE_16_9, AiAutoEditPacing.BALANCED, "CINEMATIC", ClipTransitionType.CROSS_DISSOLVE, false),
+    SHORTS_REEL("Shorts / Reel", AspectRatioPreset.PORTRAIT_9_16, AiAutoEditPacing.FAST, "VIVID", ClipTransitionType.SLIDE_LEFT, false),
+    CINEMATIC_MONTAGE("Cinematic", AspectRatioPreset.LANDSCAPE_16_9, AiAutoEditPacing.CINEMATIC, "WARM", ClipTransitionType.FADE_BLACK, true),
+    EXPLAINER("Explainer", AspectRatioPreset.LANDSCAPE_16_9, AiAutoEditPacing.BALANCED, "COOL", ClipTransitionType.WIPE_LEFT, false),
+}
+
 data class AiAutoEditConfig(
     val topic: String,
     val script: String = "",
+    val style: AiEditStyle = AiEditStyle.DOCUMENTARY,
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.LANDSCAPE_16_9,
     val targetDurationSeconds: Int = 30,
     val pacing: AiAutoEditPacing = AiAutoEditPacing.BALANCED,
@@ -35,13 +54,16 @@ data class AiAutoEditConfig(
     val includeTitles: Boolean = true,
     val includeCaptions: Boolean = true,
     val includeAudioSync: Boolean = true,
+    val includeAutoDucking: Boolean = true,
+    val includeHookAndOutro: Boolean = true,
+    val includeLetterbox: Boolean = false,
 )
 
 /**
  * Editable, undoable AI Automatic Editing engine.
  * Applies real TimelineEditor mutations (tracks, clips, trims, transitions, titles, captions,
- * color grades, motion presets, and synced audio) and records each decision so the user can
- * inspect, modify, undo, or regenerate individual AI editing choices.
+ * hook/outro cards, letterbox framing, color grades, motion presets, and auto-ducked audio)
+ * and records every decision so the user can inspect, modify, undo, or regenerate individually.
  */
 object AiAutoEditorEngine {
     private val colorVariants = listOf("CINEMATIC", "VIVID", "WARM", "COOL", "NOIR", "NONE")
@@ -74,7 +96,6 @@ object AiAutoEditorEngine {
         var scene = baseScene.copy(durationFrames = maxOf(baseScene.durationFrames, totalTargetFrames))
         val decisions = mutableListOf<AiEditDecision>()
 
-        // Ensure Video, Image, Text, and Audio tracks + layers exist
         fun ensureLayerAndTrack(name: String, layerKind: LayerKind, trackKind: TimelineTrackKind): Pair<String, String> {
             val existingTrack = scene.tracks.firstOrNull { it.kind == trackKind }
             val existingLayer = scene.layers.firstOrNull { it.kind == layerKind }
@@ -183,7 +204,7 @@ object AiAutoEditorEngine {
             cursorFrame += duration
         }
 
-        // 2. Add opening title / lower third
+        // 2. Hook Intro & Opening Title + Outro End-Card
         val titleText = config.topic.trim().ifBlank { updatedProject.title }
         if (config.includeTitles && titleText.isNotBlank()) {
             val titleDecisionId = UUID.randomUUID().toString()
@@ -209,7 +230,44 @@ object AiAutoEditorEngine {
             )
         }
 
-        // 3. Add timed captions from script or topic
+        if (config.includeHookAndOutro && totalTargetFrames >= fps * 6) {
+            val outroStart = (totalTargetFrames - fps * 3).coerceAtLeast(0)
+            val outroDur = (totalTargetFrames - outroStart).coerceAtLeast(fps)
+            val outroDecisionId = UUID.randomUUID().toString()
+            val beforeIds = scene.tracks.first { it.id == textTrackId }.clips.map { it.id }.toSet()
+            scene = TimelineEditor.addStyledTextClip(
+                scene = scene,
+                trackId = textTrackId,
+                layerId = textLayerId,
+                text = "Thanks for watching · $titleText",
+                startFrame = outroStart,
+                durationFrames = outroDur,
+                x = 0.5f,
+                y = 0.48f,
+                textSize = 0.055f,
+                colorArgb = 0xFFFFFFFF.toInt(),
+                style = TextStyleSettings(
+                    bold = true,
+                    alignment = TextAlignment.CENTER,
+                    shadowEnabled = true,
+                    backgroundColorArgb = 0xCC141422.toInt(),
+                    animation = TextAnimationPreset.SLIDE_UP,
+                ),
+                aiDecisionId = outroDecisionId,
+            )
+            val addedClipId = scene.tracks.first { it.id == textTrackId }.clips.firstOrNull { it.id !in beforeIds }?.id
+            decisions += AiEditDecision(
+                id = outroDecisionId,
+                category = "OUTRO",
+                summary = "Added closing outro card at ${outroStart / fps}s",
+                sceneId = scene.id,
+                trackId = textTrackId,
+                clipId = addedClipId,
+            )
+        }
+
+        // 3. Timed Captions
+        val captionWindows = mutableListOf<IntRange>()
         if (config.includeCaptions) {
             val lines = config.script.split(Regex("[.!?\\n]+"))
                 .map { it.trim() }
@@ -220,6 +278,7 @@ object AiAutoEditorEngine {
                 val start = idx * slotFrames
                 if (start >= totalTargetFrames) return@forEachIndexed
                 val dur = minOf(slotFrames, totalTargetFrames - start).coerceAtLeast(1)
+                captionWindows += start until (start + dur)
                 val capDecisionId = UUID.randomUUID().toString()
                 val beforeIds = scene.tracks.first { it.id == textTrackId }.clips.map { it.id }.toSet()
                 scene = TimelineEditor.addCaption(
@@ -243,12 +302,30 @@ object AiAutoEditorEngine {
             }
         }
 
-        // 4. Sync background music / voiceover audio with smooth fades
+        // 4. Optional Cinematic Letterbox overlay
+        if (config.includeLetterbox || config.style.letterbox) {
+            val (withBars, _) = CreativeAssetLibrary.applyItem(
+                scene = scene,
+                itemId = "ov_letterbox",
+                selectedTrackId = null,
+                selectedClipId = null,
+                currentFrame = 0,
+                fps = fps,
+            )
+            scene = withBars
+            decisions += AiEditDecision(
+                category = "FRAMING",
+                summary = "Applied cinematic 2.39:1 letterbox framing",
+                sceneId = scene.id,
+            )
+        }
+
+        // 5. Sync Background Music / Voiceover + Automatic Audio Ducking Envelope Keyframes
         if (config.includeAudioSync && audioAssets.isNotEmpty()) {
             val audio = audioAssets.first()
             val audioDecisionId = UUID.randomUUID().toString()
             val audioClipId = UUID.randomUUID().toString()
-            val duckedVolume = if (config.includeCaptions) 0.5f else 0.85f
+            val baseVol = if (config.includeCaptions) 0.55f else 0.85f
             val audioClip = TimelineClip(
                 id = audioClipId,
                 layerId = audioLayerId,
@@ -259,17 +336,28 @@ object AiAutoEditorEngine {
                 sourceDurationMs = audio.durationMs.takeIf { it > 0L },
                 assetId = audio.id,
                 audioMix = AudioClipMixSettings(
-                    volume = duckedVolume,
+                    volume = baseVol,
                     fadeInFrames = minOf(fps, totalTargetFrames / 4),
                     fadeOutFrames = minOf(fps, totalTargetFrames / 4),
                 ),
                 aiDecisionId = audioDecisionId,
             )
             scene = TimelineEditor.insertClip(scene, audioTrackId, audioClip)
+            if (config.includeAutoDucking && captionWindows.isNotEmpty()) {
+                scene = TimelineEditor.setKeyframe(scene, audioTrackId, audioClipId, 0, AnimatedProperty.AUDIO_VOLUME, 0.78f)
+                captionWindows.take(6).forEach { win ->
+                    val duckFrame = win.first.coerceIn(0, (totalTargetFrames - 1).coerceAtLeast(0))
+                    val liftFrame = win.last.coerceIn(0, (totalTargetFrames - 1).coerceAtLeast(0))
+                    scene = TimelineEditor.setKeyframe(scene, audioTrackId, audioClipId, duckFrame, AnimatedProperty.AUDIO_VOLUME, 0.28f)
+                    if (liftFrame > duckFrame + 2) {
+                        scene = TimelineEditor.setKeyframe(scene, audioTrackId, audioClipId, liftFrame, AnimatedProperty.AUDIO_VOLUME, 0.72f)
+                    }
+                }
+            }
             decisions += AiEditDecision(
                 id = audioDecisionId,
                 category = "AUDIO",
-                summary = "Synced audio '${audio.title}' (vol ${(duckedVolume * 100).toInt()}%, fade in/out)",
+                summary = "Synced '${audio.title}' with fades" + if (config.includeAutoDucking && captionWindows.isNotEmpty()) " + auto-ducking envelope" else "",
                 sceneId = scene.id,
                 trackId = audioTrackId,
                 clipId = audioClipId,
@@ -283,7 +371,7 @@ object AiAutoEditorEngine {
             scenes = updatedScenes,
             aiEditDecisions = updatedProject.aiEditDecisions + decisions,
             productionAuditNotes = updatedProject.productionAuditNotes +
-                "AI Auto-Edit applied ${decisions.size} editable decision(s) (${config.pacing.label} pacing, ${config.aspectRatio.label}).",
+                "AI Auto-Edit (${config.style.label}) applied ${decisions.size} editable decision(s) (${config.pacing.label}, ${config.aspectRatio.label}).",
         )
     }
 

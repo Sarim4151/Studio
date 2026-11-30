@@ -301,4 +301,33 @@ class Phase4MultitrackAndAiEditorTest {
         scene = withOverlay
         assertTrue(scene.graphics.size >= 3)
     }
+
+    @Test
+    fun aiAutoEditorAppliesStyleAutoDuckingEnvelopesOutroAndLetterbox() {
+        val base = StudioProject(title = "Ocean Film", framesPerSecond = 24)
+        val assets = listOf(
+            AssetRecord(
+                id = "a-aud-duck", title = "ambient_music.mp3", type = AssetType.AUDIO, mimeType = "audio/mpeg",
+                relativePath = "originals/ambient.mp3", byteSize = 500_000L, sha256 = "d1", durationMs = 20_000L,
+            ),
+        )
+        val assembled = AiAutoEditorEngine.assembleEditableEdit(
+            project = base,
+            availableAssets = assets,
+            uriResolver = { "file:///${it.relativePath}" },
+            config = AiAutoEditConfig(
+                topic = "Deep Ocean",
+                script = "Sunlight fades quickly. Life adapts to extreme pressure.",
+                style = AiEditStyle.CINEMATIC_MONTAGE,
+                targetDurationSeconds = 12,
+                includeAutoDucking = true,
+                includeHookAndOutro = true,
+                includeLetterbox = true,
+            ),
+        )
+        val audioClip = assembled.scenes[0].tracks.first { it.kind == TimelineTrackKind.AUDIO }.clips.single()
+        assertTrue("Auto-ducking must create AUDIO_VOLUME keyframes", audioClip.keyframes.any { it.property == AnimatedProperty.AUDIO_VOLUME && it.value <= 0.3f })
+        assertTrue("Outro decision should be recorded", assembled.aiEditDecisions.any { it.category == "OUTRO" })
+        assertTrue("Framing letterbox decision should be recorded", assembled.aiEditDecisions.any { it.category == "FRAMING" })
+    }
 }

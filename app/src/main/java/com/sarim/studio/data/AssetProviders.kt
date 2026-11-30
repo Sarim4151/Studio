@@ -7,7 +7,7 @@ import java.io.File
 import java.net.URL
 import java.net.URLEncoder
 
-enum class AssetMediaFilter { ALL, IMAGE, VIDEO }
+enum class AssetMediaFilter { ALL, IMAGE, VIDEO, AUDIO }
 
 @Serializable
 data class RemoteAssetResult(
@@ -463,7 +463,7 @@ class OpenverseImagesProvider(
         page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
+        if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.AUDIO) return emptyList()
         val safePage = page.coerceAtLeast(1)
         val cacheKey = if (safePage == 1) query else "$query#p$safePage"
         cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
@@ -552,7 +552,7 @@ class ArtInstituteProvider(
         page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
+        if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.AUDIO) return emptyList()
         val safePage = page.coerceAtLeast(1)
         val cacheKey = if (safePage == 1) query else "$query#p$safePage"
         cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
@@ -646,7 +646,7 @@ class MetropolitanMuseumProvider(
         filter: AssetMediaFilter,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
+        if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.AUDIO) return emptyList()
         cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 12)) }
         val count = limit.coerceIn(1, 12)
         val searchRoot = jsonFetcher(buildSearchUrl(query))
@@ -721,7 +721,7 @@ class ClevelandMuseumProvider(
         filter: AssetMediaFilter,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank())
-        if (filter == AssetMediaFilter.VIDEO) return emptyList()
+        if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.AUDIO) return emptyList()
         cache?.get(providerName, query, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 30)) }
         val root = jsonFetcher(buildSearchUrl(query, limit))
         val results = parseResponse(root)
@@ -1179,7 +1179,7 @@ class InternetArchiveVideoProvider(
         page: Int,
     ): List<RemoteAssetResult> {
         require(query.isNotBlank()) { "Search query cannot be blank" }
-        if (filter == AssetMediaFilter.IMAGE) return emptyList()
+        if (filter == AssetMediaFilter.IMAGE || filter == AssetMediaFilter.AUDIO) return emptyList()
         val safePage = page.coerceAtLeast(1)
         val cacheKey = if (safePage == 1) query else "$query#p$safePage"
         cache?.get(providerName, cacheKey, AssetMediaFilter.VIDEO)?.let { return it.take(limit.coerceIn(1, 10)) }
@@ -1323,6 +1323,313 @@ class InternetArchiveVideoProvider(
     }
 }
 
+/**
+ * Openverse Audio adapter — free, zero-API-key Creative Commons & CC0 background music and sound effects.
+ */
+class OpenverseAudioProvider(
+    private val cache: AssetSearchCache? = null,
+    private val jsonFetcher: suspend (String) -> JsonElement = { url -> AssetHttpClient.getJsonElement(url) },
+) : AssetProvider {
+    override val providerName: String = "Openverse Audio"
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> =
+        search(query, limit, AssetMediaFilter.AUDIO)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
+    ): List<RemoteAssetResult> {
+        require(query.isNotBlank()) { "Search query cannot be blank" }
+        if (filter == AssetMediaFilter.IMAGE || filter == AssetMediaFilter.VIDEO) return emptyList()
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.AUDIO)?.let { return it.take(limit.coerceIn(1, 20)) }
+        val root = jsonFetcher(buildSearchUrl(query, limit, safePage))
+        val results = parseResponse(root)
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.AUDIO)
+        return results
+    }
+
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String =
+        "https://api.openverse.org/v1/audio/?q=${encode(query)}&page_size=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}&filter_dead=true"
+
+    internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
+        val items = (root as? JsonObject)?.get("results")?.let { it as? JsonArray } ?: return emptyList()
+        return items.mapNotNull { elem ->
+            runCatching {
+                val obj = elem as? JsonObject ?: return@runCatching null
+                val url = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (!RasterImageFilter.isValidHttpsUrl(url)) return@runCatching null
+                val filetype = obj["filetype"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+                val mime = when (filetype) {
+                    "mp3", "mpeg" -> "audio/mpeg"
+                    "wav" -> "audio/wav"
+                    "ogg", "oga" -> "audio/ogg"
+                    "m4a", "mp4" -> "audio/mp4"
+                    "flac" -> "audio/flac"
+                    else -> if (url.lowercase().endsWith(".mp3")) "audio/mpeg" else "audio/mpeg"
+                }
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { url }
+                val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Openverse audio" }
+                val creator = obj["creator"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val license = obj["license"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty()
+                val version = obj["license_version"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val licenseId = listOf(license, version).filter(String::isNotBlank).joinToString("-").ifBlank { "UNKNOWN" }
+                val licenseUrl = obj["license_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val sourcePage = obj["foreign_landing_url"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.takeIf { RasterImageFilter.isValidHttpsUrl(it) }
+                    ?: "https://openverse.org/audio/${encode(id)}"
+                val thumb = obj["thumbnail"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.takeIf { RasterImageFilter.isValidHttpsUrl(it) }.orEmpty()
+                val durationMs = obj["duration"]?.jsonPrimitive?.longOrNull?.coerceAtLeast(0L) ?: 0L
+                val tags = (obj["tags"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.trim() }
+                    .take(10)
+                RemoteAssetResult(
+                    id = id,
+                    title = title,
+                    provider = providerName,
+                    previewUrl = thumb,
+                    downloadUrl = url,
+                    sourcePageUrl = sourcePage,
+                    mimeType = mime,
+                    creator = creator,
+                    licenseId = licenseId,
+                    licenseUrl = licenseUrl,
+                    attribution = listOf(creator, "Openverse Audio").filter(String::isNotBlank).joinToString(" · "),
+                    restrictions = "Verify Creative Commons attribution/share-alike requirements before publishing.",
+                    assetType = "Audio",
+                    durationMs = durationMs,
+                    tags = tags,
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+/**
+ * Internet Archive open-licence Audio adapter — Public Domain & Creative Commons music and SFX (zero API key).
+ */
+class InternetArchiveAudioProvider(
+    private val cache: AssetSearchCache? = null,
+    private val jsonFetcher: suspend (String) -> JsonElement = { url -> AssetHttpClient.getJsonElement(url) },
+) : AssetProvider {
+    override val providerName: String = "Internet Archive Audio"
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> =
+        search(query, limit, AssetMediaFilter.AUDIO)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
+    ): List<RemoteAssetResult> {
+        require(query.isNotBlank()) { "Search query cannot be blank" }
+        if (filter == AssetMediaFilter.IMAGE || filter == AssetMediaFilter.VIDEO) return emptyList()
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.AUDIO)?.let { return it.take(limit.coerceIn(1, 10)) }
+        val maxItems = limit.coerceIn(1, 6)
+        val searchRoot = jsonFetcher(buildSearchUrl(query, maxItems, safePage))
+        val docs = (searchRoot as? JsonObject)
+            ?.get("response")?.let { it as? JsonObject }
+            ?.get("docs")?.let { it as? JsonArray }
+            ?: return emptyList()
+        val results = mutableListOf<RemoteAssetResult>()
+        val iaVideoHelper = InternetArchiveVideoProvider()
+        for (docElem in docs.take(maxItems)) {
+            val doc = docElem as? JsonObject ?: continue
+            val identifier = doc["identifier"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (identifier.isBlank()) continue
+            val title = doc["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { identifier }
+            val creator = when (val c = doc["creator"]) {
+                is JsonArray -> c.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }.joinToString(", ")
+                else -> c?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            }
+            val rawLicenseUrl = doc["licenseurl"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val normalizedLicense = iaVideoHelper.normalizeArchiveLicense(rawLicenseUrl)
+            val filesRoot = try {
+                jsonFetcher("https://archive.org/metadata/${encode(identifier)}/files")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
+            val selectedAudio = selectBestArchiveAudio(filesRoot, iaVideoHelper) ?: continue
+            val encodedFile = selectedAudio.name.split('/').joinToString("/") { encode(it).replace("+", "%20") }
+            val downloadUrl = "https://archive.org/download/${encode(identifier)}/$encodedFile"
+            if (!RasterImageFilter.isValidHttpsUrl(downloadUrl)) continue
+            results += RemoteAssetResult(
+                id = "ia-aud-$identifier",
+                title = title,
+                provider = providerName,
+                previewUrl = "https://archive.org/services/img/${encode(identifier)}",
+                downloadUrl = downloadUrl,
+                sourcePageUrl = "https://archive.org/details/${encode(identifier)}",
+                mimeType = selectedAudio.mimeType,
+                creator = creator,
+                licenseId = normalizedLicense,
+                licenseUrl = rawLicenseUrl,
+                attribution = listOf(creator, "Internet Archive Audio").filter(String::isNotBlank).joinToString(" · "),
+                restrictions = "Open-licence audio from Internet Archive. Retain creator attribution where required.",
+                assetType = "Audio",
+                durationMs = selectedAudio.durationMs,
+                fileSizeBytes = selectedAudio.sizeBytes,
+            )
+        }
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.AUDIO)
+        return results
+    }
+
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String {
+        val fullQuery = "($query) AND mediatype:audio AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)"
+        return "https://archive.org/advancedsearch.php?q=${encode(fullQuery)}" +
+            "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=licenseurl" +
+            "&rows=${limit.coerceIn(1, 10)}&page=${page.coerceAtLeast(1)}&output=json"
+    }
+
+    internal data class ArchiveAudioFile(
+        val name: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val durationMs: Long,
+    )
+
+    internal fun selectBestArchiveAudio(
+        filesRoot: JsonElement,
+        helper: InternetArchiveVideoProvider,
+        maxBytes: Long = 25_000_000L,
+    ): ArchiveAudioFile? {
+        val array = (filesRoot as? JsonObject)?.get("result")?.let { it as? JsonArray }
+            ?: (filesRoot as? JsonArray)
+            ?: return null
+        val candidates = array.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val lower = name.lowercase()
+            val mime = when {
+                lower.endsWith(".mp3") -> "audio/mpeg"
+                lower.endsWith(".m4a") -> "audio/mp4"
+                lower.endsWith(".ogg") -> "audio/ogg"
+                else -> return@mapNotNull null
+            }
+            val size = obj["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+                ?: obj["size"]?.jsonPrimitive?.longOrNull
+                ?: 0L
+            if (size <= 0L || size > maxBytes) return@mapNotNull null
+            val durationMs = helper.parseArchiveDurationMs(obj["length"]?.jsonPrimitive?.contentOrNull)
+            ArchiveAudioFile(name, mime, size, durationMs)
+        }
+        return candidates.sortedWith(
+            compareByDescending<ArchiveAudioFile> { it.mimeType == "audio/mpeg" }
+                .thenBy { it.sizeBytes },
+        ).firstOrNull()
+    }
+}
+
+/**
+ * iNaturalist Open Photos adapter — free, zero-API-key CC0/CC-BY nature, wildlife, plant, and science photos.
+ */
+class INaturalistProvider(
+    private val cache: AssetSearchCache? = null,
+    private val jsonFetcher: suspend (String) -> JsonElement = { url -> AssetHttpClient.getJsonElement(url) },
+) : AssetProvider {
+    override val providerName: String = "iNaturalist Open Photos"
+
+    override suspend fun search(query: String, limit: Int): List<RemoteAssetResult> =
+        search(query, limit, AssetMediaFilter.IMAGE)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+    ): List<RemoteAssetResult> = search(query, limit, filter, 1)
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        filter: AssetMediaFilter,
+        page: Int,
+    ): List<RemoteAssetResult> {
+        require(query.isNotBlank()) { "Search query cannot be blank" }
+        if (filter == AssetMediaFilter.VIDEO || filter == AssetMediaFilter.AUDIO) return emptyList()
+        val safePage = page.coerceAtLeast(1)
+        val cacheKey = if (safePage == 1) query else "$query#p$safePage"
+        cache?.get(providerName, cacheKey, AssetMediaFilter.IMAGE)?.let { return it.take(limit.coerceIn(1, 20)) }
+        val root = jsonFetcher(buildSearchUrl(query, limit, safePage))
+        val results = parseResponse(root)
+        cache?.put(providerName, cacheKey, results, filter = AssetMediaFilter.IMAGE)
+        return results
+    }
+
+    internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String =
+        "https://api.inaturalist.org/v1/observations?q=${encode(query)}&photos=true&photo_license=cc0,cc-by,cc-by-sa&per_page=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}"
+
+    internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
+        val items = (root as? JsonObject)?.get("results")?.let { it as? JsonArray } ?: return emptyList()
+        return items.mapNotNull { elem ->
+            runCatching {
+                val obs = elem as? JsonObject ?: return@runCatching null
+                val obsId = obs["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val photo = (obs["photos"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return@runCatching null
+                val rawUrl = photo["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (rawUrl.isBlank()) return@runCatching null
+                val largeUrl = rawUrl.replace("/square.", "/large.").replace("/small.", "/large.")
+                if (!RasterImageFilter.isValidHttpsUrl(largeUrl)) return@runCatching null
+                if (!RasterImageFilter.isSupportedRasterImage("image/jpeg", largeUrl)) return@runCatching null
+                val licenseCode = photo["license_code"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
+                val licenseId = when (licenseCode) {
+                    "cc0" -> "CC0-1.0"
+                    "cc-by" -> "CC-BY-4.0"
+                    "cc-by-sa" -> "CC-BY-SA-4.0"
+                    else -> return@runCatching null
+                }
+                val taxon = obs["taxon"] as? JsonObject
+                val title = taxon?.get("preferred_common_name")?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: taxon?.get("name")?.jsonPrimitive?.contentOrNull?.trim()
+                    ?: obs["species_guess"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?: "iNaturalist observation"
+                val creator = (obs["user"] as? JsonObject)?.get("login")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val dims = photo["original_dimensions"] as? JsonObject
+                val width = dims?.get("width")?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0
+                val height = dims?.get("height")?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: 0
+                RemoteAssetResult(
+                    id = "inat-$obsId",
+                    title = title,
+                    provider = providerName,
+                    previewUrl = rawUrl.replace("/square.", "/medium."),
+                    downloadUrl = largeUrl,
+                    sourcePageUrl = "https://www.inaturalist.org/observations/$obsId",
+                    mimeType = "image/jpeg",
+                    creator = creator,
+                    licenseId = licenseId,
+                    attribution = listOf(creator, "iNaturalist").filter(String::isNotBlank).joinToString(" · "),
+                    restrictions = "Open-licence nature photo from iNaturalist ($licenseId).",
+                    assetType = "Image",
+                    width = width,
+                    height = height,
+                )
+            }.getOrNull()
+        }
+    }
+}
+
 /** Registry for official stock APIs and open asset catalogues. */
 object AssetProviderCatalog {
     @Volatile private var appContext: android.content.Context? = null
@@ -1348,6 +1655,9 @@ object AssetProviderCatalog {
                 PixabayProvider({ apiKey("Pixabay") }, cache = cache),
                 PexelsProvider({ apiKey("Pexels") }, cache = cache),
                 InternetArchiveVideoProvider(cache = cache),
+                OpenverseAudioProvider(cache = cache),
+                InternetArchiveAudioProvider(cache = cache),
+                INaturalistProvider(cache = cache),
                 WikimediaCommonsProvider(cache = cache),
                 OpenverseImagesProvider(cache = cache),
                 NasaImagesProvider(cache = cache),

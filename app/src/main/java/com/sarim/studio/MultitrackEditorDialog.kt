@@ -54,6 +54,9 @@ import com.sarim.studio.data.ProjectStore
 import com.sarim.studio.editor.AiAutoEditConfig
 import com.sarim.studio.editor.AiAutoEditPacing
 import com.sarim.studio.editor.AiAutoEditorEngine
+import com.sarim.studio.editor.AiEditStyle
+import com.sarim.studio.editor.AutoMotionAssetPlanner
+import com.sarim.studio.editor.AutoMotionBrief
 import com.sarim.studio.editor.MotionPreset
 import com.sarim.studio.editor.PipPreset
 import com.sarim.studio.editor.TimelineEditor
@@ -649,11 +652,16 @@ fun AiAutoEditDialog(
     val scope = rememberCoroutineScope()
     var topic by remember { mutableStateOf(project.title) }
     var script by remember { mutableStateOf("") }
+    var style by remember { mutableStateOf(AiEditStyle.DOCUMENTARY) }
     var aspectRatio by remember { mutableStateOf(AspectRatioPreset.LANDSCAPE_16_9) }
     var pacing by remember { mutableStateOf(AiAutoEditPacing.BALANCED) }
     var colorPreset by remember { mutableStateOf("CINEMATIC") }
     var transitionType by remember { mutableStateOf(ClipTransitionType.CROSS_DISSOLVE) }
+    var autoFetchOnline by remember { mutableStateOf(true) }
+    var includeAutoDucking by remember { mutableStateOf(true) }
+    var includeHookAndOutro by remember { mutableStateOf(true) }
     var assets by remember { mutableStateOf<List<AssetRecord>>(emptyList()) }
+    var assembling by remember { mutableStateOf(false) }
     var regenerateCounter by remember { mutableStateOf(1) }
     var status by remember { mutableStateOf<String?>(null) }
 
@@ -672,7 +680,7 @@ fun AiAutoEditDialog(
                 item(key = "ai-config") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Assembles real, editable multitrack clips, transitions, titles, captions, color grading, and synced audio from your ${assets.size} library asset(s).",
+                            "Assembles real editable clips, transitions, titles, captions, hook/outro cards, color grading, and auto-ducked music. Can automatically fetch free online videos, photos & music with zero API keys.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.LightGray,
                         )
@@ -686,10 +694,44 @@ fun AiAutoEditDialog(
                         OutlinedTextField(
                             value = script,
                             onValueChange = { script = it },
-                            label = { Text("Optional script / caption lines (separated by sentences)") },
+                            label = { Text("Optional script / caption lines (sentences)") },
                             maxLines = 3,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        // Smart Style Presets
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AiEditStyle.entries.forEach { st ->
+                                if (style == st) {
+                                    Button(onClick = {}) { Text(st.label) }
+                                } else {
+                                    OutlinedButton(onClick = {
+                                        style = st
+                                        aspectRatio = st.defaultAspectRatio
+                                        pacing = st.defaultPacing
+                                        colorPreset = st.defaultColorPreset
+                                        transitionType = st.defaultTransition
+                                    }) { Text(st.label) }
+                                }
+                            }
+                        }
+                        // Feature Toggles
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(onClick = { autoFetchOnline = !autoFetchOnline }) {
+                                Text(if (autoFetchOnline) "✓ Auto-Fetch Online" else "Library Only")
+                            }
+                            OutlinedButton(onClick = { includeAutoDucking = !includeAutoDucking }) {
+                                Text(if (includeAutoDucking) "✓ Auto-Duck Music" else "No Ducking")
+                            }
+                            OutlinedButton(onClick = { includeHookAndOutro = !includeHookAndOutro }) {
+                                Text(if (includeHookAndOutro) "✓ Hook & Outro" else "No Outro")
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -703,39 +745,52 @@ fun AiAutoEditDialog(
                                 else OutlinedButton(onClick = { aspectRatio = ar }) { Text(ar.label) }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf("CINEMATIC", "VIVID", "WARM", "COOL", "NOIR").forEach { c ->
-                                if (colorPreset == c) Button(onClick = {}) { Text(c) }
-                                else OutlinedButton(onClick = { colorPreset = c }) { Text(c) }
-                            }
-                        }
                         Button(
+                            enabled = !assembling && topic.isNotBlank(),
                             onClick = {
+                                assembling = true
+                                status = if (autoFetchOnline) "Fetching free online videos, photos & music for '${topic.trim()}'…" else "Assembling editable timeline…"
                                 scope.launch {
-                                    val latestAssets = assetStore.list()
-                                    assets = latestAssets
-                                    val updated = AiAutoEditorEngine.assembleEditableEdit(
-                                        project = project,
-                                        availableAssets = latestAssets,
-                                        uriResolver = { assetStore.uriFor(it).toString() },
-                                        config = AiAutoEditConfig(
-                                            topic = topic,
-                                            script = script,
-                                            aspectRatio = aspectRatio,
-                                            pacing = pacing,
-                                            colorPreset = colorPreset,
-                                            transitionType = transitionType,
-                                        ),
-                                    )
-                                    onProjectUpdated(updated)
-                                    status = "Applied ${updated.aiEditDecisions.count { it.applied }} editable AI decision(s). Every clip can be edited or undone individually."
+                                    runCatching {
+                                        if (autoFetchOnline) {
+                                            val brief = AutoMotionBrief(
+                                                topic = topic.trim(),
+                                                keyPoints = script.split(Regex("[.!?\n]+")).map { it.trim() }.filter { it.isNotBlank() }.take(4),
+                                            )
+                                            val targetAr = aspectRatio.width.toFloat() / aspectRatio.height.coerceAtLeast(1)
+                                            runCatching { AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore, maxAssets = 3, targetAspectRatio = targetAr) }
+                                            runCatching { AutoMotionAssetPlanner.discoverAndImportImages(brief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
+                                            runCatching { AutoMotionAssetPlanner.discoverAndImportAudio(brief, assetStore, maxAssets = 1) }
+                                        }
+                                        val latestAssets = assetStore.list()
+                                        assets = latestAssets
+                                        val updated = AiAutoEditorEngine.assembleEditableEdit(
+                                            project = project,
+                                            availableAssets = latestAssets,
+                                            uriResolver = { assetStore.uriFor(it).toString() },
+                                            config = AiAutoEditConfig(
+                                                topic = topic,
+                                                script = script,
+                                                style = style,
+                                                aspectRatio = aspectRatio,
+                                                pacing = pacing,
+                                                colorPreset = colorPreset,
+                                                transitionType = transitionType,
+                                                includeAutoDucking = includeAutoDucking,
+                                                includeHookAndOutro = includeHookAndOutro,
+                                                includeLetterbox = style.letterbox,
+                                            ),
+                                        )
+                                        onProjectUpdated(updated)
+                                        status = "Applied ${updated.aiEditDecisions.count { it.applied }} editable AI decision(s) using ${latestAssets.size} library asset(s)."
+                                    }.onFailure { err ->
+                                        status = "AI Auto-Edit error: ${err.message}"
+                                    }
+                                    assembling = false
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Auto-Assemble Editable Video") }
+                        ) { Text(if (assembling) "Fetching & Assembling…" else "⚡ Auto-Assemble Editable Video") }
                         status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF83D9C4)) }
                     }
                 }

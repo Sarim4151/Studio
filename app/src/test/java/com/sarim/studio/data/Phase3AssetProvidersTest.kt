@@ -475,4 +475,98 @@ class Phase3AssetProvidersTest {
         // 4. Catalog exposes keyless Internet Archive Video by default
         assertTrue(AssetProviderCatalog.providers.any { it.providerName == "Internet Archive Video" && !it.requiresApiKey && it.isConfigured })
     }
+
+    @Test
+    fun keylessAudioAndINaturalistProvidersParseMetadataAndRegisterInCatalog(): Unit = runBlocking {
+        val ovAudio = OpenverseAudioProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "results": [{
+                        "id": "aud-1",
+                        "title": "Ambient Space Pad",
+                        "url": "https://audio.example.org/space.mp3",
+                        "foreign_landing_url": "https://openverse.org/audio/aud-1",
+                        "filetype": "mp3",
+                        "creator": "SynthLab",
+                        "license": "cc0",
+                        "license_version": "1.0",
+                        "duration": 42000
+                      }]
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val ovRes = ovAudio.search("ambient", 4, AssetMediaFilter.AUDIO)
+        assertEquals(1, ovRes.size)
+        assertEquals("Audio", ovRes.single().assetType)
+        assertEquals("audio/mpeg", ovRes.single().mimeType)
+        assertEquals("CC0-1.0", ovRes.single().licenseId)
+        assertEquals(42_000L, ovRes.single().durationMs)
+
+        val iaAudio = InternetArchiveAudioProvider(
+            jsonFetcher = { url ->
+                if (url.contains("advancedsearch.php")) {
+                    json.parseToJsonElement(
+                        """
+                        {
+                          "response": {
+                            "docs": [{
+                              "identifier": "rain_soundscape",
+                              "title": "Rain Soundscape",
+                              "creator": "NatureRec",
+                              "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/"
+                            }]
+                          }
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    json.parseToJsonElement(
+                        """
+                        {"result": [{"name": "rain.mp3", "size": "1500000", "length": "30.0"}]}
+                        """.trimIndent(),
+                    )
+                }
+            },
+        )
+        val iaRes = iaAudio.search("rain", 4, AssetMediaFilter.AUDIO)
+        assertEquals(1, iaRes.size)
+        assertEquals("Audio", iaRes.single().assetType)
+        assertEquals("CC0-1.0", iaRes.single().licenseId)
+        assertEquals(30_000L, iaRes.single().durationMs)
+
+        val inat = INaturalistProvider(
+            jsonFetcher = {
+                json.parseToJsonElement(
+                    """
+                    {
+                      "results": [{
+                        "id": 9001,
+                        "taxon": {"preferred_common_name": "Monarch Butterfly"},
+                        "user": {"login": "fieldbio"},
+                        "photos": [{
+                          "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/1/square.jpg",
+                          "license_code": "cc-by",
+                          "original_dimensions": {"width": 1600, "height": 1200}
+                        }]
+                      }]
+                    }
+                    """.trimIndent(),
+                )
+            },
+        )
+        val inatRes = inat.search("butterfly", 4, AssetMediaFilter.IMAGE)
+        assertEquals(1, inatRes.size)
+        assertEquals("Monarch Butterfly", inatRes.single().title)
+        assertEquals("CC-BY-4.0", inatRes.single().licenseId)
+        assertTrue(inatRes.single().downloadUrl.contains("/large.jpg"))
+
+        val names = AssetProviderCatalog.providers.map { it.providerName }.toSet()
+        assertTrue("Openverse Audio" in names)
+        assertTrue("Internet Archive Audio" in names)
+        assertTrue("iNaturalist Open Photos" in names)
+    }
 }
