@@ -408,6 +408,7 @@ private fun ProjectEditor(
     var showCreativeLibrary by remember { mutableStateOf(false) }
     var fullscreenPreview by remember { mutableStateOf(false) }
     var showAiAutoEdit by remember { mutableStateOf(false) }
+    var showPhase6Studio by remember { mutableStateOf(false) }
     var showAssetLibrary by remember { mutableStateOf(false) }
     var showDirector by remember { mutableStateOf(false) }
     var isGeneratingDirector by remember { mutableStateOf(false) }
@@ -2166,6 +2167,9 @@ private fun ProjectEditor(
             OutlinedButton(onClick = { showAssetLibrary = true }) {
                 Text("Asset library")
             }
+            OutlinedButton(onClick = { showPhase6Studio = true }) {
+                Text("AI Auto Studio")
+            }
         }
         OutlinedButton(onClick = { showPluginBrowser = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Plugin Library  ·  Tools and extensions")
@@ -3130,6 +3134,30 @@ private fun ProjectEditor(
             onUndo = { undoEdit() },
             onRedo = { redoEdit() },
             onDismiss = { showMultitrackEditor = false },
+        )
+    }
+
+    if (showPhase6Studio) {
+        val phase6Provider = remember(context) {
+            runCatching {
+                com.sarim.studio.ai.GeminiKeyManager(
+                    com.sarim.studio.data.AssetApiKeyStore(context),
+                ).createDirectorProvider()
+            }.getOrNull()
+        }
+        AutoProductionWorkspaceDialog(
+            project = current,
+            assetStore = assetStore,
+            directorProvider = phase6Provider,
+            onDismiss = { showPhase6Studio = false },
+            onProjectUpdated = { updated, msg ->
+                applyEdit(updated)
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            },
+            onExportRequested = { _ ->
+                showPhase6Studio = false
+                Toast.makeText(context, "Project ready in timeline — tap Export MP4 to render.", Toast.LENGTH_SHORT).show()
+            },
         )
     }
 

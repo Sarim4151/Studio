@@ -1,0 +1,315 @@
+package com.sarim.studio
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.sarim.studio.ai.DirectorModelProvider
+import com.sarim.studio.data.AssetStore
+import com.sarim.studio.library.AssetPackManager
+import com.sarim.studio.model.AspectRatioPreset
+import com.sarim.studio.model.AssetRecord
+import com.sarim.studio.model.StudioProject
+import com.sarim.studio.phase6.AnimationIntensity
+import com.sarim.studio.phase6.AutoProductionConfig
+import com.sarim.studio.phase6.AutomationDegree
+import com.sarim.studio.phase6.DirectorEditPlan
+import com.sarim.studio.phase6.MediaAnalysisReport
+import com.sarim.studio.phase6.MediaIntelligenceAnalyzer
+import com.sarim.studio.phase6.Phase6AiDirector
+import com.sarim.studio.phase6.Phase6RefinementEngine
+import com.sarim.studio.phase6.Phase6TimelineAssembler
+import com.sarim.studio.phase6.PreviewQualityPreset
+import com.sarim.studio.phase6.ProductionCheckpointState
+import com.sarim.studio.phase6.ProductionCheckpointStore
+import com.sarim.studio.phase6.ProductionFormatGenre
+import com.sarim.studio.phase6.ProductionRunStatus
+import com.sarim.studio.phase6.RefinementSuggestion
+import com.sarim.studio.phase6.RegenerationScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AutoProductionWorkspaceDialog(
+    project: StudioProject,
+    assetStore: AssetStore,
+    directorProvider: DirectorModelProvider?,
+    onDismiss: () -> Unit,
+    onProjectUpdated: (StudioProject, String) -> Unit,
+    onExportRequested: (PreviewQualityPreset) -> Unit,
+) {
+    val context = LocalContext.current
+    val packManager = remember(context) { AssetPackManager(context) }
+    val checkpointStore = remember(context) { ProductionCheckpointStore(File(context.filesDir, "phase6_checkpoints")) }
+    val scope = rememberCoroutineScope()
+
+    var title by remember { mutableStateOf(project.title.ifBlank { "New Studio Production" }) }
+    var description by remember { mutableStateOf("") }
+    var scriptText by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf(ProductionFormatGenre.DOCUMENTARY) }
+    var aspectRatio by remember { mutableStateOf(AspectRatioPreset.LANDSCAPE_16_9) }
+    var durationSeconds by remember { mutableStateOf("45") }
+    var fpsText by remember { mutableStateOf(project.framesPerSecond.toString()) }
+    var animationIntensity by remember { mutableStateOf(AnimationIntensity.MODERATE) }
+    var automationDegree by remember { mutableStateOf(AutomationDegree.BALANCED) }
+    var previewQuality by remember { mutableStateOf(PreviewQualityPreset.BALANCED_540P) }
+    var includeSubtitles by remember { mutableStateOf(true) }
+    var includeMusicSfx by remember { mutableStateOf(true) }
+    var lockedSceneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    var assets by remember { mutableStateOf<List<AssetRecord>>(emptyList()) }
+    var analysisReport by remember { mutableStateOf<MediaAnalysisReport?>(null) }
+    var editPlan by remember { mutableStateOf<DirectorEditPlan?>(null) }
+    var suggestions by remember { mutableStateOf<List<RefinementSuggestion>>(emptyList()) }
+    var checkpoint by remember { mutableStateOf(checkpointStore.load(project.id)) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    var statusMessage by remember { mutableStateOf("Configure your production brief, style, and inputs to begin.") }
+
+    LaunchedEffect(assetStore) {
+        runCatching { assetStore.list() }.onSuccess { loaded ->
+            assets = loaded
+            analysisReport = MediaIntelligenceAnalyzer.analyzeAssets(loaded)
+        }
+    }
+
+    fun buildConfig(): AutoProductionConfig = AutoProductionConfig(
+        projectId = project.id,
+        title = title.trim().ifBlank { "Untitled Production" },
+        description = description.trim(),
+        script = scriptText.trim(),
+        genre = genre,
+        aspectRatio = aspectRatio,
+        framesPerSecond = fpsText.toIntOrNull()?.coerceIn(12, 60) ?: 24,
+        targetDurationSeconds = durationSeconds.toIntOrNull()?.coerceIn(5, 3600) ?: 45,
+        animationIntensity = animationIntensity,
+        automationDegree = automationDegree,
+        includeSubtitles = includeSubtitles,
+        includeMusicAndSfx = includeMusicSfx,
+        lockedSceneIds = lockedSceneIds,
+        previewQuality = previewQuality,
+    )
+
+    fun startProduction(resumeFromCheckpoint: Boolean) {
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            val cfg = buildConfig()
+            val cpStart = if (resumeFromCheckpoint) checkpoint else null
+            statusMessage = "Analyzing ${assets.size} media assets…"
+            val analysis = MediaIntelligenceAnalyzer.analyzeAssets(assets, targetAspectRatio = cfg.aspectRatio.width.toFloat() / cfg.aspectRatio.height)
+            analysisReport = analysis
+
+            val runningCp = ProductionCheckpointState(
+                projectId = project.id,
+                status = ProductionRunStatus.PLANNING,
+                completedSceneIds = cpStart?.completedSceneIds.orEmpty(),
+                currentSceneTitle = "Planning scenes & shots",
+                progressFraction = 0.35f,
+            )
+            checkpoint = runningCp
+            checkpointStore.save(runningCp)
+
+            statusMessage = "Planning multi-scene edit (${cfg.genre.label})…"
+            val plan = Phase6AiDirector.createEditPlan(cfg, analysis, directorProvider, packManager)
+            editPlan = plan
+
+            val validation = Phase6AiDirector.validateEditPlan(plan)
+            if (!validation.valid) {
+                val failedCp = runningCp.copy(status = ProductionRunStatus.FAILED, lastError = validation.errors.joinToString())
+                checkpoint = failedCp
+                checkpointStore.save(failedCp)
+                statusMessage = "Plan validation failed: ${validation.errors.joinToString()}"
+                return@launch
+            }
+
+            statusMessage = "Assembling editable multitrack timeline…"
+            val result = Phase6TimelineAssembler.assembleProject(
+                baseProject = project,
+                config = cfg,
+                plan = plan,
+                availableAssets = assets,
+                uriResolver = { rec -> assetStore.uriFor(rec).toString() },
+                packManager = packManager,
+                existingCheckpoint = cpStart,
+            )
+            checkpoint = result.checkpoint
+            checkpointStore.save(result.checkpoint)
+            suggestions = Phase6RefinementEngine.suggestRefinements(result.project, cfg)
+            onProjectUpdated(result.project, result.statusMessage)
+            statusMessage = result.statusMessage
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("AI Automatic Production Studio (Phase 6)") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Creative Brief / Topic") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = scriptText, onValueChange = { scriptText = it }, label = { Text("Script / Storyboard Notes (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+
+                Text("Format / Genre", style = MaterialTheme.typography.labelMedium)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ProductionFormatGenre.entries.forEach { g ->
+                        FilterChip(selected = genre == g, onClick = { genre = g }, label = { Text(g.label) })
+                    }
+                }
+
+                Text("Aspect Ratio & Preview Quality", style = MaterialTheme.typography.labelMedium)
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AspectRatioPreset.entries.forEach { ar ->
+                        FilterChip(selected = aspectRatio == ar, onClick = { aspectRatio = ar }, label = { Text(ar.label) })
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PreviewQualityPreset.entries.forEach { pq ->
+                        FilterChip(selected = previewQuality == pq, onClick = { previewQuality = pq }, label = { Text(pq.label) })
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = durationSeconds, onValueChange = { durationSeconds = it }, label = { Text("Duration (s)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fpsText, onValueChange = { fpsText = it }, label = { Text("FPS") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Subtitles & Captions")
+                    Switch(checked = includeSubtitles, onCheckedChange = { includeSubtitles = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto Music & Starter SFX")
+                    Switch(checked = includeMusicSfx, onCheckedChange = { includeMusicSfx = it })
+                }
+
+                analysisReport?.let { rep ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Media Intelligence (${assets.size} imported)", style = MaterialTheme.typography.labelMedium)
+                            Text("Videos: ${rep.videos.size} · Images: ${rep.images.size} · Audio: ${rep.audio.size}", style = MaterialTheme.typography.bodySmall)
+                            if (rep.warnings.isNotEmpty()) Text(rep.warnings.first(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                checkpoint?.let { cp ->
+                    LinearProgressIndicator(progress = { cp.progressFraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Text("Status: ${cp.status.name} · ${cp.completedSceneIds.size} scene(s) done", style = MaterialTheme.typography.labelSmall)
+                }
+                Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { startProduction(false) }, modifier = Modifier.weight(1f)) { Text("Auto Produce") }
+                    if (checkpoint != null && checkpoint?.status != ProductionRunStatus.IDLE) {
+                        OutlinedButton(onClick = { startProduction(true) }, modifier = Modifier.weight(1f)) { Text("Resume") }
+                    }
+                }
+
+                if (activeJob?.isActive == true) {
+                    OutlinedButton(onClick = {
+                        activeJob?.cancel()
+                        checkpoint = checkpoint?.copy(status = ProductionRunStatus.CANCELLED)?.also { checkpointStore.save(it) }
+                        statusMessage = "Production cancelled; checkpoint saved."
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Pause / Cancel") }
+                }
+
+                // Scene Locks & Selective Regeneration
+                if (project.scenes.isNotEmpty() && editPlan != null) {
+                    Text("Scene Locks & Selective Regeneration", style = MaterialTheme.typography.labelMedium)
+                    project.scenes.forEach { sc ->
+                        val isLocked = sc.id in lockedSceneIds
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                    Text(sc.title, style = MaterialTheme.typography.titleSmall)
+                                    TextButton(onClick = {
+                                        lockedSceneIds = if (isLocked) lockedSceneIds - sc.id else lockedSceneIds + sc.id
+                                    }) { Text(if (isLocked) "🔒 Locked" else "🔓 Lock") }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(
+                                        RegenerationScope.FULL_SCENE to "Regen Scene",
+                                        RegenerationScope.CAPTIONS_ONLY to "Captions",
+                                        RegenerationScope.ANIMATION_ONLY to "Animation",
+                                    ).forEach { (scScope, label) ->
+                                        OutlinedButton(
+                                            enabled = !isLocked,
+                                            onClick = {
+                                                val plan = editPlan ?: return@OutlinedButton
+                                                val (updated, cmp) = Phase6RefinementEngine.regenerateSelection(
+                                                    project = project,
+                                                    sceneId = sc.id,
+                                                    scope = scScope,
+                                                    config = buildConfig(),
+                                                    plan = plan,
+                                                    availableAssets = assets,
+                                                    uriResolver = { r -> assetStore.uriFor(r).toString() },
+                                                    packManager = packManager,
+                                                )
+                                                if (cmp != null) {
+                                                    onProjectUpdated(updated, cmp.summary)
+                                                    statusMessage = cmp.summary
+                                                }
+                                            },
+                                        ) { Text(label) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (suggestions.isNotEmpty()) {
+                    Text("AI Refinement Suggestions", style = MaterialTheme.typography.labelMedium)
+                    suggestions.take(3).forEach { sug ->
+                        OutlinedButton(
+                            onClick = {
+                                val updated = Phase6RefinementEngine.applyRefinement(project, sug, buildConfig(), packManager)
+                                onProjectUpdated(updated, "Applied refinement: ${sug.description}")
+                                statusMessage = "Applied: ${sug.description}"
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Apply: ${sug.description}") }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { onExportRequested(previewQuality) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Export Master Project (${previewQuality.label})") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done (Edit Manually)") } },
+    )
+}
