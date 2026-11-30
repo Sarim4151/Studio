@@ -31,7 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.sarim.studio.ai.CustomAiConfigStore
 import com.sarim.studio.ai.GeminiKeyManager
+import com.sarim.studio.editor.TimelineEditor
+import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.StudioLayer
+import com.sarim.studio.model.TimelineClip
+import com.sarim.studio.model.TimelineTrack
+import com.sarim.studio.model.TimelineTrackKind
 import com.sarim.studio.audio.VoiceoverRecorder
 import com.sarim.studio.audio.production.AiSoundDirector
 import com.sarim.studio.audio.production.AudioDspPreset
@@ -62,6 +69,8 @@ fun AudioProductionStudioDialog(
     val scope = rememberCoroutineScope()
     val packManager = remember(context) { AssetPackManager(context) }
     val keyManager = remember(context) { GeminiKeyManager(AssetApiKeyStore(context)) }
+    val customAiStore = remember(context) { CustomAiConfigStore(context) }
+    val savedAi = remember(customAiStore) { customAiStore.load() }
     val recorder = remember(context) { VoiceoverRecorder(context) }
     val takeManager = remember { RecordingStudioManager() }
     val ttsManager = remember(context) {
@@ -73,11 +82,12 @@ fun AudioProductionStudioDialog(
     }
 
     var rawScript by remember { mutableStateOf("") }
-    var selectedVoice by remember { mutableStateOf("Kore") }
-    var useCustomTtsApi by remember { mutableStateOf(false) }
-    var customTtsEndpoint by remember { mutableStateOf("https://api.openai.com/v1/audio/speech") }
-    var customTtsModel by remember { mutableStateOf("tts-1") }
-    var customTtsKey by remember { mutableStateOf("") }
+    var selectedVoice by remember { mutableStateOf(savedAi.voiceId) }
+    var useCustomTtsApi by remember { mutableStateOf(savedAi.useCustomTts) }
+    var customTtsEndpoint by remember { mutableStateOf(savedAi.ttsEndpoint) }
+    var customTtsModel by remember { mutableStateOf(savedAi.ttsModel) }
+    var customTtsKey by remember { mutableStateOf(customAiStore.getCustomTtsKey()) }
+    var latestRecordedFile by remember { mutableStateOf<File?>(null) }
     var toneStyle by remember { mutableStateOf("Clear, natural documentary narrator") }
     var pronunciationTerm by remember { mutableStateOf("") }
     var pronunciationPhonetic by remember { mutableStateOf("") }
@@ -284,8 +294,9 @@ fun AudioProductionStudioDialog(
                                 isRecording = false
                                 isPaused = false
                                 if (saved != null) {
+                                    latestRecordedFile = saved
                                     val take = takeManager.recordTake(saved, 3000L, scriptDoc.segments.firstOrNull()?.id, recQuality)
-                                    statusMessage = "Saved Take #${take.takeNumber} (${saved.name})."
+                                    statusMessage = "Saved Take #${take.takeNumber} (${saved.name}). Tap Insert Take to place on timeline."
                                 } else {
                                     statusMessage = "Recording stopped (no audio saved)."
                                 }
@@ -305,6 +316,32 @@ fun AudioProductionStudioDialog(
                             modifier = Modifier.weight(1f),
                         ) { Text(if (isPaused) "▶ Resume" else "❚❚ Pause") }
                     }
+                }
+
+                latestRecordedFile?.let { recFile ->
+                    OutlinedButton(
+                        onClick = {
+                            val firstScene = project.scenes.firstOrNull() ?: return@OutlinedButton
+                            var sc = firstScene
+                            val layer = sc.layers.firstOrNull { it.kind == LayerKind.AUDIO }
+                                ?: StudioLayer(name = "Voiceover", kind = LayerKind.AUDIO).also { sc = TimelineEditor.addLayer(sc, it) }
+                            val track = sc.tracks.firstOrNull { it.kind == TimelineTrackKind.AUDIO }
+                                ?: TimelineTrack(name = "Voiceover", kind = TimelineTrackKind.AUDIO).also { sc = TimelineEditor.addTrack(sc, it) }
+                            val clip = TimelineClip(
+                                layerId = layer.id,
+                                startFrame = 0,
+                                durationFrames = (project.framesPerSecond * 4).coerceAtLeast(24),
+                                sourceUri = recFile.toURI().toString(),
+                                sourceMimeType = "audio/mp4",
+                                sourceDurationMs = 4000L,
+                            )
+                            sc = sc.copy(tracks = sc.tracks.map { t -> if (t.id == track.id) t.copy(clips = t.clips + clip) else t })
+                            val updated = project.copy(scenes = project.scenes.map { if (it.id == firstScene.id) sc else it })
+                            onProjectUpdated(updated, "Inserted recorded take '${recFile.name}' on audio track.")
+                            statusMessage = "Inserted '${recFile.name}' into timeline!"
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("+ Insert Recorded Take to Timeline") }
                 }
 
                 Text("4. Mixing, DSP & AI Sound Director", style = MaterialTheme.typography.titleSmall)
@@ -343,6 +380,17 @@ fun AudioProductionStudioDialog(
                         Column(Modifier.padding(8.dp)) {
                             Text("SRT Subtitle Preview", style = MaterialTheme.typography.labelMedium)
                             Text(srtPreview.take(360), style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val exportDir = File(context.filesDir, "exports").apply { mkdirs() }
+                                        val srtFile = File(exportDir, "${project.title.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "subtitles" }}.srt")
+                                        srtFile.writeText(srtPreview)
+                                        statusMessage = "Exported SRT to ${srtFile.name}"
+                                    }.onFailure { statusMessage = "SRT export failed: ${it.message}" }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Save .SRT Subtitle File") }
                         }
                     }
                 }

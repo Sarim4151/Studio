@@ -66,7 +66,7 @@ class AssetApiKeyStore(context: Context) : SecureKeyVault {
     }
 
     companion object {
-        private val SUPPORTED = setOf("Gemini", "Pexels", "Pixabay", "Freesound")
+        private val SUPPORTED = setOf("Gemini", "Pexels", "Pixabay", "Freesound", "CustomLLM", "CustomTTS")
 
         /** Masks an API key for UI display without exposing the full credential. */
         fun maskKey(raw: String?): String {

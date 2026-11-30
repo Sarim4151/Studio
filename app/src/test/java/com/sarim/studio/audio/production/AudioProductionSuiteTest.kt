@@ -209,4 +209,27 @@ class AudioProductionSuiteTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun audioMixEngineAppliesMasterDspAndProviderPresetsAreHttps() {
+        val sr = 44_100
+        val clipPcm = FloatArray(sr * 2) { i -> (0.8 * sin(2.0 * PI * 330.0 * (i / 2) / sr)).toFloat() }
+        val clip = com.sarim.studio.audio.AudioMixEngine.PcmClip(
+            startFrame = 0,
+            durationFrames = 24,
+            sourceStartSample = 0,
+            interleavedStereo = clipPcm,
+        )
+        val mixed = com.sarim.studio.audio.AudioMixEngine.mix(
+            clips = listOf(clip),
+            sampleRate = sr,
+            framesPerSecond = 24,
+            totalFrames = 24,
+            masterDsp = AudioDspSettings.forPreset(AudioDspPreset.BROADCAST_MASTER),
+        )
+        assertTrue(mixed.interleavedStereo.isNotEmpty())
+        assertEquals(0, mixed.clippedSampleCount)
+        assertTrue(com.sarim.studio.ai.AiProviderPresets.freeLlmPresets.size >= 4)
+        assertTrue(com.sarim.studio.ai.AiProviderPresets.freeLlmPresets.all { it.endpointUrl.startsWith("https://") })
+    }
 }

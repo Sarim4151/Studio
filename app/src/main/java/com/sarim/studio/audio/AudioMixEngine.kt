@@ -1,5 +1,8 @@
 package com.sarim.studio.audio
 
+import com.sarim.studio.audio.production.AudioDspChain
+import com.sarim.studio.audio.production.AudioDspPreset
+import com.sarim.studio.audio.production.AudioDspSettings
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AudioClipMixSettings
 import com.sarim.studio.model.TimelineKeyframe
@@ -55,11 +58,12 @@ object AudioMixEngine {
         framesPerSecond: Int,
         totalFrames: Int,
         applyLimiter: Boolean = true,
+        masterDsp: AudioDspSettings? = null,
     ): MixResult {
         require(totalFrames in 1..(framesPerSecond * 30)) {
             "Whole-buffer mixing is limited to 30 seconds; use mixChunk for long-form output"
         }
-        return mixChunk(clips, sampleRate, framesPerSecond, 0, totalFrames, applyLimiter)
+        return mixChunk(clips, sampleRate, framesPerSecond, 0, totalFrames, applyLimiter, masterDsp)
     }
 
     /**
@@ -73,6 +77,7 @@ object AudioMixEngine {
         startFrame: Int,
         frameCount: Int,
         applyLimiter: Boolean = true,
+        masterDsp: AudioDspSettings? = null,
     ): MixResult {
         require(sampleRate in 8_000..192_000)
         require(framesPerSecond in 1..240)
@@ -146,19 +151,22 @@ object AudioMixEngine {
             }
         }
 
+        val finalOutput = if (masterDsp != null && masterDsp.preset != AudioDspPreset.NONE) {
+            AudioDspChain.processStereo(output, sampleRate, masterDsp)
+        } else output
         var peak = 0f
         var clipped = 0
-        output.forEach { if (abs(it) > peak) peak = abs(it) }
+        finalOutput.forEach { if (abs(it) > peak) peak = abs(it) }
         if (applyLimiter) {
-            output.indices.forEach { i ->
-                val sample = output[i]
+            finalOutput.indices.forEach { i ->
+                val sample = finalOutput[i]
                 if (sample > 1f || sample < -1f) clipped++
-                output[i] = sample.coerceIn(-1f, 1f)
+                finalOutput[i] = sample.coerceIn(-1f, 1f)
             }
         } else {
-            output.forEach { if (it > 1f || it < -1f) clipped++ }
+            finalOutput.forEach { if (it > 1f || it < -1f) clipped++ }
         }
-        return MixResult(output, clipped, peak)
+        return MixResult(finalOutput, clipped, peak)
     }
 
     private fun sampleIndex(frame: Int, sampleRate: Int, framesPerSecond: Int): Int =

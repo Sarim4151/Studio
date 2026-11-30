@@ -31,7 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.sarim.studio.ai.AiProviderPresets
+import com.sarim.studio.ai.CustomAiConfigStore
 import com.sarim.studio.ai.DirectorModelProvider
+import com.sarim.studio.ai.ReferenceKnowledgeStore
+import com.sarim.studio.ai.SavedCustomAiConfig
 import com.sarim.studio.ai.GeminiKeyManager
 import com.sarim.studio.ai.OpenAiCompatibleDirectorProvider
 import com.sarim.studio.audio.production.GeminiNativeTtsProvider
@@ -77,6 +81,8 @@ fun AutoProductionWorkspaceDialog(
     val context = LocalContext.current
     val packManager = remember(context) { AssetPackManager(context) }
     val checkpointStore = remember(context) { ProductionCheckpointStore(File(context.filesDir, "phase6_checkpoints")) }
+    val customAiStore = remember(context) { CustomAiConfigStore(context) }
+    val initialSavedAi = remember(customAiStore) { customAiStore.load() }
     val voiceManager = remember(context) {
         val keyManager = GeminiKeyManager(AssetApiKeyStore(context))
         val geminiTts = GeminiNativeTtsProvider(apiKeyProvider = { keyManager.getKey() })
@@ -99,15 +105,15 @@ fun AutoProductionWorkspaceDialog(
     var previewQuality by remember { mutableStateOf(PreviewQualityPreset.BALANCED_540P) }
     var includeSubtitles by remember { mutableStateOf(true) }
     var includeAutoVoiceover by remember { mutableStateOf(true) }
-    var useCustomLlmApi by remember { mutableStateOf(false) }
-    var customLlmEndpoint by remember { mutableStateOf("https://api.openai.com/v1/chat/completions") }
-    var customLlmModel by remember { mutableStateOf("gpt-4o-mini") }
-    var customLlmApiKey by remember { mutableStateOf("") }
-    var useCustomTtsApi by remember { mutableStateOf(false) }
-    var customTtsEndpoint by remember { mutableStateOf("https://api.openai.com/v1/audio/speech") }
-    var customTtsModel by remember { mutableStateOf("tts-1") }
-    var customTtsApiKey by remember { mutableStateOf("") }
-    var selectedVoiceId by remember { mutableStateOf("Kore") }
+    var useCustomLlmApi by remember { mutableStateOf(initialSavedAi.useCustomLlm) }
+    var customLlmEndpoint by remember { mutableStateOf(initialSavedAi.llmEndpoint) }
+    var customLlmModel by remember { mutableStateOf(initialSavedAi.llmModel) }
+    var customLlmApiKey by remember { mutableStateOf(customAiStore.getCustomLlmKey()) }
+    var useCustomTtsApi by remember { mutableStateOf(initialSavedAi.useCustomTts) }
+    var customTtsEndpoint by remember { mutableStateOf(initialSavedAi.ttsEndpoint) }
+    var customTtsModel by remember { mutableStateOf(initialSavedAi.ttsModel) }
+    var customTtsApiKey by remember { mutableStateOf(customAiStore.getCustomTtsKey()) }
+    var selectedVoiceId by remember { mutableStateOf(initialSavedAi.voiceId) }
     var includeMusicSfx by remember { mutableStateOf(true) }
     var lockedSceneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -164,12 +170,28 @@ fun AutoProductionWorkspaceDialog(
             checkpointStore.save(runningCp)
 
             statusMessage = "Planning multi-scene edit (${cfg.genre.label})…"
+            customAiStore.save(
+                SavedCustomAiConfig(
+                    useCustomLlm = useCustomLlmApi,
+                    llmEndpoint = customLlmEndpoint,
+                    llmModel = customLlmModel,
+                    useCustomTts = useCustomTtsApi,
+                    ttsEndpoint = customTtsEndpoint,
+                    ttsModel = customTtsModel,
+                    voiceId = selectedVoiceId,
+                ),
+            )
+            if (customLlmApiKey.isNotBlank()) customAiStore.saveCustomLlmKey(customLlmApiKey)
+            if (customTtsApiKey.isNotBlank()) customAiStore.saveCustomTtsKey(customTtsApiKey)
             val activeDirectorProvider = if (useCustomLlmApi && customLlmEndpoint.isNotBlank()) {
                 runCatching {
                     OpenAiCompatibleDirectorProvider(
                         endpoint = customLlmEndpoint.trim(),
-                        model = customLlmModel.trim().ifBlank { "gpt-4o-mini" },
+                        model = customLlmModel.trim().ifBlank { "openrouter/free" },
                         apiKey = customLlmApiKey.trim().ifBlank { null },
+                        knowledgeContextProvider = { b ->
+                            ReferenceKnowledgeStore(context).retrieveRelevantExcerpts("${b.topic} ${b.visualDirection} ${b.keyPoints.joinToString(" ")}")
+                        },
                     )
                 }.getOrNull() ?: directorProvider
             } else directorProvider
@@ -283,6 +305,18 @@ fun AutoProductionWorkspaceDialog(
                     Switch(checked = useCustomLlmApi, onCheckedChange = { useCustomLlmApi = it })
                 }
                 if (useCustomLlmApi) {
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AiProviderPresets.freeLlmPresets.forEach { preset ->
+                            FilterChip(
+                                selected = customLlmEndpoint == preset.endpointUrl,
+                                onClick = {
+                                    customLlmEndpoint = preset.endpointUrl
+                                    customLlmModel = preset.defaultModel
+                                },
+                                label = { Text(preset.label) },
+                            )
+                        }
+                    }
                     OutlinedTextField(value = customLlmEndpoint, onValueChange = { customLlmEndpoint = it }, label = { Text("LLM Endpoint URL (OpenAI-compatible)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(value = customLlmModel, onValueChange = { customLlmModel = it }, label = { Text("Model") }, singleLine = true, modifier = Modifier.weight(1f))
