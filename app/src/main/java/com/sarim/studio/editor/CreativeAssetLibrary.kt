@@ -92,6 +92,11 @@ object CreativeAssetLibrary {
         CreativePresetItem("mp_pip_tl", CreativeAssetCategory.MASKS_PIP, "PiP Top-Left", "Rounded corner top-left PiP", 0xFF9A7BD0),
         CreativePresetItem("mp_circle", CreativeAssetCategory.MASKS_PIP, "Circle Reaction Cam", "Circular masked PiP bottom-left", 0xFFE05A52),
         CreativePresetItem("mp_ellipse", CreativeAssetCategory.MASKS_PIP, "Spotlight Ellipse", "Centered oval portrait mask", 0xFFD98A3E),
+
+        // Built-in Lottie Vector Stickers (3)
+        CreativePresetItem("lot_pulse", CreativeAssetCategory.OVERLAYS, "Lottie Pulse Ring", "Animated vector target ring", 0xFF83D9C4),
+        CreativePresetItem("lot_orbit", CreativeAssetCategory.OVERLAYS, "Lottie Orbit Dot", "Animated orbital vector badge", 0xFF7B61FF),
+        CreativePresetItem("lot_spark", CreativeAssetCategory.OVERLAYS, "Lottie Glow Dot", "Breathing accent vector dot", 0xFFFFC66D),
     )
 
     fun itemsIn(category: CreativeAssetCategory): List<CreativePresetItem> =
@@ -278,6 +283,40 @@ object CreativeAssetLibrary {
             }
             next = next.copy(graphics = next.graphics + elements)
             return next to "Added ${allItems.first { it.id == itemId }.title} at frame $currentFrame."
+        }
+
+        // Built-in Lottie Vector Stickers
+        if (itemId.startsWith("lot_")) {
+            var next = scene
+            val layer = next.layers.firstOrNull { it.kind == LayerKind.VECTOR }
+                ?: StudioLayer(name = "Lottie Stickers", kind = LayerKind.VECTOR).also { next = TimelineEditor.addLayer(next, it) }
+            val track = next.tracks.firstOrNull { it.kind == TimelineTrackKind.VECTOR }
+                ?: TimelineTrack(name = "Lottie Stickers", kind = TimelineTrackKind.VECTOR).also { next = TimelineEditor.addTrack(next, it) }
+            val clipId = UUID.randomUUID().toString()
+            val dur = safeFps * 4
+            next = TimelineEditor.insertClip(
+                next,
+                track.id,
+                TimelineClip(id = clipId, layerId = layer.id, startFrame = currentFrame, durationFrames = dur),
+            )
+            val colorNorm = when (itemId) {
+                "lot_pulse" -> "[0.51,0.85,0.77,1]"
+                "lot_orbit" -> "[0.48,0.38,1,1]"
+                else -> "[1,0.78,0.43,1]"
+            }
+            val lottieJson = """{"v":"5.7.4","fr":24,"ip":0,"op":48,"w":120,"h":120,"nm":"Sticker","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"Shape","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":1,"k":[{"t":0,"s":[0]},{"t":48,"s":[360]}]},"p":{"a":0,"k":[60,60,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":1,"k":[{"t":0,"s":[75,75,100]},{"t":24,"s":[105,105,100]},{"t":48,"s":[75,75,100]}]}},"shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[70,70]}},{"ty":"st","c":{"a":0,"k":$colorNorm},"w":{"a":0,"k":8}}],"ip":0,"op":48,"st":0}]}"""
+            val elem = GraphicElement(
+                kind = GraphicElementKind.LOTTIE,
+                x = 0.72f,
+                y = 0.14f,
+                width = 0.18f,
+                height = 0.18f,
+                timelineClipId = clipId,
+                timelineStartFrame = currentFrame,
+                timelineDurationFrames = dur,
+                lottieJson = lottieJson,
+            )
+            return next.copy(graphics = next.graphics + elem) to "Added ${allItems.first { it.id == itemId }.title} at frame $currentFrame."
         }
 
         return scene to "Unknown creative asset item."

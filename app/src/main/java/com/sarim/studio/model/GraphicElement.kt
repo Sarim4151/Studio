@@ -57,9 +57,10 @@ data class GraphicElement(
     val timelineKeyframeOffsetFrames: Int = 0,
     val keyframes: List<TimelineKeyframe> = emptyList(),
     val textStyle: TextStyleSettings = TextStyleSettings(),
+    val lottieJson: String? = null,
 )
 
 @Serializable
 enum class GraphicElementKind {
-    RECTANGLE, ROUNDED_RECTANGLE, ELLIPSE, LINE, TEXT
+    RECTANGLE, ROUNDED_RECTANGLE, ELLIPSE, LINE, TEXT, LOTTIE
 }

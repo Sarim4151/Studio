@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.util.LruCache
 import java.io.File
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.LipSyncViseme
 import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.render.TimelineSampler
@@ -291,6 +292,21 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             GraphicElementKind.ROUNDED_RECTANGLE -> { rect.set(x, y, x + element.width, y + element.height); canvas.drawRoundRect(rect, element.cornerRadius, element.cornerRadius, paint) }
             GraphicElementKind.ELLIPSE -> canvas.drawOval(x, y, x + element.width, y + element.height, paint)
             GraphicElementKind.LINE -> canvas.drawLine(x, y, x + element.width, y + element.height, paint)
+            GraphicElementKind.LOTTIE -> {
+                val jsonStr = element.lottieJson
+                if (!jsonStr.isNullOrBlank()) {
+                    val safeW = canvasWidth.coerceAtLeast(1).toFloat()
+                    val safeH = canvasHeight.coerceAtLeast(1).toFloat()
+                    val lottieSave = canvas.save()
+                    canvas.scale(1f / safeW, 1f / safeH)
+                    rect.set(x * safeW, y * safeH, (x + element.width) * safeW, (y + element.height) * safeH)
+                    val loopProg = if (linked && element.timelineDurationFrames > 0) {
+                        ((localFrame.coerceAtLeast(0f) / element.timelineDurationFrames.toFloat()) % 1f).coerceIn(0f, 1f)
+                    } else (progress % 1f)
+                    LottieFrameRenderer.drawLottie(canvas, element.id, jsonStr, rect, loopProg, alpha)
+                    canvas.restoreToCount(lottieSave)
+                }
+            }
             GraphicElementKind.TEXT -> {
                 val style = element.textStyle
                 val safeW = canvasWidth.coerceAtLeast(1).toFloat()
@@ -462,11 +478,30 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                         canvas.drawCircle(endX - headR * 0.3f, eyeY, (headR * 0.14f).coerceAtLeast(2f), paint)
                         canvas.drawCircle(endX + headR * 0.3f, eyeY, (headR * 0.14f).coerceAtLeast(2f), paint)
                     }
-                    val mouthH = (headR * 0.38f * fKey.mouthOpen).coerceAtLeast(2f)
-                    rect.set(endX - headR * 0.3f, endY + headR * 0.15f, endX + headR * 0.3f, endY + headR * 0.15f + mouthH)
-                    paint.style = Paint.Style.FILL
                     paint.color = android.graphics.Color.rgb(210, 80, 90)
-                    canvas.drawOval(rect, paint)
+                    when (fKey.viseme) {
+                        LipSyncViseme.X_REST, LipSyncViseme.M_CLOSED -> {
+                            paint.style = Paint.Style.STROKE
+                            paint.strokeWidth = 2.2f
+                            canvas.drawLine(endX - headR * 0.28f, endY + headR * 0.25f, endX + headR * 0.28f, endY + headR * 0.25f, paint)
+                        }
+                        LipSyncViseme.O_ROUND -> {
+                            paint.style = Paint.Style.FILL
+                            val r = (headR * 0.22f * fKey.mouthOpen.coerceAtLeast(0.35f)).coerceAtLeast(3f)
+                            canvas.drawCircle(endX, endY + headR * 0.28f, r, paint)
+                        }
+                        LipSyncViseme.E_WIDE, LipSyncViseme.F_TEETH -> {
+                            paint.style = Paint.Style.FILL
+                            rect.set(endX - headR * 0.36f, endY + headR * 0.18f, endX + headR * 0.36f, endY + headR * 0.32f)
+                            canvas.drawRoundRect(rect, 4f, 4f, paint)
+                        }
+                        LipSyncViseme.A_OPEN -> {
+                            paint.style = Paint.Style.FILL
+                            val mh = (headR * 0.42f * fKey.mouthOpen.coerceAtLeast(0.45f)).coerceAtLeast(4f)
+                            rect.set(endX - headR * 0.3f, endY + headR * 0.15f, endX + headR * 0.3f, endY + headR * 0.15f + mh)
+                            canvas.drawOval(rect, paint)
+                        }
+                    }
                 }
                 drawChildren(bone.id, endX, endY, angle)
             }

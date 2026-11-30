@@ -9,7 +9,9 @@ import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.DrawingStroke
 import com.sarim.studio.model.FrameDrawingTrack
+import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.LayerKind
+import com.sarim.studio.model.LipSyncViseme
 import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.RigKeyframe
 import com.sarim.studio.model.StudioLayer
@@ -182,5 +184,36 @@ class Unified2dAnimationEngineTest {
         val encoded = json.encodeToString(StudioProject.serializer(), directed)
         val decoded = json.decodeFromString(StudioProject.serializer(), encoded)
         assertEquals(directed, decoded)
+    }
+
+    @Test
+    fun rhubarbStyleVisemesLottieStickersAndKineticRevealWorkEndToEnd() {
+        val bot = CharacterAnimationEngine.createRobotRig("Speaker")
+        val sampleRate = 8_000
+        val fps = 20
+        val samplesPerFrame = sampleRate / fps
+        // Frame 0: silence -> X_REST; Frame 1: loud low-ZCR -> A_OPEN/O_ROUND; Frame 2: high-ZCR fricative -> F_TEETH
+        val pcm = FloatArray(samplesPerFrame * 3 * 2) { idx ->
+            val sampleIdx = idx / 2
+            val frame = sampleIdx / samplesPerFrame
+            when (frame) {
+                0 -> 0.005f
+                1 -> 0.6f
+                else -> if (sampleIdx % 2 == 0) 0.25f else -0.25f
+            }
+        }
+        val synced = CharacterAnimationEngine.applyAudioLipSync(bot, pcm, sampleRate, fps)
+        assertEquals(LipSyncViseme.X_REST, synced.facialKeyframes[0].viseme)
+        assertTrue(synced.facialKeyframes[1].viseme in setOf(LipSyncViseme.A_OPEN, LipSyncViseme.O_ROUND))
+        assertEquals(LipSyncViseme.F_TEETH, synced.facialKeyframes[2].viseme)
+
+        var scene = StudioScene(title = "Motion", durationFrames = 120)
+        val (withLottie, _) = CreativeAssetLibrary.applyItem(scene, "lot_pulse", null, null, 0, 24)
+        scene = withLottie
+        assertTrue(scene.graphics.any { it.kind == GraphicElementKind.LOTTIE && !it.lottieJson.isNullOrBlank() })
+
+        scene = MotionGraphicsEngine.addKineticTitleReveal(scene, 0, 48, "Stars Ignite Now")
+        assertTrue(scene.graphics.any { it.text == "STARS" })
+        assertTrue(scene.graphics.any { it.text == "IGNITE" })
     }
 }

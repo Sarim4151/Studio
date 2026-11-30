@@ -218,4 +218,42 @@ object MotionGraphicsEngine {
         )
         return next
     }
+
+    /** Remotion/motion-skills style word-by-word kinetic typography reveal. */
+    fun addKineticTitleReveal(
+        scene: StudioScene,
+        startFrame: Int,
+        durationFrames: Int,
+        phrase: String,
+        y: Float = 0.45f,
+    ): StudioScene {
+        val words = phrase.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
+        if (words.isEmpty()) return scene
+        var next = scene
+        val layer = next.layers.firstOrNull { it.kind == LayerKind.TEXT }
+            ?: StudioLayer(name = "Kinetic Type", kind = LayerKind.TEXT).also { next = TimelineEditor.addLayer(next, it) }
+        val track = next.tracks.firstOrNull { it.kind == TimelineTrackKind.TEXT }
+            ?: TimelineTrack(name = "Kinetic Type", kind = TimelineTrackKind.TEXT).also { next = TimelineEditor.addTrack(next, it) }
+        val stepFrames = (durationFrames / words.size).coerceAtLeast(6)
+        words.forEachIndexed { idx, word ->
+            val wStart = startFrame + idx * stepFrames
+            val wDur = (durationFrames - idx * stepFrames).coerceAtLeast(6)
+            val wx = (0.18f + (idx % 3) * 0.28f).coerceIn(0.15f, 0.85f)
+            val wy = (y + (idx / 3) * 0.12f).coerceIn(0.15f, 0.85f)
+            next = TimelineEditor.addStyledTextClip(
+                scene = next,
+                trackId = track.id,
+                layerId = layer.id,
+                text = word.uppercase(),
+                startFrame = wStart,
+                durationFrames = wDur,
+                x = wx,
+                y = wy,
+                textSize = 0.068f,
+                colorArgb = if (idx % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFFFC66D.toInt(),
+                style = TextStyleSettings(bold = true, alignment = TextAlignment.CENTER, shadowEnabled = true, animation = TextAnimationPreset.POP_IN),
+            )
+        }
+        return next
+    }
 }

@@ -46,6 +46,9 @@ data class CharacterIKConstraint(val id: String = UUID.randomUUID().toString(), 
 }
 
 @Serializable
+enum class LipSyncViseme { X_REST, M_CLOSED, A_OPEN, E_WIDE, O_ROUND, F_TEETH }
+
+@Serializable
 enum class CharacterExpression { NEUTRAL, HAPPY, SURPRISED, SPEAKING, FOCUSED }
 
 @Serializable
@@ -54,6 +57,7 @@ data class FacialKeyframe(
     val mouthOpen: Float = 0f,
     val eyeBlink: Float = 0f,
     val expression: CharacterExpression = CharacterExpression.NEUTRAL,
+    val viseme: LipSyncViseme = LipSyncViseme.X_REST,
 ) {
     init {
         require(frame >= 0)

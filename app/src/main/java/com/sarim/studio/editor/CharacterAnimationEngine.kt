@@ -3,6 +3,7 @@ package com.sarim.studio.editor
 import com.sarim.studio.model.CharacterExpression
 import com.sarim.studio.model.CharacterRig
 import com.sarim.studio.model.FacialKeyframe
+import com.sarim.studio.model.LipSyncViseme
 import com.sarim.studio.model.RigBone
 import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.RigKeyframe
@@ -62,16 +63,32 @@ object CharacterAnimationEngine {
             val sStart = vf * samplesPerVideoFrame
             val sEnd = ((vf + 1) * samplesPerVideoFrame).coerceAtMost(totalStereoFrames)
             var sumSq = 0.0
+            var zeroCrossings = 0
+            var prevMono = 0.0
             for (s in sStart until sEnd) {
                 val mono = 0.5 * (interleavedStereoPcm[s * 2] + interleavedStereoPcm[s * 2 + 1])
                 sumSq += mono * mono
+                if (s > sStart && ((mono >= 0.0 && prevMono < 0.0) || (mono < 0.0 && prevMono >= 0.0))) {
+                    zeroCrossings++
+                }
+                prevMono = mono
             }
-            val rms = sqrt(sumSq / (sEnd - sStart).coerceAtLeast(1)).toFloat()
+            val len = (sEnd - sStart).coerceAtLeast(1)
+            val rms = sqrt(sumSq / len).toFloat()
+            val zcr = zeroCrossings.toFloat() / len.toFloat()
             val mouthOpen = (rms * 3.2f).coerceIn(0f, 1f)
+            val viseme = when {
+                rms < 0.03f -> LipSyncViseme.X_REST
+                rms < 0.08f -> LipSyncViseme.M_CLOSED
+                zcr > 0.25f -> LipSyncViseme.F_TEETH
+                zcr > 0.12f -> LipSyncViseme.E_WIDE
+                mouthOpen > 0.55f -> LipSyncViseme.A_OPEN
+                else -> LipSyncViseme.O_ROUND
+            }
             val frameNum = startFrame + vf
             val blink = if (vf > 0 && vf % (framesPerSecond * 3) in 0..2) 1f else 0f
             val expr = if (mouthOpen > 0.18f) CharacterExpression.SPEAKING else CharacterExpression.NEUTRAL
-            generated += FacialKeyframe(frame = frameNum, mouthOpen = mouthOpen, eyeBlink = blink, expression = expr)
+            generated += FacialKeyframe(frame = frameNum, mouthOpen = mouthOpen, eyeBlink = blink, expression = expr, viseme = viseme)
         }
         return rig.copy(facialKeyframes = generated)
     }
