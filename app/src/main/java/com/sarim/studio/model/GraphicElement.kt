@@ -7,7 +7,7 @@ import java.util.UUID
 enum class TextAlignment { LEFT, CENTER, RIGHT }
 
 @Serializable
-enum class TextAnimationPreset { NONE, FADE_IN, SLIDE_UP, POP_IN, TYPEWRITER }
+enum class TextAnimationPreset { NONE, FADE_IN, SLIDE_UP, POP_IN, TYPEWRITER, KARAOKE }
 
 @Serializable
 data class TextStyleSettings(
@@ -23,6 +23,7 @@ data class TextStyleSettings(
     val animation: TextAnimationPreset = TextAnimationPreset.NONE,
     val isLowerThird: Boolean = false,
     val isCaption: Boolean = false,
+    val karaokeHighlightColorArgb: Int = 0xFFFFD166.toInt(),
 )
 
 @Serializable

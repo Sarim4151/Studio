@@ -415,10 +415,45 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                         paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
                         canvas.drawText(displayText, pxX, pxY, paint)
                     }
-                    paint.style = Paint.Style.FILL
-                    paint.color = element.colorArgb
-                    paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
-                    canvas.drawText(displayText, pxX, pxY, paint)
+                    val karaokeWords = if (style.animation == TextAnimationPreset.KARAOKE) {
+                        displayText.split(Regex("\s+")).filter { it.isNotBlank() }
+                    } else emptyList()
+                    if (karaokeWords.size >= 2) {
+                        val wordProg = if (linked && element.timelineDurationFrames > 0) {
+                            (localFrame.coerceAtLeast(0f) / element.timelineDurationFrames.toFloat()).coerceIn(0f, 0.999f)
+                        } else (progress % 1f).coerceIn(0f, 0.999f)
+                        val activeWordIdx = (wordProg * karaokeWords.size).toInt().coerceIn(0, karaokeWords.lastIndex)
+                        val totalW = paint.measureText(displayText)
+                        var cursorX = when (style.alignment) {
+                            TextAlignment.CENTER -> pxX - totalW * 0.5f
+                            TextAlignment.RIGHT -> pxX - totalW
+                            TextAlignment.LEFT -> pxX
+                        }
+                        val spaceW = paint.measureText(" ")
+                        paint.textAlign = Paint.Align.LEFT
+                        paint.style = Paint.Style.FILL
+                        karaokeWords.forEachIndexed { wIdx, word ->
+                            val wWidth = paint.measureText(word)
+                            if (wIdx == activeWordIdx) {
+                                val wordSave = canvas.save()
+                                canvas.scale(1.12f, 1.12f, cursorX + wWidth * 0.5f, pxY - pxTextSize * 0.35f)
+                                paint.color = style.karaokeHighlightColorArgb
+                                paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
+                                canvas.drawText(word, cursorX, pxY, paint)
+                                canvas.restoreToCount(wordSave)
+                            } else {
+                                paint.color = element.colorArgb
+                                paint.alpha = (230 * drawAlpha).toInt().coerceIn(0, 255)
+                                canvas.drawText(word, cursorX, pxY, paint)
+                            }
+                            cursorX += wWidth + spaceW
+                        }
+                    } else {
+                        paint.style = Paint.Style.FILL
+                        paint.color = element.colorArgb
+                        paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
+                        canvas.drawText(displayText, pxX, pxY, paint)
+                    }
                     paint.textAlign = Paint.Align.LEFT
                     paint.typeface = Typeface.DEFAULT
                     canvas.restoreToCount(textSave)

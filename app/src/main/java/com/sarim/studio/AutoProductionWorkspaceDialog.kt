@@ -46,7 +46,14 @@ import com.sarim.studio.audio.production.GeminiNativeTtsProvider
 import com.sarim.studio.audio.production.AndroidOfflineNeuralTtsProvider
 import com.sarim.studio.audio.production.CascadingVoiceProvider
 import com.sarim.studio.audio.production.OpenAiCompatibleTtsProvider
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.sarim.studio.audio.production.OfflineSpeechTranscriber
 import com.sarim.studio.audio.production.VoiceRoutingMode
+import com.sarim.studio.editor.AutoReframeEngine
 import com.sarim.studio.media.AutoThumbnailGenerator
 import com.sarim.studio.media.MlKitSubjectCutout
 import com.sarim.studio.phase6.BeatSyncCutEngine
@@ -146,6 +153,21 @@ fun AutoProductionWorkspaceDialog(
     var checkpoint by remember { mutableStateOf(checkpointStore.load(project.id)) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var statusMessage by remember { mutableStateOf("Configure your production brief, style, and inputs to begin.") }
+    val dictatePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scope.launch {
+                statusMessage = "Listening offline for script dictation…"
+                OfflineSpeechTranscriber.dictateOfflineOnce(context)
+                    .onSuccess { spoken ->
+                        scriptText = if (scriptText.isBlank()) spoken else "$scriptText $spoken"
+                        statusMessage = "Dictated script offline!"
+                    }
+                    .onFailure { statusMessage = "Offline STT: ${it.message}" }
+            }
+        } else {
+            statusMessage = "Microphone permission is needed to dictate script."
+        }
+    }
 
     LaunchedEffect(assetStore) {
         runCatching { assetStore.list() }.onSuccess { loaded ->
@@ -363,6 +385,25 @@ fun AutoProductionWorkspaceDialog(
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Project Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Creative Brief / Topic") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = scriptText, onValueChange = { scriptText = it }, label = { Text("Script / Storyboard Notes (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(
+                    onClick = {
+                        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (!hasPerm) {
+                            dictatePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            scope.launch {
+                                statusMessage = "Listening offline for script dictation…"
+                                OfflineSpeechTranscriber.dictateOfflineOnce(context)
+                                    .onSuccess { spoken ->
+                                        scriptText = if (scriptText.isBlank()) spoken else "$scriptText $spoken"
+                                        statusMessage = "Dictated script offline!"
+                                    }
+                                    .onFailure { statusMessage = "Offline STT: ${it.message}" }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("🎤 Dictate Script Offline (Speech-to-Text)") }
 
                 Text("Format / Genre", style = MaterialTheme.typography.labelMedium)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -595,6 +636,16 @@ fun AutoProductionWorkspaceDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Generate YouTube Thumbnail (${aspectRatio.label})") }
+
+                OutlinedButton(
+                    onClick = {
+                        val reframed = AutoReframeEngine.reframeProject(project, AspectRatioPreset.PORTRAIT_9_16)
+                        aspectRatio = AspectRatioPreset.PORTRAIT_9_16
+                        onProjectUpdated(reframed, "Auto-Reframed project to 9:16 Short with centered rigs & Karaoke captions.")
+                        statusMessage = "Auto-Reframed to 9:16 vertical Short!"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Auto-Reframe 16:9 → 9:16 Short (Karaoke)") }
 
                 OutlinedButton(
                     onClick = { onExportRequested(previewQuality) },

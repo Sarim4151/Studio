@@ -388,10 +388,17 @@ object Phase6TimelineAssembler {
                 }
             }
 
-            // Captions / subtitles
+            // Captions / subtitles (automatically use burned-in KARAOKE word highlighting!)
             if (config.includeSubtitles && shot.captionText.isNotBlank()) {
                 val tTrackId = scene.tracks.first { it.kind == TimelineTrackKind.TEXT }.id
                 scene = TimelineEditor.addCaption(scene, tTrackId, textLayer.id, shot.captionText, cursorFrame, shotFrames)
+                scene = scene.copy(
+                    graphics = scene.graphics.map { g ->
+                        if (g.textStyle.isCaption) {
+                            g.copy(textStyle = g.textStyle.copy(animation = com.sarim.studio.model.TextAnimationPreset.KARAOKE))
+                        } else g
+                    },
+                )
             }
 
             // Shot SFX from Phase 5 starter audio

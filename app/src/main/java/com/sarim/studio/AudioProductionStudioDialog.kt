@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.sarim.studio.audio.production.AndroidOfflineNeuralTtsProvider
 import com.sarim.studio.audio.production.CascadingVoiceProvider
+import com.sarim.studio.audio.production.OfflineSpeechTranscriber
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -386,6 +387,31 @@ fun AudioProductionStudioDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("+ Insert Recorded Take to Timeline") }
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (!hasPerm) {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            scope.launch {
+                                statusMessage = "Listening offline (Speech-to-Text)…"
+                                val res = OfflineSpeechTranscriber.dictateOfflineOnce(context)
+                                res.onSuccess { spoken ->
+                                    rawScript = if (rawScript.isBlank()) spoken else "$rawScript $spoken"
+                                    val track = OfflineSpeechTranscriber.alignTranscriptToSpeechWindows(rawScript, emptyList())
+                                    srtPreview = SubtitleAndTranscriptEngine.exportSrt(track)
+                                    val updated = OfflineSpeechTranscriber.applyKaraokeSubtitlesAndLipSync(project, track)
+                                    onProjectUpdated(updated, "Transcribed offline -> Karaoke captions + lip-sync applied.")
+                                    statusMessage = "Transcribed: ${spoken.take(60)}"
+                                }.onFailure { err ->
+                                    statusMessage = "Offline STT: ${err.message}"
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Offline Speech-to-Text → Karaoke SRT & Lip-Sync") }
 
                 Text("4. Mixing, DSP & AI Sound Director", style = MaterialTheme.typography.titleSmall)
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
