@@ -567,6 +567,44 @@ private fun ProjectEditor(
         }
     }
 
+    // Live audio playback synchronized with timeline playhead when user taps Play
+    DisposableEffect(isPlaying, current.id) {
+        val player = if (isPlaying) android.media.MediaPlayer() else null
+        if (player != null) {
+            val fps = current.framesPerSecond.coerceAtLeast(1)
+            val frameNow = currentFrame.toInt()
+            val sceneNow = current.scenes.firstOrNull()
+            val activeAudio = sceneNow?.tracks
+                ?.filter { it.kind == TimelineTrackKind.AUDIO && !it.muted && it.visible }
+                ?.firstNotNullOfOrNull { track ->
+                    val clip = track.clips.firstOrNull {
+                        it.visible && !it.audioMix.muted && !it.sourceUri.isNullOrBlank() &&
+                            frameNow >= it.startFrame && frameNow < it.startFrame + it.durationFrames
+                    }
+                    if (clip != null) track to clip else null
+                }
+            if (activeAudio != null) {
+                val (aTrack, aClip) = activeAudio
+                runCatching {
+                    player.setDataSource(context, Uri.parse(aClip.sourceUri))
+                    player.prepare()
+                    val offsetMs = (((frameNow - aClip.startFrame + aClip.sourceInFrame).coerceAtLeast(0)) * 1000L / fps)
+                        .coerceIn(0L, player.duration.toLong().coerceAtLeast(0L))
+                    player.seekTo(offsetMs.toInt())
+                    val vol = (aClip.audioMix.volume * aTrack.volume).coerceIn(0f, 1f)
+                    player.setVolume(vol, vol)
+                    player.start()
+                }
+            }
+        }
+        onDispose {
+            runCatching {
+                if (player?.isPlaying == true) player.stop()
+                player?.release()
+            }
+        }
+    }
+
     LaunchedEffect(current) {
         saveStatus = "Unsaved changes"
         delay(900)
@@ -2865,6 +2903,8 @@ private fun ProjectEditor(
                                 targetDurationSeconds = brief.targetDurationSeconds.coerceIn(15, 180),
                                 includeAutoDucking = true,
                                 includeHookAndOutro = true,
+                                cleanMediaOnly = true,
+                                briefPrompt = brief.visualDirection,
                             ),
                         )
                         applyEdit(autoEdited)

@@ -57,6 +57,8 @@ data class AiAutoEditConfig(
     val includeAutoDucking: Boolean = true,
     val includeHookAndOutro: Boolean = true,
     val includeLetterbox: Boolean = false,
+    val cleanMediaOnly: Boolean = true,
+    val briefPrompt: String = "",
 )
 
 /**
@@ -81,12 +83,41 @@ object AiAutoEditorEngine {
         MotionPreset.PAN_RIGHT_TO_LEFT,
     )
 
+    /** Applies brief natural-language editing instructions (e.g. "9:16 fast vivid captions only no shapes"). */
+    fun applyBriefInstructions(config: AiAutoEditConfig): AiAutoEditConfig {
+        val p = config.briefPrompt.lowercase()
+        if (p.isBlank()) return config
+        var out = config
+        when {
+            "9:16" in p || "vertical" in p || "shorts" in p || "reel" in p -> out = out.copy(aspectRatio = AspectRatioPreset.PORTRAIT_9_16)
+            "1:1" in p || "square" in p -> out = out.copy(aspectRatio = AspectRatioPreset.SQUARE_1_1)
+            "16:9" in p || "landscape" in p -> out = out.copy(aspectRatio = AspectRatioPreset.LANDSCAPE_16_9)
+        }
+        when {
+            "fast" in p -> out = out.copy(pacing = AiAutoEditPacing.FAST)
+            "slow" in p || "cinematic" in p -> out = out.copy(pacing = AiAutoEditPacing.CINEMATIC)
+        }
+        when {
+            "noir" in p || "black and white" in p -> out = out.copy(colorPreset = "NOIR")
+            "vivid" in p || "vibrant" in p -> out = out.copy(colorPreset = "VIVID")
+            "warm" in p -> out = out.copy(colorPreset = "WARM")
+            "cool" in p -> out = out.copy(colorPreset = "COOL")
+        }
+        if ("no title" in p || "captions only" in p || "only caption" in p) out = out.copy(includeTitles = false)
+        if ("no caption" in p || "no subtitle" in p) out = out.copy(includeCaptions = false)
+        if ("no outro" in p) out = out.copy(includeHookAndOutro = false)
+        if ("letterbox" in p || "2.39" in p) out = out.copy(includeLetterbox = true)
+        if ("no shape" in p || "no graphic" in p || "clean" in p || "real footage" in p) out = out.copy(cleanMediaOnly = true)
+        return out
+    }
+
     fun assembleEditableEdit(
         project: StudioProject,
         availableAssets: List<AssetRecord>,
         uriResolver: (AssetRecord) -> String,
-        config: AiAutoEditConfig,
+        rawConfig: AiAutoEditConfig,
     ): StudioProject {
+        val config = applyBriefInstructions(rawConfig)
         val fps = project.framesPerSecond.coerceAtLeast(1)
         val totalTargetFrames = (config.targetDurationSeconds.coerceIn(5, 600) * fps)
         var updatedProject = TimelineEditor.setProjectAspectRatio(project, config.aspectRatio)
@@ -94,6 +125,13 @@ object AiAutoEditorEngine {
             ?: return updatedProject
 
         var scene = baseScene.copy(durationFrames = maxOf(baseScene.durationFrames, totalTargetFrames))
+        if (config.cleanMediaOnly) {
+            // Remove unneeded procedural vector circles/bars and duplicate procedural titles so real footage stays clean
+            scene = scene.copy(
+                graphics = emptyList(),
+                tracks = scene.tracks.filterNot { it.kind == TimelineTrackKind.VECTOR },
+            )
+        }
         val decisions = mutableListOf<AiEditDecision>()
 
         fun ensureLayerAndTrack(name: String, layerKind: LayerKind, trackKind: TimelineTrackKind): Pair<String, String> {
@@ -210,13 +248,26 @@ object AiAutoEditorEngine {
             val titleDecisionId = UUID.randomUUID().toString()
             val titleDuration = minOf(fps * 4, totalTargetFrames)
             val beforeIds = scene.tracks.first { it.id == textTrackId }.clips.map { it.id }.toSet()
-            scene = TimelineEditor.addLowerThird(
+            scene = TimelineEditor.addStyledTextClip(
                 scene = scene,
                 trackId = textTrackId,
                 layerId = textLayerId,
-                titleText = titleText,
+                text = titleText,
                 startFrame = 0,
-                durationFrames = titleDuration,
+                durationFrames = minOf(fps * 3, titleDuration),
+                x = 0.06f,
+                y = 0.70f,
+                textSize = 0.044f,
+                colorArgb = 0xFFFFFFFF.toInt(),
+                style = TextStyleSettings(
+                    bold = true,
+                    alignment = TextAlignment.LEFT,
+                    shadowEnabled = true,
+                    backgroundColorArgb = 0xCC161826.toInt(),
+                    backgroundPadding = 0.012f,
+                    animation = TextAnimationPreset.SLIDE_UP,
+                    isLowerThird = true,
+                ),
                 aiDecisionId = titleDecisionId,
             )
             val addedClipId = scene.tracks.first { it.id == textTrackId }.clips.firstOrNull { it.id !in beforeIds }?.id

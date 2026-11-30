@@ -57,6 +57,19 @@ object AutoMotionAssetPlanner {
     }
 
     /** Builds scene-context search queries from storyboard visual hints, scene titles, and brief key points. */
+    private val queryStopWords = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "how", "are", "was", "were",
+        "what", "why", "when", "where", "who", "born", "into", "over", "under", "your", "our",
+        "all", "can", "will", "not", "use", "only", "about", "inside", "around", "form",
+    )
+
+    private fun cleanSearchQuery(raw: String): String =
+        raw.trim()
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 && it.lowercase() !in queryStopWords }
+            .take(4)
+            .joinToString(" ")
+
     internal fun buildSceneQueries(
         brief: AutoMotionBrief,
         scenes: List<StudioScene> = emptyList(),
@@ -65,11 +78,11 @@ object AutoMotionAssetPlanner {
         val sceneCues = scenes.flatMap { scene ->
             scene.visualSearchHints.take(2) + listOf(scene.title)
         } + brief.directorStoryboard.flatMap { scene ->
-            listOf(scene.title) + scene.shots.flatMap { it.visualElements }.take(2)
+            scene.shots.flatMap { it.visualElements }.take(2) + listOf(scene.title)
         }
-        return (listOf(brief.topic) + brief.keyPoints.take(3) + sceneCues)
-            .map { it.trim().take(80) }
-            .filter { it.length >= 3 && !it.equals("Opening", true) && !it.equals("Takeaway", true) && !it.startsWith("Chapter ", true) }
+        return (sceneCues + brief.keyPoints.take(4) + listOf(brief.topic))
+            .map(::cleanSearchQuery)
+            .filter { it.length >= 3 && !it.equals("Opening", true) && !it.equals("Takeaway", true) && !it.startsWith("Chapter", true) }
             .distinctBy { it.lowercase() }
             .take(maxQueries.coerceIn(1, 8))
     }

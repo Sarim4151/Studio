@@ -99,7 +99,7 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                     ?: height
                 val orientedWidth = if (quarterTurn) sourceHeight else sourceWidth
                 val orientedHeight = if (quarterTurn) sourceWidth else sourceHeight
-                val maxPixels = if (isPreview) 230_400.0 else 4_194_304.0
+                val maxPixels = if (isPreview) 921_600.0 else 4_194_304.0
                 val coverScale = maxOf(width.toDouble() / orientedWidth, height.toDouble() / orientedHeight)
                 val pixelCapScale = sqrt(maxPixels / (sourceWidth.toDouble() * sourceHeight.toDouble()))
                 val scale = minOf(coverScale, pixelCapScale).coerceAtLeast(0.01)

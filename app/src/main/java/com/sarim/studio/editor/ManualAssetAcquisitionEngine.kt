@@ -542,13 +542,15 @@ object ManualAssetAcquisitionEngine {
         depiction: String,
         hints: List<String>,
     ): List<String> =
-        (tokens(topic) + tokens(sceneTitle) + tokens(depiction) + hints.flatMap(::tokens))
+        (hints.flatMap(::tokens) + tokens(depiction) + tokens(sceneTitle) + tokens(topic))
             .distinct()
             .take(8)
 
     private val stopWords = setOf(
         "the", "and", "for", "with", "from", "that", "this", "scene", "required",
         "animated", "visual", "beat", "opening", "takeaway", "chapter", "idea", "about",
+        "how", "are", "was", "were", "what", "why", "when", "where", "who", "born",
+        "into", "over", "under", "your", "our", "all", "can", "will", "not", "use", "only",
     )
 
     private fun tokens(text: String): Set<String> =
