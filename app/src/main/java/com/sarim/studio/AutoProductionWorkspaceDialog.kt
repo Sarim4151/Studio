@@ -32,6 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sarim.studio.ai.DirectorModelProvider
+import com.sarim.studio.ai.GeminiKeyManager
+import com.sarim.studio.audio.production.GeminiNativeTtsProvider
+import com.sarim.studio.audio.production.VoiceProductionManager
+import com.sarim.studio.data.AssetApiKeyStore
+import com.sarim.studio.phase6.Phase6AudioPipelineBridge
 import com.sarim.studio.data.AssetStore
 import com.sarim.studio.library.AssetPackManager
 import com.sarim.studio.model.AspectRatioPreset
@@ -70,6 +75,14 @@ fun AutoProductionWorkspaceDialog(
     val context = LocalContext.current
     val packManager = remember(context) { AssetPackManager(context) }
     val checkpointStore = remember(context) { ProductionCheckpointStore(File(context.filesDir, "phase6_checkpoints")) }
+    val voiceManager = remember(context) {
+        val keyManager = GeminiKeyManager(AssetApiKeyStore(context))
+        val geminiTts = GeminiNativeTtsProvider(apiKeyProvider = { keyManager.getKey() })
+        VoiceProductionManager(
+            cacheDir = File(context.filesDir, "tts_cache"),
+            providers = mapOf(geminiTts.providerId to geminiTts),
+        )
+    }
     val scope = rememberCoroutineScope()
 
     var title by remember { mutableStateOf(project.title.ifBlank { "New Studio Production" }) }
@@ -83,6 +96,8 @@ fun AutoProductionWorkspaceDialog(
     var automationDegree by remember { mutableStateOf(AutomationDegree.BALANCED) }
     var previewQuality by remember { mutableStateOf(PreviewQualityPreset.BALANCED_540P) }
     var includeSubtitles by remember { mutableStateOf(true) }
+    var includeAutoVoiceover by remember { mutableStateOf(true) }
+    var selectedVoiceId by remember { mutableStateOf("Kore") }
     var includeMusicSfx by remember { mutableStateOf(true) }
     var lockedSceneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -113,6 +128,7 @@ fun AutoProductionWorkspaceDialog(
         animationIntensity = animationIntensity,
         automationDegree = automationDegree,
         includeSubtitles = includeSubtitles,
+        includeNarration = includeAutoVoiceover,
         includeMusicAndSfx = includeMusicSfx,
         lockedSceneIds = lockedSceneIds,
         previewQuality = previewQuality,
@@ -160,11 +176,34 @@ fun AutoProductionWorkspaceDialog(
                 packManager = packManager,
                 existingCheckpoint = cpStart,
             )
+            val finalProject: StudioProject
+            val finalStatus: String
+            if (cfg.includeNarration) {
+                statusMessage = "Generating & placing Gemini voiceover ($selectedVoiceId) + lip-sync…"
+                val audioRes = Phase6AudioPipelineBridge.generateAndPlaceAutoNarration(
+                    project = result.project,
+                    plan = plan,
+                    config = cfg,
+                    voiceManager = voiceManager,
+                    packManager = packManager,
+                    selectedVoiceId = selectedVoiceId,
+                )
+                finalProject = audioRes.project
+                val voiceNote = if (audioRes.generatedVoiceClips + audioRes.cachedVoiceClips > 0) {
+                    " · Voiceover placed (${audioRes.generatedVoiceClips} new, ${audioRes.cachedVoiceClips} cached)"
+                } else if (audioRes.voiceWarnings.isNotEmpty()) {
+                    " · Voice skipped (${audioRes.voiceWarnings.first()})"
+                } else ""
+                finalStatus = result.statusMessage + voiceNote
+            } else {
+                finalProject = result.project
+                finalStatus = result.statusMessage
+            }
             checkpoint = result.checkpoint
             checkpointStore.save(result.checkpoint)
-            suggestions = Phase6RefinementEngine.suggestRefinements(result.project, cfg)
-            onProjectUpdated(result.project, result.statusMessage)
-            statusMessage = result.statusMessage
+            suggestions = Phase6RefinementEngine.suggestRefinements(finalProject, cfg)
+            onProjectUpdated(finalProject, finalStatus)
+            statusMessage = finalStatus
         }
     }
 
@@ -207,6 +246,17 @@ fun AutoProductionWorkspaceDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Subtitles & Captions")
                     Switch(checked = includeSubtitles, onCheckedChange = { includeSubtitles = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto Gemini Voiceover (Free TTS)")
+                    Switch(checked = includeAutoVoiceover, onCheckedChange = { includeAutoVoiceover = it })
+                }
+                if (includeAutoVoiceover) {
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Kore", "Puck", "Charon", "Fenrir", "Aoede", "Zephyr").forEach { v ->
+                            FilterChip(selected = selectedVoiceId == v, onClick = { selectedVoiceId = v }, label = { Text(v) })
+                        }
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Auto Music & Starter SFX")

@@ -257,4 +257,61 @@ class Phase6AutoProductionTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun automaticAiProductionGeneratesAndPlacesVoiceoverAudioAndLipSync() = runBlocking {
+        val tempDir = File.createTempFile("p6_auto_voice", "").apply { delete(); mkdirs() }
+        try {
+            val packManager = AssetPackManager(tempDir)
+            val mockTts = object : com.sarim.studio.audio.production.VoiceSynthesisProvider {
+                override val providerId = "gemini-tts"
+                override val supportedVoiceIds = setOf("Kore")
+                override suspend fun synthesizeToWav(
+                    text: String,
+                    voiceId: String,
+                    languageCode: String,
+                    toneInstruction: String,
+                    outputFile: File,
+                ): Pair<Int, Long> {
+                    com.sarim.studio.audio.production.GeminiNativeTtsProvider.writePcm16MonoAsWav(outputFile, ByteArray(4800), 24_000)
+                    return 24_000 to 1200L
+                }
+            }
+            val voiceManager = com.sarim.studio.audio.production.VoiceProductionManager(tempDir, mapOf("gemini-tts" to mockTts))
+            val config = AutoProductionConfig(
+                title = "Auto Voice Test",
+                script = "Tavi welcomes viewers to the cosmos. Data charts compare planetary orbits.",
+                genre = ProductionFormatGenre.EXPLAINER,
+                includeNarration = true,
+                includeMusicAndSfx = true,
+            )
+            val analysis = MediaIntelligenceAnalyzer.analyzeAssets(sampleAssets())
+            val plan = Phase6AiDirector.createEditPlan(config, analysis, provider = null, packManager = packManager)
+            val assembled = Phase6TimelineAssembler.assembleProject(
+                baseProject = StudioProject(title = "Base"),
+                config = config,
+                plan = plan,
+                availableAssets = sampleAssets(),
+                uriResolver = { "file:///${it.relativePath}" },
+                packManager = packManager,
+            )
+            val av = Phase6AudioPipelineBridge.generateAndPlaceAutoNarration(
+                project = assembled.project,
+                plan = plan,
+                config = config,
+                voiceManager = voiceManager,
+                packManager = packManager,
+                selectedVoiceId = "Kore",
+            )
+            assertTrue(av.generatedVoiceClips >= 1)
+            assertTrue(av.voiceWarnings.isEmpty())
+            val placedClips = av.project.scenes.flatMap { sc ->
+                sc.tracks.filter { it.kind == TimelineTrackKind.AUDIO }.flatMap { it.clips }
+            }
+            assertTrue(placedClips.any { !it.sourceUri.isNullOrBlank() && it.sourceUri!!.endsWith(".wav") })
+            assertTrue(av.subtitleTrack.segments.isNotEmpty())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
