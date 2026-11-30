@@ -43,7 +43,11 @@ import androidx.compose.material3.Surface
 import com.sarim.studio.ai.GeminiKeyManager
 import com.sarim.studio.ai.OpenAiCompatibleDirectorProvider
 import com.sarim.studio.audio.production.GeminiNativeTtsProvider
+import com.sarim.studio.audio.production.AndroidOfflineNeuralTtsProvider
+import com.sarim.studio.audio.production.CascadingVoiceProvider
 import com.sarim.studio.audio.production.OpenAiCompatibleTtsProvider
+import com.sarim.studio.audio.production.VoiceRoutingMode
+import com.sarim.studio.media.MlKitSubjectCutout
 import com.sarim.studio.audio.production.VoiceProductionManager
 import com.sarim.studio.data.AssetApiKeyStore
 import com.sarim.studio.phase6.Phase6AudioPipelineBridge
@@ -89,10 +93,16 @@ fun AutoProductionWorkspaceDialog(
     val initialSavedAi = remember(customAiStore) { customAiStore.load() }
     val voiceManager = remember(context) {
         val keyManager = GeminiKeyManager(AssetApiKeyStore(context))
+        val offlineTts = AndroidOfflineNeuralTtsProvider(context)
         val geminiTts = GeminiNativeTtsProvider(apiKeyProvider = { keyManager.getKey() })
+        val cascadeTts = CascadingVoiceProvider(primaryProvider = offlineTts, fallbackProvider = geminiTts, providerId = "cascade-tts")
         VoiceProductionManager(
             cacheDir = File(context.filesDir, "tts_cache"),
-            providers = mapOf(geminiTts.providerId to geminiTts),
+            providers = mapOf(
+                cascadeTts.providerId to cascadeTts,
+                geminiTts.providerId to geminiTts,
+                offlineTts.providerId to offlineTts,
+            ),
         )
     }
     val scope = rememberCoroutineScope()
@@ -111,6 +121,7 @@ fun AutoProductionWorkspaceDialog(
     var includeAutoVoiceover by remember { mutableStateOf(true) }
     var autoSelectBestModel by remember { mutableStateOf(true) }
     var autoPngCutout by remember { mutableStateOf(true) }
+    var voiceRoutingMode by remember { mutableStateOf(VoiceRoutingMode.OFFLINE_FIRST_GEMINI_FALLBACK) }
     var useCustomLlmApi by remember { mutableStateOf(initialSavedAi.useCustomLlm) }
     var customLlmEndpoint by remember { mutableStateOf(initialSavedAi.llmEndpoint) }
     var customLlmModel by remember { mutableStateOf(initialSavedAi.llmModel) }
@@ -221,6 +232,14 @@ fun AutoProductionWorkspaceDialog(
             }
 
             statusMessage = "Assembling editable multitrack timeline…"
+            val pngCacheDir = File(context.filesDir, "png_cutouts").apply { mkdirs() }
+            if (autoPngCutout) {
+                statusMessage = "Running on-device AI PNG cutouts (ML Kit)…"
+                assets.filter { it.type == com.sarim.studio.model.AssetType.IMAGE }.take(12).forEach { imgRec ->
+                    val f = File(File(context.filesDir, "assets"), imgRec.relativePath)
+                    if (f.isFile) runCatching { MlKitSubjectCutout.ensureSmartTransparentPng(f, pngCacheDir) }
+                }
+            }
             val result = Phase6TimelineAssembler.assembleProject(
                 baseProject = project,
                 config = cfg,
@@ -255,7 +274,11 @@ fun AutoProductionWorkspaceDialog(
                     voiceManager = activeVoiceManager,
                     packManager = packManager,
                     selectedVoiceId = selectedVoiceId,
-                    ttsProviderId = if (useCustomTtsApi) "custom-tts" else "gemini-tts",
+                    ttsProviderId = when {
+                        useCustomTtsApi || voiceRoutingMode == VoiceRoutingMode.CUSTOM_API -> "custom-tts"
+                        voiceRoutingMode == VoiceRoutingMode.GEMINI_FREE_FIRST -> "gemini-tts"
+                        else -> "cascade-tts"
+                    },
                 )
                 finalProject = audioRes.project
                 val voiceNote = if (audioRes.generatedVoiceClips + audioRes.cachedVoiceClips > 0) {
@@ -380,9 +403,17 @@ fun AutoProductionWorkspaceDialog(
                     Switch(checked = includeAutoVoiceover, onCheckedChange = { includeAutoVoiceover = it })
                 }
                 if (includeAutoVoiceover) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Custom TTS API (OpenAI/Groq/Kokoro/etc.)")
-                        Switch(checked = useCustomTtsApi, onCheckedChange = { useCustomTtsApi = it })
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VoiceRoutingMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = voiceRoutingMode == mode,
+                                onClick = {
+                                    voiceRoutingMode = mode
+                                    useCustomTtsApi = (mode == VoiceRoutingMode.CUSTOM_API)
+                                },
+                                label = { Text(mode.label) },
+                            )
+                        }
                     }
                     if (useCustomTtsApi) {
                         OutlinedTextField(value = customTtsEndpoint, onValueChange = { customTtsEndpoint = it }, label = { Text("TTS Endpoint URL (/v1/audio/speech)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

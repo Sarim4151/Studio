@@ -68,6 +68,8 @@ dependencies {
     // Media3 supplies native Android playback and hardware-decoded preview.
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // LiteRT-LM 0.18.0 supports the downloadable Qwen3-0.6B model.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")

@@ -1,6 +1,13 @@
 package com.sarim.studio
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.sarim.studio.audio.production.AndroidOfflineNeuralTtsProvider
+import com.sarim.studio.audio.production.CascadingVoiceProvider
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,12 +82,19 @@ fun AudioProductionStudioDialog(
     val recorder = remember(context) { VoiceoverRecorder(context) }
     val takeManager = remember { RecordingStudioManager() }
     val ttsManager = remember(context) {
+        val offlineProvider = AndroidOfflineNeuralTtsProvider(context)
         val geminiProvider = GeminiNativeTtsProvider(apiKeyProvider = { keyManager.getKey() })
+        val cascadeProvider = CascadingVoiceProvider(offlineProvider, geminiProvider, providerId = "cascade-tts")
         VoiceProductionManager(
             cacheDir = File(context.filesDir, "tts_cache"),
-            providers = mapOf(geminiProvider.providerId to geminiProvider),
+            providers = mapOf(
+                cascadeProvider.providerId to cascadeProvider,
+                geminiProvider.providerId to geminiProvider,
+                offlineProvider.providerId to offlineProvider,
+            ),
         )
     }
+    var useOfflineFirst by remember { mutableStateOf(true) }
 
     var rawScript by remember { mutableStateOf("") }
     var selectedVoice by remember { mutableStateOf(savedAi.voiceId) }
@@ -100,6 +114,17 @@ fun AudioProductionStudioDialog(
     var isPaused by remember { mutableStateOf(false) }
     var srtPreview by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf("Enter a script or record voiceover to build your audiovisual mix.") }
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            runCatching {
+                recorder.start(sampleRate = recQuality.sampleRate, bitRate = recQuality.bitRate, noiseReduction = true)
+                isRecording = true; isPaused = false
+                statusMessage = "Recording voiceover (${recQuality.label})…"
+            }.onFailure { statusMessage = "Recorder error: ${it.message}" }
+        } else {
+            statusMessage = "Microphone permission is required to record voiceover."
+        }
+    }
 
     var scriptDoc by remember {
         mutableStateOf(
@@ -202,6 +227,10 @@ fun AudioProductionStudioDialog(
 
                 Text("2. AI Voiceover Provider (Gemini or Any TTS API)", style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Offline Neural First → Gemini Fallback")
+                    Switch(checked = useOfflineFirst, onCheckedChange = { useOfflineFirst = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Use Custom TTS API (/v1/audio/speech)")
                     Switch(checked = useCustomTtsApi, onCheckedChange = { useCustomTtsApi = it })
                 }
@@ -239,9 +268,12 @@ fun AudioProductionStudioDialog(
                                 val cp = OpenAiCompatibleTtsProvider(customTtsEndpoint.trim(), customTtsModel.trim(), { customTtsKey.trim() })
                                 VoiceProductionManager(File(context.filesDir, "tts_cache"), mapOf(cp.providerId to cp))
                             } else ttsManager
-                            val activeDoc = if (useCustomTtsApi) {
-                                scriptDoc.copy(speakers = scriptDoc.speakers.map { it.copy(providerId = "custom-tts", voiceId = selectedVoice) })
-                            } else scriptDoc
+                            val targetProvider = when {
+                                useCustomTtsApi -> "custom-tts"
+                                useOfflineFirst -> "cascade-tts"
+                                else -> "gemini-tts"
+                            }
+                            val activeDoc = scriptDoc.copy(speakers = scriptDoc.speakers.map { it.copy(providerId = targetProvider, voiceId = selectedVoice) })
                             val res = activeMgr.generateSegmentAudio(activeDoc, seg)
                                 res.onSuccess { synth ->
                                     okCount++
@@ -290,16 +322,16 @@ fun AudioProductionStudioDialog(
                     Button(
                         onClick = {
                             if (!isRecording) {
-                                runCatching {
-                                    recorder.start(
-                                        sampleRate = recQuality.sampleRate,
-                                        bitRate = recQuality.bitRate,
-                                        noiseReduction = true,
-                                    )
-                                    isRecording = true
-                                    isPaused = false
-                                    statusMessage = "Recording voiceover (${recQuality.label})…"
-                                }.onFailure { statusMessage = "Mic permission or recorder error: ${it.message}" }
+                                val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (!hasPerm) {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    runCatching {
+                                        recorder.start(sampleRate = recQuality.sampleRate, bitRate = recQuality.bitRate, noiseReduction = true)
+                                        isRecording = true; isPaused = false
+                                        statusMessage = "Recording voiceover (${recQuality.label})…"
+                                    }.onFailure { statusMessage = "Recorder error: ${it.message}" }
+                                }
                             } else {
                                 val saved = recorder.stopAndSave()
                                 isRecording = false
