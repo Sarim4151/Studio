@@ -2,7 +2,6 @@ package com.sarim.studio.media
 
 import android.graphics.Canvas
 import com.sarim.studio.model.StudioScene
-import com.sarim.studio.render.TimelineLinkedGraphicVisibilityResolver
 import com.sarim.studio.render.CameraPose
 import com.sarim.studio.render.ProceduralGraphicRenderer
 
@@ -28,6 +27,7 @@ object SceneFrameRenderer {
         meshEditMeshId: String? = null,
         meshEditSelectedVertex: Int? = null,
         meshVertexOverride: Pair<Int, Pair<Float, Float>>? = null,
+        isPreview: Boolean = false,
     ) {
         require(framesPerSecond > 0) { "Frame rate must be positive" }
         require(frame.isFinite() && frame >= 0f) { "Scene frame must be finite and non-negative" }
@@ -35,7 +35,7 @@ object SceneFrameRenderer {
 
         renderer.render(
             canvas = canvas,
-            elements = TimelineLinkedGraphicVisibilityResolver.visibleGraphics(scene),
+            elements = scene.graphics,
             images = scene.images,
             underlayAfterBackground = {
                 videoCompositor.drawBackground(
@@ -45,6 +45,7 @@ object SceneFrameRenderer {
                     framesPerSecond = framesPerSecond,
                     width = width,
                     height = height,
+                    isPreview = isPreview,
                 )
             },
             width = width,

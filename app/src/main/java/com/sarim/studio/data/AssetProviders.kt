@@ -1359,7 +1359,7 @@ class OpenverseAudioProvider(
     }
 
     internal fun buildSearchUrl(query: String, limit: Int, page: Int = 1): String =
-        "https://api.openverse.org/v1/audio/?q=${encode(query)}&page_size=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}&filter_dead=true"
+        "https://api.openverse.org/v1/audio/?q=${encode(query)}&license_type=commercial,modification&page_size=${limit.coerceIn(1, 20)}&page=${page.coerceAtLeast(1)}&filter_dead=true"
 
     internal fun parseResponse(root: JsonElement): List<RemoteAssetResult> {
         val items = (root as? JsonObject)?.get("results")?.let { it as? JsonArray } ?: return emptyList()

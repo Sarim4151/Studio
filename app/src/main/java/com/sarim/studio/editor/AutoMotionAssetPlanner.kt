@@ -296,21 +296,34 @@ object AutoMotionAssetPlanner {
         val audioProviders = AssetProviderCatalog.providers.filter {
             it.providerName in setOf("Openverse Audio", "Internet Archive Audio", "Freesound") && it.isConfigured
         }
-        val query = listOf(brief.topic.trim(), "ambient cinematic music").firstOrNull { it.isNotBlank() } ?: "ambient music"
-        val raw = audioProviders.map { provider ->
-            async {
-                try {
-                    provider.search(query, limit = 4, filter = AssetMediaFilter.AUDIO)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    audit("Audio provider ${provider.providerName} search failed: ${error.message ?: "unavailable"}.")
-                    emptyList()
+        val queries = listOf(
+            brief.topic.trim().split(Regex("\\s+")).take(2).joinToString(" "),
+            "ambient music",
+            "cinematic instrumental",
+        ).filter { it.isNotBlank() }.distinct()
+        val raw = mutableListOf<RemoteAssetResult>()
+        for (query in queries) {
+            if (raw.size >= 4) break
+            val batch = audioProviders.map { provider ->
+                async {
+                    try {
+                        provider.search(query, limit = 5, filter = AssetMediaFilter.AUDIO)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        audit("Audio provider ${provider.providerName} search failed: ${error.message ?: "unavailable"}.")
+                        emptyList()
+                    }
                 }
+            }.awaitAll().flatten()
+            raw += batch.filter { asset ->
+                asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
+                    isAutoUsableOpenLicense(asset.licenseId, asset.provider)
             }
-        }.awaitAll().flatten().distinctBy { it.downloadUrl }
+        }
+        val distinctRaw = raw.distinctBy { it.downloadUrl }
 
-        val eligible = raw.filter { asset ->
+        val eligible = distinctRaw.filter { asset ->
             asset.downloadUrl.startsWith("https://", ignoreCase = true) &&
                 isAutoUsableOpenLicense(asset.licenseId, asset.provider)
         }
@@ -341,8 +354,8 @@ object AutoMotionAssetPlanner {
 
         return normalized in setOf(
             "cc0", "cc0-1.0", "pdm", "public-domain", "public-domain-mark",
-            "by", "cc-by", "by-4.0", "cc-by-4.0",
-            "by-sa", "cc-by-sa", "by-sa-4.0", "cc-by-sa-4.0",
+            "by", "cc-by", "by-4.0", "cc-by-4.0", "by-3.0", "cc-by-3.0", "by-2.0", "cc-by-2.0",
+            "by-sa", "cc-by-sa", "by-sa-4.0", "cc-by-sa-4.0", "by-sa-3.0", "cc-by-sa-3.0", "by-sa-2.0", "cc-by-sa-2.0",
         ) ||
             normalized.contains("creativecommons.org/publicdomain/zero") ||
             normalized.contains("creativecommons.org/publicdomain/mark") ||

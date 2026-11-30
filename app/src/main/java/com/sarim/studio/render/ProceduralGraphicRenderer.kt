@@ -81,11 +81,11 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.translate(-width * 0.5f + cameraPose.offsetX * width, -height * 0.5f + cameraPose.offsetY * height)
         val saveCount = canvas.save()
         canvas.scale(width.toFloat(), height.toFloat())
-        elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds, frame) }
+        elements.firstOrNull()?.let { drawElement(canvas, it, timeSeconds, frame, width, height) }
         underlayAfterBackground?.invoke()
         images.forEach { drawSceneImage(canvas, it, frame) }
         particleEmitters.forEach { drawParticles(canvas, it, timeSeconds) }
-        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds, frame) }
+        elements.drop(1).forEach { drawElement(canvas, it, timeSeconds, frame, width, height) }
         canvas.restoreToCount(saveCount)
         drawingTracks.forEach { drawFrameDrawings(canvas, it, frame.toInt().coerceAtLeast(0), width, height) }
         characterRigs.forEach { drawRig(canvas, it, width, height, frame, ikTargetOverride, meshEditMeshId, meshEditSelectedVertex, meshVertexOverride) }
@@ -248,7 +248,7 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
         canvas.restoreToCount(save)
     }
 
-    private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float, projectFrame: Float) {
+    private fun drawElement(canvas: Canvas, element: GraphicElement, timeSeconds: Float, projectFrame: Float, canvasWidth: Int, canvasHeight: Int) {
         if (!element.visible) return
         val linked = element.timelineClipId != null
         val localFrame = projectFrame - element.timelineStartFrame
@@ -292,25 +292,8 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             GraphicElementKind.LINE -> canvas.drawLine(x, y, x + element.width, y + element.height, paint)
             GraphicElementKind.TEXT -> {
                 val style = element.textStyle
-                val textSize = element.textSize.coerceAtLeast(0.01f)
-                paint.textSize = textSize
-                val baseFamily = when (style.fontFamily.uppercase()) {
-                    "SERIF" -> Typeface.SERIF
-                    "MONO" -> Typeface.MONOSPACE
-                    else -> Typeface.SANS_SERIF
-                }
-                val tfStyle = when {
-                    style.bold && style.italic -> Typeface.BOLD_ITALIC
-                    style.bold -> Typeface.BOLD
-                    style.italic -> Typeface.ITALIC
-                    else -> Typeface.NORMAL
-                }
-                paint.typeface = Typeface.create(baseFamily, tfStyle)
-                paint.textAlign = when (style.alignment) {
-                    TextAlignment.CENTER -> Paint.Align.CENTER
-                    TextAlignment.RIGHT -> Paint.Align.RIGHT
-                    TextAlignment.LEFT -> Paint.Align.LEFT
-                }
+                val safeW = canvasWidth.coerceAtLeast(1).toFloat()
+                val safeH = canvasHeight.coerceAtLeast(1).toFloat()
                 val animProgress = if (linked && element.timelineDurationFrames > 0) {
                     val localF = localFrame.coerceAtLeast(0f)
                     val animSpan = minOf(18f, element.timelineDurationFrames.toFloat().coerceAtLeast(1f))
@@ -320,55 +303,78 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                     val count = (element.text.length * animProgress).toInt().coerceIn(0, element.text.length)
                     element.text.take(count)
                 } else element.text
-                var drawY = y + textSize
-                var drawAlpha = alpha
-                var extraScale = 1f
-                when (style.animation) {
-                    TextAnimationPreset.FADE_IN -> drawAlpha *= animProgress
-                    TextAnimationPreset.SLIDE_UP -> { drawY += (1f - animProgress) * 0.04f; drawAlpha *= animProgress }
-                    TextAnimationPreset.POP_IN -> { extraScale = 0.7f + 0.3f * animProgress; drawAlpha *= animProgress }
-                    else -> Unit
-                }
-                val textSave = canvas.save()
-                if (extraScale != 1f) {
-                    canvas.scale(extraScale, extraScale, x, drawY)
-                }
-                if (android.graphics.Color.alpha(style.backgroundColorArgb) > 0 && displayText.isNotEmpty()) {
-                    val measuredW = paint.measureText(displayText)
-                    val pad = style.backgroundPadding.coerceIn(0.002f, 0.08f)
-                    val left = when (style.alignment) {
-                        TextAlignment.CENTER -> x - measuredW * 0.5f - pad
-                        TextAlignment.RIGHT -> x - measuredW - pad
-                        TextAlignment.LEFT -> x - pad
+                if (displayText.isNotBlank()) {
+                    var drawYNorm = y + element.textSize.coerceAtLeast(0.01f)
+                    var drawAlpha = alpha
+                    var extraScale = 1f
+                    when (style.animation) {
+                        TextAnimationPreset.FADE_IN -> drawAlpha *= animProgress
+                        TextAnimationPreset.SLIDE_UP -> { drawYNorm += (1f - animProgress) * 0.04f; drawAlpha *= animProgress }
+                        TextAnimationPreset.POP_IN -> { extraScale = 0.7f + 0.3f * animProgress; drawAlpha *= animProgress }
+                        else -> Unit
                     }
-                    rect.set(left, drawY - textSize - pad * 0.6f, left + measuredW + pad * 2f, drawY + pad * 0.7f)
+                    // Render in true pixel coordinates so Android Skia draws crisp HD typography instead of sub-pixel blobs
+                    val textSave = canvas.save()
+                    canvas.scale(1f / safeW, 1f / safeH)
+                    val pxX = x * safeW
+                    val pxY = drawYNorm * safeH
+                    val pxTextSize = (element.textSize.coerceAtLeast(0.015f) * safeH).coerceIn(12f, 220f)
+                    paint.textSize = pxTextSize
+                    val baseFamily = when (style.fontFamily.uppercase()) {
+                        "SERIF" -> Typeface.SERIF
+                        "MONO" -> Typeface.MONOSPACE
+                        else -> Typeface.SANS_SERIF
+                    }
+                    val tfStyle = when {
+                        style.bold && style.italic -> Typeface.BOLD_ITALIC
+                        style.bold -> Typeface.BOLD
+                        style.italic -> Typeface.ITALIC
+                        else -> Typeface.NORMAL
+                    }
+                    paint.typeface = Typeface.create(baseFamily, tfStyle)
+                    paint.textAlign = when (style.alignment) {
+                        TextAlignment.CENTER -> Paint.Align.CENTER
+                        TextAlignment.RIGHT -> Paint.Align.RIGHT
+                        TextAlignment.LEFT -> Paint.Align.LEFT
+                    }
+                    if (extraScale != 1f) {
+                        canvas.scale(extraScale, extraScale, pxX, pxY)
+                    }
+                    if (android.graphics.Color.alpha(style.backgroundColorArgb) > 0) {
+                        val measuredW = paint.measureText(displayText)
+                        val pad = (style.backgroundPadding.coerceIn(0.004f, 0.08f) * safeH).coerceIn(4f, 48f)
+                        val left = when (style.alignment) {
+                            TextAlignment.CENTER -> pxX - measuredW * 0.5f - pad
+                            TextAlignment.RIGHT -> pxX - measuredW - pad
+                            TextAlignment.LEFT -> pxX - pad
+                        }
+                        rect.set(left, pxY - pxTextSize - pad * 0.5f, left + measuredW + pad * 2f, pxY + pad * 0.6f)
+                        paint.style = Paint.Style.FILL
+                        paint.color = style.backgroundColorArgb
+                        paint.alpha = (android.graphics.Color.alpha(style.backgroundColorArgb) * drawAlpha).toInt().coerceIn(0, 255)
+                        canvas.drawRoundRect(rect, 10f, 10f, paint)
+                    }
+                    if (style.shadowEnabled) {
+                        paint.style = Paint.Style.FILL
+                        paint.color = android.graphics.Color.BLACK
+                        paint.alpha = (180 * drawAlpha).toInt().coerceIn(0, 255)
+                        canvas.drawText(displayText, pxX + 2.5f, pxY + 2.5f, paint)
+                    }
+                    if (style.outlineWidth > 0f) {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = (style.outlineWidth * safeH).coerceIn(1.5f, 12f)
+                        paint.color = style.outlineColorArgb
+                        paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
+                        canvas.drawText(displayText, pxX, pxY, paint)
+                    }
                     paint.style = Paint.Style.FILL
-                    paint.color = style.backgroundColorArgb
-                    paint.alpha = (android.graphics.Color.alpha(style.backgroundColorArgb) * drawAlpha).toInt().coerceIn(0, 255)
-                    canvas.drawRoundRect(rect, 0.012f, 0.012f, paint)
-                }
-                if (style.shadowEnabled && displayText.isNotEmpty()) {
-                    paint.style = Paint.Style.FILL
-                    paint.color = android.graphics.Color.BLACK
-                    paint.alpha = (180 * drawAlpha).toInt().coerceIn(0, 255)
-                    canvas.drawText(displayText, x + 0.003f, drawY + 0.003f, paint)
-                }
-                if (style.outlineWidth > 0f && displayText.isNotEmpty()) {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = style.outlineWidth.coerceIn(0.001f, 0.02f)
-                    paint.color = style.outlineColorArgb
+                    paint.color = element.colorArgb
                     paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
-                    canvas.drawText(displayText, x, drawY, paint)
+                    canvas.drawText(displayText, pxX, pxY, paint)
+                    paint.textAlign = Paint.Align.LEFT
+                    paint.typeface = Typeface.DEFAULT
+                    canvas.restoreToCount(textSave)
                 }
-                paint.style = Paint.Style.FILL
-                paint.color = element.colorArgb
-                paint.alpha = (255 * drawAlpha).toInt().coerceIn(0, 255)
-                if (displayText.isNotEmpty()) {
-                    canvas.drawText(displayText, x, drawY, paint)
-                }
-                paint.textAlign = Paint.Align.LEFT
-                paint.typeface = Typeface.DEFAULT
-                canvas.restoreToCount(textSave)
             }
         }
         canvas.restoreToCount(save)

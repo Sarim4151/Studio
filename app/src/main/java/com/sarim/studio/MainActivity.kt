@@ -957,46 +957,43 @@ private fun ProjectEditor(
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            current.title,
+                            current.title.take(18),
                             color = Color(0xFFE4E1EF),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            modifier = Modifier.weight(1f),
+                            softWrap = false,
                         )
                         Text(
                             "${"%.2f".format(safeFrame / current.framesPerSecond.coerceAtLeast(1))}s · F${safeFrame.toInt()}",
                             color = Color(0xFFE05A52),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                         Text(
                             "Creative FX",
                             color = Color(0xFFE0B7FF),
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .background(Color(0xFF2F2347), RoundedCornerShape(8.dp))
                                 .clickable { showCreativeLibrary = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                         Text(
-                            "AI Auto Edit",
-                            color = Color(0xFFFFC66D),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier
-                                .background(Color(0xFF252534), RoundedCornerShape(8.dp))
-                                .clickable { showAiAutoEdit = true }
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                        Text(
                             "Missing Assets",
                             color = Color(0xFF83D9C4),
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .background(Color(0xFF252534), RoundedCornerShape(8.dp))
                                 .clickable { showMissingAssets = true }
@@ -1007,6 +1004,8 @@ private fun ProjectEditor(
                                 "Audit (${current.productionAuditNotes.size})",
                                 color = Color(0xFFFFC66D),
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier
                                     .background(Color(0xFF252534), RoundedCornerShape(8.dp))
                                     .clickable {
@@ -1120,6 +1119,7 @@ private fun ProjectEditor(
                                 meshVertexOverride = if (scene.id == firstScene?.id) draggedMeshVertex?.let { index ->
                                     draggedMeshVertexPosition?.let { index to (it.x to it.y) }
                                 } else null,
+                                isPreview = true,
                             )
                         }
                         composeCanvas.nativeCanvas.drawBitmap(
@@ -2839,9 +2839,31 @@ private fun ProjectEditor(
                             provider = provider,
                             onProgress = { status -> directorGenerationStatus = status },
                         )
-                        applyEdit(outcome.project)
-                        directorGenerationStatus = outcome.statusMessage
-                        Toast.makeText(context, outcome.statusMessage, Toast.LENGTH_LONG).show()
+                        directorGenerationStatus = "Fetching free videos, images & music for '${brief.topic}'…"
+                        val targetAr = outcome.project.width.toFloat() / outcome.project.height.coerceAtLeast(1)
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportVideos(brief, assetStore, maxAssets = 3, targetAspectRatio = targetAr) }
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImport(brief, assetStore, maxAssets = 4, targetAspectRatio = targetAr) }
+                        runCatching { com.sarim.studio.editor.AutoMotionAssetPlanner.discoverAndImportAudio(brief, assetStore, maxAssets = 1) }
+                        val fetchedAssets = assetStore.list()
+                        val directedScript = outcome.project.directorPlan?.narrationScript?.takeIf { it.isNotBlank() }
+                            ?: outcome.project.scenes.joinToString(". ") { it.title }
+                        directorGenerationStatus = "AI Auto-Editing multitrack timeline…"
+                        val autoEdited = com.sarim.studio.editor.AiAutoEditorEngine.assembleEditableEdit(
+                            project = outcome.project,
+                            availableAssets = fetchedAssets,
+                            uriResolver = { assetStore.uriFor(it).toString() },
+                            config = com.sarim.studio.editor.AiAutoEditConfig(
+                                topic = brief.topic,
+                                script = directedScript,
+                                targetDurationSeconds = brief.durationSeconds,
+                                includeAutoDucking = true,
+                                includeHookAndOutro = true,
+                            ),
+                        )
+                        applyEdit(autoEdited)
+                        assetCount = fetchedAssets.size
+                        directorGenerationStatus = "${outcome.statusMessage} · Auto-edited ${autoEdited.aiEditDecisions.count { it.applied }} clip/audio decisions"
+                        Toast.makeText(context, directorGenerationStatus, Toast.LENGTH_LONG).show()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

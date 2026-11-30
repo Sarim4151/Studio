@@ -34,6 +34,7 @@ import kotlin.math.sqrt
 class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int = 1) : AutoCloseable {
     private val appContext = context.applicationContext
     private val retrievers = LinkedHashMap<String, MediaMetadataRetriever>()
+    private val previewFrameCache = LinkedHashMap<String, Bitmap>(12, 0.75f, true)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(34, 24, 38)
@@ -51,6 +52,7 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
         framesPerSecond: Int,
         width: Int,
         height: Int,
+        isPreview: Boolean = false,
     ) {
         val active = TimelineMediaResolver.activeVideoClips(scene, timelineFrame, framesPerSecond)
         val activeIds = active.mapTo(mutableSetOf()) { it.decoderKey }
@@ -97,34 +99,67 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
                     ?: height
                 val orientedWidth = if (quarterTurn) sourceHeight else sourceWidth
                 val orientedHeight = if (quarterTurn) sourceWidth else sourceHeight
+                val maxPixels = if (isPreview) 230_400.0 else 4_194_304.0
                 val coverScale = maxOf(width.toDouble() / orientedWidth, height.toDouble() / orientedHeight)
-                val pixelCapScale = sqrt(4_194_304.0 / (sourceWidth.toDouble() * sourceHeight.toDouble()))
+                val pixelCapScale = sqrt(maxPixels / (sourceWidth.toDouble() * sourceHeight.toDouble()))
                 val scale = minOf(coverScale, pixelCapScale).coerceAtLeast(0.01)
                 val decodeWidth = ceil(sourceWidth * scale).toInt().coerceAtLeast(1)
                 val decodeHeight = ceil(sourceHeight * scale).toInt().coerceAtLeast(1)
-                val rawFrame = runCatching {
-                    retriever.getScaledFrameAtTime(
-                        resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST,
-                        decodeWidth,
-                        decodeHeight,
-                    )
-                }.getOrNull()
-                if (rawFrame == null) {
-                    drawMissingMediaSlate(canvas, width, height, clip.id)
-                    return@forEach
-                }
-                val frame = if (clip.chromaKey.enabled) {
-                    applyChromaKey(rawFrame, clip.chromaKey).also {
-                        if (it !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
+                if (isPreview) {
+                    val bucketMs = (resolved.sourcePositionMs / 80L) * 80L
+                    val cacheKey = "${resolved.decoderKey}:$bucketMs:${clip.chromaKey.enabled}"
+                    val cached = previewFrameCache[cacheKey]?.takeIf { !it.isRecycled }
+                    val frame = cached ?: run {
+                        val rawFrame = runCatching {
+                            retriever.getScaledFrameAtTime(
+                                bucketMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
+                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                decodeWidth,
+                                decodeHeight,
+                            )
+                        }.getOrNull()
+                        if (rawFrame == null) {
+                            drawMissingMediaSlate(canvas, width, height, clip.id)
+                            return@forEach
+                        }
+                        val processed = if (clip.chromaKey.enabled) {
+                            applyChromaKey(rawFrame, clip.chromaKey).also {
+                                if (it !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
+                            }
+                        } else rawFrame
+                        while (previewFrameCache.size >= 8) {
+                            val oldest = previewFrameCache.keys.firstOrNull() ?: break
+                            previewFrameCache.remove(oldest)?.let { old -> if (!old.isRecycled) old.recycle() }
+                        }
+                        previewFrameCache[cacheKey] = processed
+                        processed
                     }
-                } else {
-                    rawFrame
-                }
-                try {
                     drawCompositedClip(canvas, frame, width, height, resolved)
-                } finally {
-                    if (!frame.isRecycled) frame.recycle()
+                } else {
+                    val rawFrame = runCatching {
+                        retriever.getScaledFrameAtTime(
+                            resolved.sourcePositionMs.coerceAtMost(Long.MAX_VALUE / 1_000L) * 1_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST,
+                            decodeWidth,
+                            decodeHeight,
+                        )
+                    }.getOrNull()
+                    if (rawFrame == null) {
+                        drawMissingMediaSlate(canvas, width, height, clip.id)
+                        return@forEach
+                    }
+                    val frame = if (clip.chromaKey.enabled) {
+                        applyChromaKey(rawFrame, clip.chromaKey).also {
+                            if (it !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
+                        }
+                    } else {
+                        rawFrame
+                    }
+                    try {
+                        drawCompositedClip(canvas, frame, width, height, resolved)
+                    } finally {
+                        if (!frame.isRecycled) frame.recycle()
+                    }
                 }
             }
         } finally {
@@ -254,6 +289,8 @@ class VideoFrameCompositor(context: Context, private val maxCachedDecoders: Int 
     override fun close() {
         retrievers.values.forEach { runCatching { it.release() } }
         retrievers.clear()
+        previewFrameCache.values.forEach { if (!it.isRecycled) it.recycle() }
+        previewFrameCache.clear()
     }
 
     companion object {
