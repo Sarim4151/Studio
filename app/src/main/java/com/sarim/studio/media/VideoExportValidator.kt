@@ -19,9 +19,11 @@ object VideoExportValidator {
         val warnings = mutableListOf<String>()
         if (project.id.isBlank()) errors += "The project ID is missing."
         if (project.scenes.isEmpty()) errors += "The project has no scenes."
-        if (project.width !in 2..1920 || project.height !in 2..1080 ||
+        val maxDim = maxOf(project.width, project.height)
+        val minDim = minOf(project.width, project.height)
+        if (project.width < 2 || project.height < 2 || maxDim > 2560 || minDim > 1080 ||
             project.width % 2 != 0 || project.height % 2 != 0
-        ) errors += "Export requires even dimensions up to 1920×1080."
+        ) errors += "Export requires even dimensions up to 1080p (1920×1080 or 1080×1920)."
         if (project.framesPerSecond !in 1..60) errors += "Frame rate must be between 1 and 60 fps."
         if (project.scenes.any { it.id.isBlank() }) errors += "Every scene must have a stable non-empty ID."
         if (project.scenes.map { it.id }.distinct().size != project.scenes.size) {

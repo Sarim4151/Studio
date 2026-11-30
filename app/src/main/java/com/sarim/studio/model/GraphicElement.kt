@@ -63,5 +63,5 @@ data class GraphicElement(
 
 @Serializable
 enum class GraphicElementKind {
-    RECTANGLE, ROUNDED_RECTANGLE, ELLIPSE, LINE, TEXT, LOTTIE
+    RECTANGLE, ROUNDED_RECTANGLE, ELLIPSE, LINE, TEXT, LOTTIE, ANIME_CEL_SCENE
 }

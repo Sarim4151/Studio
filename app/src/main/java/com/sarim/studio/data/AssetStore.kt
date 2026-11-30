@@ -237,10 +237,15 @@ class AssetStore(context: Context) {
             "Download already in progress for ${asset.title}"
         }
         val remote = URL(asset.downloadUrl)
+        val downloadUa = if (remote.host.lowercase().contains("wikimedia.org") || remote.host.lowercase().contains("wikipedia.org")) {
+            WikimediaCommonsProvider.WIKIMEDIA_USER_AGENT
+        } else {
+            AssetHttpClient.DEFAULT_USER_AGENT
+        }
         val connection = try {
             openSafeAssetConnectionWithRetry(
                 remote,
-                AssetHttpClient.DEFAULT_USER_AGENT,
+                downloadUa,
                 "image/jpeg,image/png,image/webp,image/*",
             )
         } catch (error: Throwable) {

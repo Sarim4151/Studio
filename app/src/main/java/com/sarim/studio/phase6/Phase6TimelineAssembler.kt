@@ -24,7 +24,10 @@ import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.DrawingStroke
 import com.sarim.studio.model.FrameDrawingTrack
+import com.sarim.studio.model.GraphicElement
+import com.sarim.studio.model.GraphicElementKind
 import com.sarim.studio.model.KeyframeEasing
+import com.sarim.studio.render.AnimeCelSceneRenderer
 import com.sarim.studio.model.LayerKind
 import com.sarim.studio.model.ParticleEmitter
 import com.sarim.studio.model.SceneAssetRequirement
@@ -184,16 +187,27 @@ object Phase6TimelineAssembler {
                 else -> ClipVisualEffect(ClipVisualEffectType.VIGNETTE, 0.25f)
             }
 
-            // Ensure rich atmospheric backdrop so transparent PNGs, rigs, and motion graphics integrate seamlessly
-            if (cursorFrame == 0 && scene.graphics.isEmpty()) {
-                val bgId = when (config.genre) {
-                    ProductionFormatGenre.STORYTELLING, ProductionFormatGenre.DOCUMENTARY -> "ov_bg_warm"
-                    ProductionFormatGenre.EXPLAINER, ProductionFormatGenre.EDUCATIONAL -> "ov_bg_space"
-                    else -> "ov_bg_midnight"
-                }
-                catalog.firstOrNull { it.id == bgId }?.let { bgAsset ->
-                    scene = UnifiedAssetRegistry.applyAsset(scene, bgAsset, null, null, 0, fps).first
-                }
+            // Full-scene 2D Anime Cel-Shaded animation layer (painterly background + blinking/talking cel character + parallax props)
+            if (cursorFrame == 0 && scene.graphics.none { it.kind == GraphicElementKind.ANIME_CEL_SCENE }) {
+                val cueText = "${config.title} ${config.description} ${plannedScene.title} ${shot.visualDescription} ${shot.narrationText}"
+                val animeEnv = AnimeCelSceneRenderer.pickEnvironmentForTopic(cueText, plannedScene.orderIndex)
+                val animeAction = AnimeCelSceneRenderer.pickActionForScene(animeEnv, plannedScene.orderIndex)
+                val animeElement = GraphicElement(
+                    kind = GraphicElementKind.ANIME_CEL_SCENE,
+                    x = 0f,
+                    y = 0f,
+                    width = 1f,
+                    height = 1f,
+                    text = AnimeCelSceneRenderer.buildSpec(animeEnv, animeAction, plannedScene.orderIndex),
+                    timelineStartFrame = 0,
+                    timelineDurationFrames = totalSceneFrames,
+                )
+                scene = scene.copy(graphics = listOf(animeElement) + scene.graphics)
+                decisions += AiEditDecision(
+                    category = "Anime 2D Cel Animation",
+                    summary = "Animated full cel-shaded 2D scene (${animeEnv.name} · ${animeAction.name}) with blinking, lip-sync & 2.5D parallax",
+                    sceneId = scene.id,
+                )
             }
 
             if (matchedRecord != null) {

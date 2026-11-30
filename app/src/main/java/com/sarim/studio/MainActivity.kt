@@ -2388,7 +2388,7 @@ private fun ProjectEditor(
             OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("Import audio") }
             OutlinedButton(
                 onClick = {
-                    val preflight = VideoExportValidator.inspect(current)
+                    val preflight = VideoExportValidator.inspect(current, allowAudioTracks = true)
                     if (preflight.canExport) {
                         val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
                         exportLauncher.launch("$safeName.mp4")
@@ -3349,7 +3349,13 @@ private fun ProjectEditor(
             },
             onExportRequested = { _ ->
                 showPhase6Studio = false
-                Toast.makeText(context, "Project ready in timeline — tap Export MP4 to render.", Toast.LENGTH_SHORT).show()
+                val preflight = VideoExportValidator.inspect(current, allowAudioTracks = true)
+                if (preflight.canExport) {
+                    val safeName = current.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "Studio" }
+                    exportLauncher.launch("$safeName.mp4")
+                } else {
+                    Toast.makeText(context, preflight.errors.joinToString(" "), Toast.LENGTH_LONG).show()
+                }
             },
         )
     }

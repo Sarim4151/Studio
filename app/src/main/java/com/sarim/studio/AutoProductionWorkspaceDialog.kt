@@ -250,12 +250,20 @@ fun AutoProductionWorkspaceDialog(
             var workingAssets = assets
             // Upgrade 2: Automatic free Wikimedia stock media acquisition for shots missing local footage
             if (autoAcquireStock) {
-                statusMessage = "Auto-fetching licensed stock visuals for missing shots…"
-                val fetched = Phase6StockAutoFetcher.fetchMissingAssetsForPlan(plan, assetStore, maxDownloads = 4)
+                statusMessage = "Auto-fetching licensed stock visuals (Pexels/Pixabay/Wikimedia)…"
+                val fetched = Phase6StockAutoFetcher.fetchMissingAssetsForPlan(
+                    plan = plan,
+                    assetStore = assetStore,
+                    maxDownloads = 8,
+                    apiKeyStore = AssetApiKeyStore(context),
+                )
                 plan = fetched.updatedPlan
                 if (fetched.importedAssets.isNotEmpty()) {
                     workingAssets = (workingAssets + fetched.importedAssets).distinctBy { it.id }
                     assets = workingAssets
+                    statusMessage = "Downloaded ${fetched.importedAssets.size} stock visual(s); animating scenes…"
+                } else if (fetched.warnings.isNotEmpty()) {
+                    statusMessage = "Stock fetch note: ${fetched.warnings.first()} — using Anime 2D Cel Engine…"
                 }
             }
             // Upgrade 1: Voice-First Exact Shot Timing (zero A/V drift)

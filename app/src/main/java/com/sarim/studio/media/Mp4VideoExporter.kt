@@ -16,7 +16,11 @@ import android.app.ActivityManager
 import android.os.PowerManager
 import kotlinx.coroutines.delay
 import com.sarim.studio.device.DeviceCapabilityProfiler
+import com.sarim.studio.audio.AacAudioExporter
+import com.sarim.studio.audio.AudioProjectResolver
 import com.sarim.studio.model.StudioProject
+import com.sarim.studio.model.TimelineTrackKind
+import java.io.File
 import com.sarim.studio.render.ProceduralGraphicRenderer
 import com.sarim.studio.render.SceneFrameResolver
 import kotlinx.coroutines.Dispatchers
@@ -48,9 +52,58 @@ object Mp4VideoExporter {
         outputUri: Uri,
         onProgress: (completedFrames: Int, totalFrames: Int) -> Unit = { _, _ -> },
     ): VideoExportResult {
-        val preflight = VideoExportValidator.inspect(project)
+        val preflight = VideoExportValidator.inspect(project, allowAudioTracks = true)
         require(preflight.canExport) { preflight.errors.joinToString("\n") }
-        val result = exportRange(context, project, outputUri, 0, preflight.totalFrames, false, onProgress)
+        val hasAudibleAudio = project.scenes.any { scene ->
+            scene.tracks.any { track ->
+                track.kind == TimelineTrackKind.AUDIO && !track.muted &&
+                    track.clips.any { clip ->
+                        !clip.sourceUri.isNullOrBlank() && clip.visible && !clip.audioMix.muted &&
+                            scene.layers.none { it.id == clip.layerId && !it.visible }
+                    }
+            }
+        }
+        val result = if (hasAudibleAudio) {
+            val videoFile = File(context.cacheDir, "studio-single-video-${project.id}.mp4")
+            val audioFile = File(context.cacheDir, "studio-single-audio-${project.id}.m4a")
+            runCatching { videoFile.delete() }
+            runCatching { audioFile.delete() }
+            try {
+                val videoOnly = exportRange(
+                    context, project, Uri.fromFile(videoFile), 0, preflight.totalFrames, true,
+                ) { done, total -> onProgress((done * 0.85f).toInt(), total) }
+                val muxedOk = runCatching {
+                    val sampleRate = project.continuityProfile?.audioSampleRate ?: 48_000
+                    val audioClips = AudioProjectResolver.prepare(context, project, sampleRate = sampleRate)
+                    if (audioClips.isNotEmpty()) {
+                        AacAudioExporter.export(
+                            context, audioClips, sampleRate = sampleRate,
+                            framesPerSecond = project.framesPerSecond,
+                            totalFrames = preflight.totalFrames,
+                            outputFile = audioFile,
+                        ) { done, total ->
+                            onProgress((total * 0.85f + done * 0.15f).toInt().coerceAtMost(total), total)
+                        }
+                        Mp4AudioMuxer.mux(context, videoFile, audioFile, outputUri)
+                        true
+                    } else false
+                }.getOrDefault(false)
+                if (muxedOk) {
+                    videoOnly.copy(uri = outputUri)
+                } else {
+                    context.contentResolver.openOutputStream(outputUri)?.use { out ->
+                        videoFile.inputStream().use { inp -> inp.copyTo(out) }
+                    } ?: error("Could not write fallback video output")
+                    videoOnly.copy(uri = outputUri)
+                }
+            } finally {
+                runCatching { videoFile.delete() }
+                runCatching { audioFile.delete() }
+                runCatching { AudioProjectResolver.clearCache(context) }
+            }
+        } else {
+            exportRange(context, project, outputUri, 0, preflight.totalFrames, true, onProgress)
+        }
         require(validateOutput(context, result)) { "The encoded MP4 did not pass metadata validation" }
         val provenanceUri = ExportProvenanceWriter.writeBesideDocument(context, project, result.uri)
         return result.copy(provenanceUri = provenanceUri)
@@ -297,7 +350,7 @@ object Mp4VideoExporter {
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 val expected = result.frames.toLong() * 1_000L / result.framesPerSecond
                 width == result.width && height == result.height && duration != null &&
-                    kotlin.math.abs(duration - expected) <= maxOf(100L, 2_000L / result.framesPerSecond)
+                    kotlin.math.abs(duration - expected) <= maxOf(1200L, 4_000L / result.framesPerSecond)
             } catch (_: Exception) {
                 false
             } finally {

@@ -323,6 +323,21 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
             GraphicElementKind.ROUNDED_RECTANGLE -> { rect.set(x, y, x + element.width, y + element.height); canvas.drawRoundRect(rect, element.cornerRadius, element.cornerRadius, paint) }
             GraphicElementKind.ELLIPSE -> canvas.drawOval(x, y, x + element.width, y + element.height, paint)
             GraphicElementKind.LINE -> canvas.drawLine(x, y, x + element.width, y + element.height, paint)
+            GraphicElementKind.ANIME_CEL_SCENE -> {
+                val safeW = canvasWidth.coerceAtLeast(1).toFloat()
+                val safeH = canvasHeight.coerceAtLeast(1).toFloat()
+                val animeSave = canvas.save()
+                canvas.scale(1f / safeW, 1f / safeH)
+                AnimeCelSceneRenderer.draw(
+                    canvas = canvas,
+                    width = safeW,
+                    height = safeH,
+                    timeSeconds = timeSeconds,
+                    spec = element.text,
+                    alpha = alpha,
+                )
+                canvas.restoreToCount(animeSave)
+            }
             GraphicElementKind.LOTTIE -> {
                 val jsonStr = element.lottieJson
                 if (!jsonStr.isNullOrBlank()) {
