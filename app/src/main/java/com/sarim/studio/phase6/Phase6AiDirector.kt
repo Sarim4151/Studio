@@ -194,28 +194,32 @@ object Phase6AiDirector {
     ): PlannedShotSpec {
         val combined = "$title $purpose $visualDesc ${visualElements.joinToString(" ")}".lowercase()
         val modality = when {
-            listOf("chart", "graph", "percent", "stat", "diagram", "compare", "timeline").any { it in combined } ->
+            listOf("chart", "graph", "percent", "stat", "diagram", "compare", "timeline", "data").any { it in combined } ->
                 SceneModality.ANIMATED_CHART_DIAGRAM
-            listOf("character", "tavi", "host", "robot", "creature", "bird", "story", "dialogue").any { it in combined } ||
-                config.genre == ProductionFormatGenre.STORYTELLING ->
-                SceneModality.RIGGED_CHARACTER
-            listOf("sketch", "draw", "orbit", "trajectory", "frame-by-frame", "arrow").any { it in combined } ->
+            listOf("sketch", "draw", "orbit", "trajectory", "frame-by-frame", "arrow", "wave", "atom", "physics").any { it in combined } ->
                 SceneModality.FRAME_BY_FRAME_SKETCH
-            analysis.videos.isNotEmpty() || analysis.images.isNotEmpty() ->
+            listOf("character", "tavi", "host", "robot", "creature", "bird", "story", "dialogue", "myth", "god", "hero", "explain", "welcome").any { it in combined } ||
+                config.genre in setOf(ProductionFormatGenre.STORYTELLING, ProductionFormatGenre.EXPLAINER, ProductionFormatGenre.EDUCATIONAL) ->
+                SceneModality.RIGGED_CHARACTER
+            analysis.videos.isNotEmpty() ->
                 SceneModality.VIDEO_FOOTAGE
             else ->
                 SceneModality.HYBRID
         }
 
-        val keywords = visualDesc.split(Regex("[^a-zA-Z0-9]+")).filter { it.length >= 4 }.take(6)
+        val keywords = ("${config.title} $visualDesc").split(Regex("[^a-zA-Z0-9]+"))
+            .filter { it.length >= 4 }
+            .distinct()
+            .take(6)
         val matchedAsset = MediaIntelligenceAnalyzer.findBestMatchingAssetId(
             report = analysis,
             keywords = keywords,
-            preferVideo = modality == SceneModality.VIDEO_FOOTAGE || config.genre != ProductionFormatGenre.EXPLAINER,
+            preferVideo = modality == SceneModality.VIDEO_FOOTAGE,
         )
         val selected = listOfNotNull(matchedAsset)
-        val missingQueries = if (matchedAsset == null && modality == SceneModality.VIDEO_FOOTAGE) {
-            listOf(visualDesc.take(60))
+        // Always request a topic-matched background image when no local visual is matched so animated scenes have rich scenery!
+        val missingQueries = if (matchedAsset == null) {
+            listOf("${config.title} ${keywords.take(3).joinToString(" ")} background".trim().take(64))
         } else emptyList()
 
         val transition = when (config.genre) {

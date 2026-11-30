@@ -27,7 +27,7 @@ object MlKitSubjectCutout {
     ): TransparentPngCompositor.ConversionResult = withContext(Dispatchers.IO) {
         outputDir.mkdirs()
         val baseName = sourceFile.nameWithoutExtension.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        val destPng = File(outputDir, "${baseName}_mlcutout.png")
+        val destPng = File(outputDir, "${baseName}_cutout.png")
         if (destPng.isFile && destPng.length() > 64L) {
             return@withContext TransparentPngCompositor.ConversionResult(destPng, wasConverted = false, transparentPixelPercent = 0.5f)
         }

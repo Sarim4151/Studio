@@ -234,12 +234,28 @@ object Phase6TimelineAssembler {
                 scene = scene.copy(
                     tracks = scene.tracks.map { tr -> if (tr.id == vTrackId) tr.copy(clips = tr.clips + clip) else tr },
                 )
-                scene = TimelineEditor.applyMotionPreset(
-                    scene,
-                    vTrackId,
-                    clip.id,
-                    if (shot.orderIndex % 2 == 0) MotionPreset.ZOOM_IN else MotionPreset.PAN_LEFT_TO_RIGHT,
-                )
+                val chosenMotion = when (shot.orderIndex % 4) {
+                    0 -> MotionPreset.ZOOM_IN
+                    1 -> MotionPreset.PAN_LEFT_TO_RIGHT
+                    2 -> MotionPreset.ROTATE_IN
+                    else -> MotionPreset.ZOOM_OUT
+                }
+                scene = TimelineEditor.applyMotionPreset(scene, vTrackId, clip.id, chosenMotion)
+                if (effectiveMime == "image/png") {
+                    val midFrame = (shotFrames / 2).coerceAtLeast(1)
+                    val path = listOf(
+                        com.sarim.studio.model.BezierMotionPoint(0, -0.04f, 0.03f, -0.02f, 0.01f),
+                        com.sarim.studio.model.BezierMotionPoint(midFrame, 0.0f, -0.02f, 0.02f, -0.03f),
+                        com.sarim.studio.model.BezierMotionPoint((shotFrames - 1).coerceAtLeast(2), 0.03f, 0.01f, 0.03f, 0.01f),
+                    )
+                    scene = scene.copy(
+                        tracks = scene.tracks.map { tr ->
+                            if (tr.id != vTrackId) tr else tr.copy(
+                                clips = tr.clips.map { cl -> if (cl.id == clip.id) cl.copy(motionPath = path) else cl },
+                            )
+                        },
+                    )
+                }
                 decisions += AiEditDecision(
                     category = "Footage & Grade",
                     summary = "Placed '${matchedRecord.title}' with ${shot.transitionType.name} and ${shot.lutPreset} LUT",
@@ -265,20 +281,54 @@ object Phase6TimelineAssembler {
             when (shot.modality) {
                 SceneModality.RIGGED_CHARACTER -> {
                     if (scene.characterRigs.isEmpty()) {
-                        val baseRig = CharacterAnimationEngine.createTaviRig("Tavi")
-                            .copy(rootX = 0.24f, rootY = 0.64f, scale = 0.85f)
+                        val cue = "${config.title} ${shot.visualDescription} ${shot.narrationText}".lowercase()
+                        val baseRig = when {
+                            listOf("bird", "eagle", "wing", "fly", "icarus", "dragon", "angel").any { it in cue } ->
+                                CharacterAnimationEngine.createWingedCreatureRig("Winged Actor")
+                            listOf("wolf", "lion", "dog", "cat", "horse", "animal", "beast", "creature").any { it in cue } ->
+                                CharacterAnimationEngine.createQuadrupedRig("Creature Actor")
+                            listOf("robot", "ai", "tech", "bot", "cyber", "machine", "computer").any { it in cue } ->
+                                CharacterAnimationEngine.createRobotRig("Tech Bot")
+                            else -> CharacterAnimationEngine.createTaviRig("Tavi")
+                        }.copy(rootX = 0.26f, rootY = 0.64f, scale = 0.88f)
                         val lipSynced = if (pcmForLipSync != null && pcmForLipSync.size >= 2) {
                             CharacterAnimationEngine.applyAudioLipSync(baseRig, pcmForLipSync, 44_100, fps)
                         } else baseRig
-                        val withView = KinetiFrameRigBridge.switchActorViewAtFrame(lipSynced, cursorFrame, ActorView.THREE_QUARTER)
+                        // Automatic 4-way ActorView choreography (FRONT hook -> THREE_QUARTER explainer)
+                        val withViews = KinetiFrameRigBridge.switchActorViewAtFrame(
+                            KinetiFrameRigBridge.switchActorViewAtFrame(lipSynced, 0, ActorView.FRONT),
+                            (totalSceneFrames / 3).coerceAtLeast(6),
+                            ActorView.THREE_QUARTER,
+                        )
+                        val motionPreset = when {
+                            listOf("space", "myth", "god", "fly", "dream", "float", "cosmos").any { it in cue } ->
+                                KinetiFrameRigBridge.RootMotionPresetKind.HOVER_FLOAT
+                            listOf("walk", "journey", "travel", "path", "move").any { it in cue } ->
+                                KinetiFrameRigBridge.RootMotionPresetKind.WALK_ACROSS
+                            listOf("jump", "action", "leap", "energy").any { it in cue } ->
+                                KinetiFrameRigBridge.RootMotionPresetKind.JUMP_ARC
+                            cursorFrame == 0 -> KinetiFrameRigBridge.RootMotionPresetKind.WAVE_GREET
+                            else -> KinetiFrameRigBridge.RootMotionPresetKind.PRESENT_BOUNCE
+                        }
                         val withMotion = KinetiFrameRigBridge.applyPresetRootMotionProgram(
-                            withView, KinetiFrameRigBridge.RootMotionPresetKind.PRESENT_BOUNCE, totalSceneFrames, fps,
+                            withViews, motionPreset, totalSceneFrames, fps,
                         )
                         val posed = KinetiFrameRigBridge.applyAutomaticAiGesturePose(
                             withMotion, totalSceneFrames, fps, energeticMotion = config.animationIntensity != AnimationIntensity.SUBTLE,
                         )
                         scene = scene.copy(characterRigs = scene.characterRigs + posed)
-                        decisions += AiEditDecision(category = "Character Rig", summary = "Rigged Tavi with KinetiFrame IK + bounce", sceneId = scene.id)
+                        decisions += AiEditDecision(
+                            category = "2D Character Animation",
+                            summary = "Animated ${baseRig.name} (${motionPreset.name}) + 4-way view + KinetiFrame IK",
+                            sceneId = scene.id,
+                        )
+                    }
+                    // Layer subtle particles & Lottie highlight behind/around animated characters
+                    if (scene.particleEmitters.isEmpty()) {
+                        val ptId = if (config.genre == ProductionFormatGenre.STORYTELLING) "pt_embers" else "pt_dust_motes"
+                        catalog.firstOrNull { it.id == ptId }?.let { pt ->
+                            scene = UnifiedAssetRegistry.applyAsset(scene, pt, null, null, 0, fps, AssetApplyParams(durationSeconds = plannedScene.totalDurationSeconds.coerceAtLeast(2f), intensity = 0.45f)).first
+                        }
                     }
                 }
                 SceneModality.ANIMATED_CHART_DIAGRAM -> {
