@@ -95,6 +95,20 @@ data class SpeedRampPoint(
 }
 
 @Serializable
+data class BezierMotionPoint(
+    val frame: Int,
+    val x: Float,
+    val y: Float,
+    val controlX: Float = x,
+    val controlY: Float = y,
+) {
+    init {
+        require(frame >= 0)
+        require(x.isFinite() && y.isFinite() && controlX.isFinite() && controlY.isFinite())
+    }
+}
+
+@Serializable
 data class TimelineClip(
     val id: String = UUID.randomUUID().toString(),
     val layerId: String,
@@ -130,6 +144,10 @@ data class TimelineClip(
     val freezeFrameSourceMs: Long? = null,
     val speedRamp: List<SpeedRampPoint> = emptyList(),
     val aiDecisionId: String? = null,
+    val motionPath: List<BezierMotionPoint> = emptyList(),
+    val parentClipId: String? = null,
+    val groupId: String? = null,
+    val parallaxDepth: Float = 1f,
 )
 
 @Serializable
@@ -167,7 +185,7 @@ enum class TimelineTrackKind {
 
 @Serializable
 enum class AnimatedProperty {
-    POSITION_X, POSITION_Y, SCALE_X, SCALE_Y, ROTATION_DEGREES, OPACITY, AUDIO_VOLUME
+    POSITION_X, POSITION_Y, SCALE_X, SCALE_Y, ROTATION_DEGREES, OPACITY, AUDIO_VOLUME, ANCHOR_X, ANCHOR_Y
 }
 
 @Serializable

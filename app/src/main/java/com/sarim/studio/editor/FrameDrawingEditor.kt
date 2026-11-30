@@ -2,7 +2,9 @@ package com.sarim.studio.editor
 
 import com.sarim.studio.model.DrawingFrame
 import com.sarim.studio.model.DrawingStroke
+import com.sarim.studio.model.DrawingPoint
 import com.sarim.studio.model.FrameDrawingTrack
+import kotlinx.serialization.json.Json
 
 data class FrameDrawingSample(
     val current: DrawingFrame?,
@@ -54,4 +56,41 @@ object FrameDrawingEditor {
 
     fun removeFrame(track: FrameDrawingTrack, frame: Int): FrameDrawingTrack =
         track.copy(frames = track.frames.filterNot { it.frame == frame })
+
+    private val seqJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
+
+    /** Generates a genuine interpolated in-between drawing frame between two keyframes. */
+    fun insertInBetweenFrame(
+        track: FrameDrawingTrack,
+        frameA: Int,
+        frameB: Int,
+        targetFrame: Int,
+    ): FrameDrawingTrack {
+        require(frameA < targetFrame && targetFrame < frameB) { "Target frame must lie strictly between frameA and frameB" }
+        val a = track.frames.firstOrNull { it.frame == frameA } ?: error("Start keyframe not found")
+        val b = track.frames.firstOrNull { it.frame == frameB } ?: error("End keyframe not found")
+        val t = ((targetFrame - frameA).toFloat() / (frameB - frameA).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val count = minOf(a.strokes.size, b.strokes.size)
+        val interpolated = (0 until count).map { idx ->
+            val sa = a.strokes[idx]
+            val sb = b.strokes[idx]
+            val pCount = minOf(sa.points.size, sb.points.size)
+            val pts = (0 until pCount).map { pi ->
+                val pa = sa.points[pi]
+                val pb = sb.points[pi]
+                DrawingPoint(
+                    x = (pa.x + (pb.x - pa.x) * t).coerceIn(0f, 1f),
+                    y = (pa.y + (pb.y - pa.y) * t).coerceIn(0f, 1f),
+                )
+            }
+            sa.copy(id = java.util.UUID.randomUUID().toString(), points = pts)
+        }
+        return upsertFrame(track, DrawingFrame(frame = targetFrame, strokes = interpolated))
+    }
+
+    fun exportSequenceJson(track: FrameDrawingTrack): String =
+        seqJson.encodeToString(FrameDrawingTrack.serializer(), track)
+
+    fun importSequenceJson(rawJson: String): FrameDrawingTrack =
+        seqJson.decodeFromString(FrameDrawingTrack.serializer(), rawJson)
 }

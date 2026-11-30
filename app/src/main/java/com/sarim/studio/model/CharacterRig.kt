@@ -46,6 +46,23 @@ data class CharacterIKConstraint(val id: String = UUID.randomUUID().toString(), 
 }
 
 @Serializable
+enum class CharacterExpression { NEUTRAL, HAPPY, SURPRISED, SPEAKING, FOCUSED }
+
+@Serializable
+data class FacialKeyframe(
+    val frame: Int,
+    val mouthOpen: Float = 0f,
+    val eyeBlink: Float = 0f,
+    val expression: CharacterExpression = CharacterExpression.NEUTRAL,
+) {
+    init {
+        require(frame >= 0)
+        require(mouthOpen.isFinite() && mouthOpen in 0f..1f)
+        require(eyeBlink.isFinite() && eyeBlink in 0f..1f)
+    }
+}
+
+@Serializable
 data class CharacterRig(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Character Rig",
@@ -57,6 +74,7 @@ data class CharacterRig(
     val ikConstraints: List<CharacterIKConstraint> = emptyList(),
     val meshes: List<CharacterMesh> = emptyList(),
     val artworkParts: List<ArtworkPartDefinition> = emptyList(),
+    val facialKeyframes: List<FacialKeyframe> = emptyList(),
 ) {
     init {
         require(name.isNotBlank())

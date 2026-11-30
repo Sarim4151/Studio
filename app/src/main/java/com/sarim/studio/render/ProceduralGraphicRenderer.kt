@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.util.LruCache
 import java.io.File
 import com.sarim.studio.model.CharacterRig
+import com.sarim.studio.model.RigBoneRole
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.render.TimelineSampler
 import com.sarim.studio.model.CharacterMesh
@@ -446,6 +447,27 @@ class ProceduralGraphicRenderer(private val assetRoot: File? = null) {
                 canvas.drawLine(startX, startY, endX, endY, paint)
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(endX, endY, bone.thickness * rig.scale * height * 0.55f, paint)
+                if (bone.role == RigBoneRole.HEAD && rig.facialKeyframes.isNotEmpty()) {
+                    val fKey = rig.facialKeyframes.lastOrNull { it.frame <= frame.toInt() } ?: rig.facialKeyframes.first()
+                    val headR = (bone.thickness * rig.scale * height * 0.9f).coerceAtLeast(6f)
+                    val eyeY = endY - headR * 0.25f
+                    paint.color = android.graphics.Color.BLACK
+                    if (fKey.eyeBlink > 0.5f) {
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = 2f
+                        canvas.drawLine(endX - headR * 0.45f, eyeY, endX - headR * 0.15f, eyeY, paint)
+                        canvas.drawLine(endX + headR * 0.15f, eyeY, endX + headR * 0.45f, eyeY, paint)
+                    } else {
+                        paint.style = Paint.Style.FILL
+                        canvas.drawCircle(endX - headR * 0.3f, eyeY, (headR * 0.14f).coerceAtLeast(2f), paint)
+                        canvas.drawCircle(endX + headR * 0.3f, eyeY, (headR * 0.14f).coerceAtLeast(2f), paint)
+                    }
+                    val mouthH = (headR * 0.38f * fKey.mouthOpen).coerceAtLeast(2f)
+                    rect.set(endX - headR * 0.3f, endY + headR * 0.15f, endX + headR * 0.3f, endY + headR * 0.15f + mouthH)
+                    paint.style = Paint.Style.FILL
+                    paint.color = android.graphics.Color.rgb(210, 80, 90)
+                    canvas.drawOval(rect, paint)
+                }
                 drawChildren(bone.id, endX, endY, angle)
             }
         }

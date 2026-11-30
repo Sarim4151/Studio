@@ -3,6 +3,7 @@ package com.sarim.studio.editor
 import kotlin.math.roundToInt
 import com.sarim.studio.model.AnimatedProperty
 import com.sarim.studio.model.AspectRatioPreset
+import com.sarim.studio.model.BezierMotionPoint
 import com.sarim.studio.model.ChromaKeySettings
 import com.sarim.studio.model.ClipBlendMode
 import com.sarim.studio.model.ClipColorGrade
@@ -633,5 +634,53 @@ object TimelineEditor {
             images = updatedImages,
             graphics = updatedGraphics,
         )
+    }
+
+    fun copyKeyframes(clip: TimelineClip, startFrame: Int = 0, endFrame: Int = Int.MAX_VALUE): List<TimelineKeyframe> =
+        clip.keyframes.filter { it.frame in startFrame..endFrame }
+
+    fun pasteKeyframes(
+        scene: StudioScene,
+        trackId: String,
+        clipId: String,
+        copied: List<TimelineKeyframe>,
+        targetStartFrame: Int,
+    ): StudioScene {
+        if (copied.isEmpty()) return scene
+        val minFrame = copied.minOf { it.frame }
+        var updated = scene
+        copied.forEach { key ->
+            val destFrame = (targetStartFrame + (key.frame - minFrame)).coerceAtLeast(0)
+            updated = setKeyframe(updated, trackId, clipId, destFrame, key.property, key.value)
+        }
+        return updated
+    }
+
+    fun moveKeyframe(
+        scene: StudioScene,
+        trackId: String,
+        clipId: String,
+        fromFrame: Int,
+        toFrame: Int,
+        property: AnimatedProperty,
+    ): StudioScene = updateClip(scene, trackId, clipId) { clip ->
+        val safeFrom = fromFrame + clip.keyframeFrameOffset
+        val safeTo = (toFrame.coerceIn(0, (clip.durationFrames - 1).coerceAtLeast(0)) + clip.keyframeFrameOffset)
+        val existing = clip.keyframes.firstOrNull { it.frame == safeFrom && it.property == property } ?: return@updateClip clip
+        val remaining = clip.keyframes.filterNot { (it.frame == safeFrom || it.frame == safeTo) && it.property == property }
+        clip.copy(keyframes = (remaining + existing.copy(frame = safeTo)).sortedWith(compareBy(TimelineKeyframe::frame, { it.property.ordinal })))
+    }
+
+    fun setClipParent(scene: StudioScene, trackId: String, clipId: String, parentClipId: String?): StudioScene {
+        require(parentClipId != clipId) { "A clip cannot parent itself" }
+        return updateClip(scene, trackId, clipId) { it.copy(parentClipId = parentClipId) }
+    }
+
+    fun setClipMotionPath(scene: StudioScene, trackId: String, clipId: String, path: List<BezierMotionPoint>): StudioScene =
+        updateClip(scene, trackId, clipId) { it.copy(motionPath = path.sortedBy { pt -> pt.frame }) }
+
+    fun setClipParallaxDepth(scene: StudioScene, trackId: String, clipId: String, depth: Float): StudioScene {
+        require(depth.isFinite() && depth in 0f..3f)
+        return updateClip(scene, trackId, clipId) { it.copy(parallaxDepth = depth) }
     }
 }
