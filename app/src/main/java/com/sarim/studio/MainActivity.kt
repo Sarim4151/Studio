@@ -2135,8 +2135,8 @@ private fun ProjectEditor(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         listOf(
-                            Triple("Media", Icons.Filled.PhotoLibrary, Color(0xFF4F91D8)) to { mediaPicker.launch(arrayOf("image/*", "video/*")) },
-                            Triple("Audio", Icons.Filled.AudioFile, Color(0xFFB58A4C)) to { audioPicker.launch(arrayOf("audio/*")) },
+                            Triple("Media", Icons.Filled.Image, Color(0xFF4F91D8)) to { assetPicker.launch(arrayOf("image/*", "video/*")) },
+                            Triple("Audio", Icons.Filled.MusicNote, Color(0xFFB58A4C)) to { audioPicker.launch(arrayOf("audio/*")) },
                             Triple("FX / Text", Icons.Filled.AutoAwesome, Color(0xFFE0B7FF)) to { showCreativeLibrary = true },
                             Triple("AI Director", Icons.Filled.Movie, Color(0xFFE05A52)) to { showDirector = true },
                             Triple("Online", Icons.Filled.Search, Color(0xFF83D9C4)) to { showAssetBrowser = true },
