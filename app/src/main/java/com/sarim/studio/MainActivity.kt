@@ -1463,10 +1463,6 @@ private fun ProjectEditor(
                     }
                 }
 
-                if (saveStatus.startsWith("Save failed")) {                        }
-                    }
-                }
-
                 if (saveStatus.startsWith("Save failed")) {
                     Text(saveStatus, color = Color(0xFFFF8A80), style = MaterialTheme.typography.labelSmall)
                 }
@@ -2160,6 +2156,7 @@ private fun ProjectEditor(
                     }
                 }
             }
+        }
 
     if (showFrameDrawingDialog && activeDrawingTrack != null) {
         FrameDrawingDialog(
@@ -3008,6 +3005,7 @@ private fun ProjectEditor(
             onProjectUpdated = { updated -> applyEdit(updated) },
             onDismiss = { showCreativeLibrary = false },
         )
+    }
     }
 }
 
